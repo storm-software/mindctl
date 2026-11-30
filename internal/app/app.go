@@ -272,7 +272,8 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		secret, _ := getenv(introspection.ClientSecretEnv)
 		gateway = append(gateway, &api.Introspector{
 			URL: introspection.URL, ClientID: introspection.ClientID, ClientSecret: secret,
-			Audience: introspection.Audience, TTL: introspection.CacheTTLValue(), Logger: debugLogger,
+			ClientSecretFile: introspection.ClientSecretFile,
+			Audience:         introspection.Audience, TTL: introspection.CacheTTLValue(), Logger: debugLogger,
 		})
 	}
 	maxBodyBytes := cfg.ClientAuth.MaxBodyBytes

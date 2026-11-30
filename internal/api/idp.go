@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -29,9 +30,12 @@ var idpHTTP = &http.Client{Timeout: 10 * time.Second}
 // active answer is reused for TTL, or until the credential expires if sooner.
 type Introspector struct {
 	URL, ClientID, ClientSecret, Audience string
-	TTL                                   time.Duration
-	HTTP                                  *http.Client
-	Logger                                *slog.Logger
+	// ClientSecretFile, when set, replaces ClientSecret. It is read on every
+	// call, so a key rotated in place takes effect without a restart.
+	ClientSecretFile string
+	TTL              time.Duration
+	HTTP             *http.Client
+	Logger           *slog.Logger
 
 	mu    sync.Mutex
 	cache map[[sha256.Size]byte]introspected
@@ -95,8 +99,16 @@ func (i *Introspector) introspect(ctx context.Context, presented string) (intros
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.Header.Set("Accept", "application/json")
+	secret := i.ClientSecret
+	if i.ClientSecretFile != "" {
+		contents, err := os.ReadFile(i.ClientSecretFile)
+		if err != nil {
+			return answer, err
+		}
+		secret = strings.TrimSpace(string(contents))
+	}
 	// RFC 6749 section 2.3.1 form-encodes Basic client credentials.
-	request.SetBasicAuth(url.QueryEscape(i.ClientID), url.QueryEscape(i.ClientSecret))
+	request.SetBasicAuth(url.QueryEscape(i.ClientID), url.QueryEscape(secret))
 	response, err := httpClient(i.HTTP).Do(request)
 	if err != nil {
 		return answer, err

@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -152,6 +154,43 @@ func TestIntrospectorCachesActiveAnswersAndRefusesOthers(t *testing.T) {
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), "auth_unavailable") {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestIntrospectorReadsItsSecretFileOnEveryCall(t *testing.T) {
+	var want atomic.Value
+	want.Store("first-key")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if user, secret, ok := r.BasicAuth(); !ok || user != "mindctl" || secret != want.Load() {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"active": true, "sub": r.PostFormValue("token")})
+	}))
+	defer server.Close()
+	file := filepath.Join(t.TempDir(), "mindctl.key")
+	if err := os.WriteFile(file, []byte("first-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	introspector := &Introspector{URL: server.URL, ClientID: "mindctl", ClientSecretFile: file, TTL: time.Minute}
+	if id, err := introspector.Verify(context.Background(), "agent-1"); err != nil || id != "idp:agent-1" {
+		t.Fatalf("id=%q err=%v", id, err)
+	}
+
+	// The key is rotated in place; the next call sends the new one.
+	want.Store("second-key")
+	if err := os.WriteFile(file, []byte("second-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := introspector.Verify(context.Background(), "agent-2"); err != nil || id != "idp:agent-2" {
+		t.Fatalf("after rotation: id=%q err=%v", id, err)
+	}
+
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := introspector.Verify(context.Background(), "agent-3"); !errors.Is(err, ErrAuthUnavailable) {
+		t.Fatalf("missing file: err=%v, want auth unavailable", err)
 	}
 }
 

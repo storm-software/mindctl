@@ -494,6 +494,10 @@ management:
     required_scope: mindctl:admin
 ```
 
+Instead of `client_secret_env`, `client_secret_file` names a file holding the
+client secret. Mindctl reads it on every introspection call, so a key that a
+timer rotates in place is used without a restart. Set one or the other.
+
 `token_env` becomes optional in both blocks. When it is set, its token keeps
 working as a break-glass credential. Requests authenticated by the IdP are
 stored under the client ID `idp:<sub>`, so each user sees only their own
