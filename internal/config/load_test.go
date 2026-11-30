@@ -694,6 +694,37 @@ func TestValidateExternalIdentityProvidersReplaceStaticTokens(t *testing.T) {
 	}
 }
 
+func TestValidateIntrospectionSecretFromAFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "mindctl.key")
+	if err := os.WriteFile(file, []byte("svc_key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := validConfig()
+	cfg.ClientAuth.TokenEnv = ""
+	cfg.ClientAuth.Introspection = IntrospectionConfig{URL: "https://auth.example.test/api/mindctl/introspect", ClientID: "mindctl", ClientSecretFile: file}
+	if err := cfg.Validate(testEnv); err != nil {
+		t.Fatalf("secret file: %v", err)
+	}
+
+	cfg.ClientAuth.Introspection.ClientSecretEnv = "IDP_SECRET"
+	if err := cfg.Validate(testEnv); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Errorf("both sources: %v", err)
+	}
+	cfg.ClientAuth.Introspection.ClientSecretEnv = ""
+	for _, contents := range []string{"", " \n"} {
+		if err := os.WriteFile(file, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := cfg.Validate(testEnv); err == nil || !strings.Contains(err.Error(), "client_secret_file") {
+			t.Errorf("empty file %q: %v", contents, err)
+		}
+	}
+	cfg.ClientAuth.Introspection.ClientSecretFile = filepath.Join(t.TempDir(), "missing.key")
+	if err := cfg.Validate(testEnv); err == nil || !strings.Contains(err.Error(), "client_secret_file") {
+		t.Errorf("missing file: %v", err)
+	}
+}
+
 func TestValidateAcceptsZeroRetentionAsUnlimited(t *testing.T) {
 	cfg := validConfig()
 	if cfg.SQLite.Retention != 0 {

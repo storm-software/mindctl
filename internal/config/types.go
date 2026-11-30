@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -91,6 +92,10 @@ type IntrospectionConfig struct {
 	URL             string `yaml:"url"`
 	ClientID        string `yaml:"client_id"`
 	ClientSecretEnv string `yaml:"client_secret_env"`
+	// ClientSecretFile, instead of ClientSecretEnv, names a file holding the
+	// secret. It is read on every introspection call, so a key rotated in place
+	// is used without a restart.
+	ClientSecretFile string `yaml:"client_secret_file"`
 	// Audience, when set, must appear in the introspection response's aud.
 	Audience string `yaml:"audience"`
 	// CacheTTL bounds how long an active answer is reused, which is also how
@@ -494,7 +499,16 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 		if introspection.ClientID == "" {
 			errs = append(errs, errors.New("client authentication introspection requires client_id"))
 		}
-		requireEnv("client authentication introspection", introspection.ClientSecretEnv)
+		switch {
+		case introspection.ClientSecretFile != "" && introspection.ClientSecretEnv != "":
+			errs = append(errs, errors.New("client authentication introspection takes client_secret_env or client_secret_file, not both"))
+		case introspection.ClientSecretFile != "":
+			if secret, err := os.ReadFile(introspection.ClientSecretFile); err != nil || strings.TrimSpace(string(secret)) == "" {
+				errs = append(errs, fmt.Errorf("unreadable or empty client authentication introspection client_secret_file: %s", introspection.ClientSecretFile))
+			}
+		default:
+			requireEnv("client authentication introspection", introspection.ClientSecretEnv)
+		}
 		if introspection.CacheTTL < 0 {
 			errs = append(errs, errors.New("client authentication introspection cache_ttl must not be negative"))
 		}

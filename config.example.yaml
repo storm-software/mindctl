@@ -17,6 +17,8 @@ client_auth:
   #   url: https://auth.example.com/api/mindctl/introspect
   #   client_id: mindctl
   #   client_secret_env: MINDCTL_INTROSPECT_SECRET
+  #   # or a file, read on every call so a rotated key needs no restart:
+  #   # client_secret_file: /home/me/.config/mindctl/introspect.key
   #   audience: https://mindctl.example.com
   #   cache_ttl: 1m
 
