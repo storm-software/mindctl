@@ -5,21 +5,21 @@
 class Mindctl < Formula
   desc "An LLM router that uses built-in logic and system 1 decision models to intelligently route requests to the appropriate LLM based on the input prompt"
   homepage "https://github.com/storm-software/mindctl"
-  version "0.1.61"
+  version "0.1.62"
   license "Apache-2.0"
 
   on_macos do
     if Hardware::CPU.intel?
-      url "https://github.com/storm-software/mindctl/releases/download/v0.1.61/mindctl_0.1.61_darwin-amd64.tar.gz"
-      sha256 "c222d942a3fbfe7f13bcc409dbab295b4541292e277d08f83ebdf891e82d8377"
+      url "https://github.com/storm-software/mindctl/releases/download/v0.1.62/mindctl_0.1.62_darwin-amd64.tar.gz"
+      sha256 "78b673b8e4ce9b6541975b55580ea4dd924516f153108f46b0693c7deca8fb1e"
 
       define_method(:install) do
         bin.install "mindctl"
       end
     end
     if Hardware::CPU.arm?
-      url "https://github.com/storm-software/mindctl/releases/download/v0.1.61/mindctl_0.1.61_darwin-arm64.tar.gz"
-      sha256 "29a8d9bc263d6c60dbb886247e01cd357a2e4c210fd4464000ea3f9eb0e51c5b"
+      url "https://github.com/storm-software/mindctl/releases/download/v0.1.62/mindctl_0.1.62_darwin-arm64.tar.gz"
+      sha256 "cc77022184e7cfe9fc8caa4f5a23026720e66e76ea97c805c62a8cbc79280d74"
 
       define_method(:install) do
         bin.install "mindctl"
@@ -29,15 +29,15 @@ class Mindctl < Formula
 
   on_linux do
     if Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
-      url "https://github.com/storm-software/mindctl/releases/download/v0.1.61/mindctl_0.1.61_linux-amd64.tar.gz"
-      sha256 "9342fde50c25b839fd0b12e2573311942f23def0fe4c1006180ed064629c56b1"
+      url "https://github.com/storm-software/mindctl/releases/download/v0.1.62/mindctl_0.1.62_linux-amd64.tar.gz"
+      sha256 "9b5e629e7c03207ae020e33a331fa22c2288e9a49230e75617cc0cfd4902b348"
       define_method(:install) do
         bin.install "mindctl"
       end
     end
     if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?
-      url "https://github.com/storm-software/mindctl/releases/download/v0.1.61/mindctl_0.1.61_linux-arm64.tar.gz"
-      sha256 "d2ea6994ce4933ed1b7b624ec319fb5687debb2bb974e995c78f324737905d76"
+      url "https://github.com/storm-software/mindctl/releases/download/v0.1.62/mindctl_0.1.62_linux-arm64.tar.gz"
+      sha256 "02d8c467aa2176e940c1445f744a9e2bfb65734e8e1ef922ed5bfc0bcd968a43"
       define_method(:install) do
         bin.install "mindctl"
       end
