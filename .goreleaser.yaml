@@ -27,7 +27,7 @@ archives:
       - README.md
       - LICENSE
 
-brews:
+homebrew_casks:
   - repository:
       owner: storm-software
       name: mindctl
@@ -38,12 +38,14 @@ brews:
           owner: storm-software
           name: mindctl
           branch: main
-    directory: HomebrewFormula
     homepage: "https://github.com/storm-software/mindctl"
     description: "An LLM router that uses built-in logic and system 1 decision models to intelligently route requests to the appropriate LLM based on the input prompt"
-    license: "Apache-2.0"
-    test: |
-      system "#{bin}/mindctl", "--help"
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/mindctl"]
+          end
 
 checksum:
   name_template: checksums.txt
