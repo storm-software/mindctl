@@ -113,7 +113,7 @@ func TestRepositoryPersistsDecisionWithoutPlaintext(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, record) {
 		t.Fatalf("reopen lost data: %v", err)
 	}
-	assertCount(t, reopened.SQL(), "schema_migrations", 11)
+	assertCount(t, reopened.SQL(), "schema_migrations", 12)
 }
 
 func TestMigratesJevJudgmentsWithoutDataLoss(t *testing.T) {
@@ -375,12 +375,12 @@ func TestMigrationsAreOrderedTransactionalAndIdempotent(t *testing.T) {
 		}
 	}
 	assertCount(t, db.SQL(), "second_migration", 1)
-	assertCount(t, db.SQL(), "schema_migrations", 13)
+	assertCount(t, db.SQL(), "schema_migrations", 14)
 	bad := fstest.MapFS{"004_bad.sql": {Data: []byte("CREATE TABLE incomplete (value INTEGER); INVALID SQL")}}
 	if err := migrate(context.Background(), db.SQL(), bad); err == nil {
 		t.Fatal("bad migration accepted")
 	}
-	assertCount(t, db.SQL(), "schema_migrations", 13)
+	assertCount(t, db.SQL(), "schema_migrations", 14)
 	var count int
 	if err := db.SQL().QueryRow("SELECT count(*) FROM sqlite_master WHERE name = 'incomplete'").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("failed migration left DDL: count=%d err=%v", count, err)
@@ -443,6 +443,24 @@ func TestDeleteExpiredContentPreservesTelemetryAndBoundary(t *testing.T) {
 	if _, err := db.DeleteExpiredContent(context.Background(), -time.Second, now); err == nil {
 		t.Fatal("negative retention accepted")
 	}
+}
+
+// A backlog larger than one batch drains completely in one call.
+func TestDeleteExpiredContentDrainsMultipleBatches(t *testing.T) {
+	db := openTestDB(t, filepath.Join(t.TempDir(), "router.db"))
+	now := time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC)
+	records := retentionBatchRows/5 + 1 // sampleRecord stores five blobs
+	for index := 0; index < records; index++ {
+		record := sampleRecord()
+		record.ID = fmt.Sprintf("req_%d", index)
+		record.CreatedAt = now.Add(-48 * time.Hour)
+		insertRecord(t, db, record)
+	}
+	n, err := db.DeleteExpiredContent(context.Background(), 24*time.Hour, now)
+	if err != nil || n != int64(records*5) {
+		t.Fatalf("deleted=%d err=%v, want %d", n, err, records*5)
+	}
+	assertCount(t, db.SQL(), "content_blobs", 0)
 }
 
 func TestContentAuthenticationFailureReturnsNoPartialRecord(t *testing.T) {

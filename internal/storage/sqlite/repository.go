@@ -527,6 +527,14 @@ func (db *DB) readContent(ctx context.Context, conn *sql.Conn, record *storage.R
 	return nil
 }
 
+// retentionBatchRows bounds each retention transaction so it finishes well
+// inside the maintenance timeout and never holds the write lock for long.
+const retentionBatchRows = 1000
+
+// DeleteExpiredContent removes expired ciphertext in bounded batches, each in
+// its own transaction. When the context ends after at least one batch
+// committed, the partial count is returned without error: the next maintenance
+// cycle resumes the backlog.
 func (db *DB) DeleteExpiredContent(ctx context.Context, retention time.Duration, now time.Time) (int64, error) {
 	if retention == 0 {
 		return 0, nil
@@ -536,28 +544,40 @@ func (db *DB) DeleteExpiredContent(ctx context.Context, retention time.Duration,
 	}
 	cutoff := now.Add(-retention).UnixNano()
 	var count int64
-	err := inTransaction(ctx, db.db, true, func(conn *sql.Conn) error {
-		for _, statement := range []string{
-			"DELETE FROM content_blobs WHERE created_at < ?",
-			"DELETE FROM transcript_items WHERE created_at < ?",
-			"DELETE FROM request_contexts WHERE created_at < ?",
-			`UPDATE provider_attempts SET key_id = NULL, version = NULL, nonce = NULL, ciphertext = NULL
-				WHERE created_at < ? AND ciphertext IS NOT NULL`,
-		} {
-			result, err := conn.ExecContext(ctx, statement, cutoff)
-			if err != nil {
-				return failure("delete expired content", err)
+	for _, statement := range []string{
+		"DELETE FROM content_blobs WHERE rowid IN (SELECT rowid FROM content_blobs WHERE created_at < ? LIMIT ?)",
+		"DELETE FROM transcript_items WHERE rowid IN (SELECT rowid FROM transcript_items WHERE created_at < ? LIMIT ?)",
+		"DELETE FROM request_contexts WHERE rowid IN (SELECT rowid FROM request_contexts WHERE created_at < ? LIMIT ?)",
+		`UPDATE provider_attempts SET key_id = NULL, version = NULL, nonce = NULL, ciphertext = NULL
+			WHERE rowid IN (SELECT rowid FROM provider_attempts WHERE created_at < ? AND ciphertext IS NOT NULL LIMIT ?)`,
+	} {
+		for {
+			if count > 0 && ctx.Err() != nil {
+				return count, nil
 			}
-			removed, err := result.RowsAffected()
+			var removed int64
+			err := inTransaction(ctx, db.db, true, func(conn *sql.Conn) error {
+				result, err := conn.ExecContext(ctx, statement, cutoff, retentionBatchRows)
+				if err != nil {
+					return failure("delete expired content", err)
+				}
+				removed, err = result.RowsAffected()
+				if err != nil {
+					return failure("count expired content", err)
+				}
+				return nil
+			})
 			if err != nil {
-				return failure("count expired content", err)
+				if count > 0 && ctx.Err() != nil {
+					return count, nil
+				}
+				return count, err
 			}
 			count += removed
+			if removed < retentionBatchRows {
+				break
+			}
 		}
-		return nil
-	})
-	if err != nil {
-		return 0, err
 	}
 	return count, nil
 }
