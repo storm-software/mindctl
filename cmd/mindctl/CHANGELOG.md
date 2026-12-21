@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.65](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.65) (12/21/2026)
+
+### Features
+
+- **dashboard:** Added the dashboard app ([f03c85a](https://github.com/storm-software/mindctl/commit/f03c85a))
+
 ## [0.1.64](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.64) (12/21/2026)
 
 ### Bug Fixes
