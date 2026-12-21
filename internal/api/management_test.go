@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -34,19 +33,5 @@ func TestManagementUsageValidatesWindowAndPassesFilter(t *testing.T) {
 	}
 	if got.Bucket != time.Hour || got.Offset != -7*time.Hour || got.Recent != 100 || time.Since(got.Since)-24*time.Hour > time.Minute {
 		t.Fatalf("filter = %+v", got)
-	}
-}
-
-func TestDashboardServesStaticClientWithStrictPolicy(t *testing.T) {
-	for _, path := range []string{"/dashboard/", "/dashboard/app.js", "/dashboard/style.css"} {
-		recorder := httptest.NewRecorder()
-		Dashboard(nil).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
-		if recorder.Code != http.StatusOK || recorder.Body.Len() == 0 {
-			t.Fatalf("%s: status = %d", path, recorder.Code)
-		}
-		if policy := recorder.Header().Get("Content-Security-Policy"); !strings.Contains(policy, "script-src 'self'") ||
-			strings.Contains(policy, "unsafe") {
-			t.Fatalf("%s: policy = %q", path, policy)
-		}
 	}
 }

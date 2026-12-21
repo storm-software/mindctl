@@ -345,8 +345,16 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 			ConfigPath: cfg.Path, AuthDir: cfg.OAuth.AuthDir, Config: cfg,
 			Pool: pool, Plugins: plugins, Models: append([]domain.Model(nil), a.catalog...), Usage: a.store.UsageReport,
 		}
-		mux.Handle("/v8/management/", api.Authenticate(management.Handler(), "Authorization", managementAuth))
-		mux.Handle("/dashboard/", api.Dashboard(signIn))
+		// Validate has rejected malformed origins; ParseOrigin canonicalizes
+		// them to the form browsers send.
+		origins := make([]string, 0, len(cfg.Management.AllowedOrigins))
+		for _, origin := range cfg.Management.AllowedOrigins {
+			if canonical, err := config.ParseOrigin(origin); err == nil {
+				origins = append(origins, canonical)
+			}
+		}
+		mux.Handle("/v8/management/", api.AllowOrigins(origins, api.Authenticate(management.Handler(), "Authorization", managementAuth)))
+		mux.Handle("/dashboard/", api.AllowOrigins(origins, api.Dashboard(signIn, "")))
 	}
 	if cfg.ClaudeMessages.Enabled {
 		messages := api.UseGatewayCredentials(api.NewMessagesHandler(a.executor, responsesConfig), gatewayClaudeToken, gatewayCodexAuthFile)

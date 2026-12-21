@@ -1,6 +1,13 @@
 version: 2
 project_name: mindctl
 
+# The router embeds the dashboard build (internal/api/dashboard/dist). Build it
+# once for every target, then refuse to package without each built file.
+before:
+  hooks:
+    - pnpm nx run dashboard:build
+    - env MINDCTL_REQUIRE_DASHBOARD=1 go test ./internal/api -run TestDashboardBuildIsEmbeddedForRelease
+
 builds:
   - id: mindctl
     main: ./cmd/mindctl

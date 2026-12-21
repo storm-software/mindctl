@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -217,6 +218,11 @@ type ManagementConfig struct {
 	Enabled  bool       `yaml:"enabled"`
 	TokenEnv string     `yaml:"token_env"`
 	OIDC     OIDCConfig `yaml:"oidc"`
+	// AllowedOrigins lists dashboards hosted on other origins, such as
+	// `mindctl dashboard serve` on another machine, that may call the
+	// management API and OIDC sign-in from the browser. Empty keeps them
+	// same-origin only.
+	AllowedOrigins []string `yaml:"allowed_origins"`
 }
 
 // OIDCConfig signs dashboard users in with an external OpenID Connect issuer
@@ -600,6 +606,11 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 	} else if cfg.Management.Enabled {
 		requireEnv("management", cfg.Management.TokenEnv)
 	}
+	for _, origin := range cfg.Management.AllowedOrigins {
+		if _, err := ParseOrigin(origin); err != nil {
+			errs = append(errs, fmt.Errorf("management allowed_origins: %w", err))
+		}
+	}
 	if chatGPTOAuthConfigured && (strings.EqualFold(clientAuthHeader, "Authorization") || strings.EqualFold(clientAuthHeader, "ChatGPT-Account-Id")) {
 		errs = append(errs, fmt.Errorf("client authentication header %s conflicts with ChatGPT OAuth", clientAuthHeader))
 	}
@@ -828,6 +839,41 @@ func aliasModelExists(cfg Config, id string) bool {
 func validServiceURL(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && !u.ForceQuery && !strings.Contains(raw, "#")
+}
+
+// ParseOrigin returns the canonical form of an exact browser origin
+// (scheme://host[:port]) that browsers send in the Origin header. Plain HTTP
+// is accepted only for loopback hosts, since anything served over it can be
+// altered to steal the management token.
+func ParseOrigin(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.HasSuffix(raw, "/") {
+		return "", fmt.Errorf("%q is not an origin such as https://dashboard.example.com", raw)
+	}
+	host := strings.ToLower(u.Hostname())
+	if u.Scheme == "http" && !isLoopbackHost(host) {
+		return "", fmt.Errorf("%q must use https unless it is a loopback address", raw)
+	}
+	port := u.Port()
+	if (u.Scheme == "https" && port == "443") || (u.Scheme == "http" && port == "80") {
+		port = ""
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if port != "" {
+		host += ":" + port
+	}
+	return u.Scheme + "://" + host, nil
+}
+
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func nonnegativeFinite(value float64) bool {

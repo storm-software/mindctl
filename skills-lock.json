@@ -1,83 +1,104 @@
 {
-  "version": 1,
   "skills": {
+    "cyclone-ui-illustration": {
+      "commit": "1939a94e067ee405cf770bf6ecb5ae7bc659d77e",
+      "computedHash": "50d8fc1a6bc3d70caa6c7867efc276deb33f33bc729a97f80ae599a598e105a0",
+      "skillPath": "skills/cyclone-ui-illustration/SKILL.md",
+      "source": "storm-software/cyclone-ui",
+      "sourceType": "github"
+    },
+    "cyclone-ui-setup": {
+      "commit": "1939a94e067ee405cf770bf6ecb5ae7bc659d77e",
+      "computedHash": "cd1bfa772566b0977d416426c532553e73d239b36a0711b84806e235b4fd8adf",
+      "skillPath": "skills/cyclone-ui-setup/SKILL.md",
+      "source": "storm-software/cyclone-ui",
+      "sourceType": "github"
+    },
+    "cyclone-ui-vite": {
+      "commit": "1939a94e067ee405cf770bf6ecb5ae7bc659d77e",
+      "computedHash": "04c09c39d76bd1a6d8f15feeb1ba8112b9675c3a1773bb8f0375cf0d457c0417",
+      "skillPath": "skills/cyclone-ui-vite/SKILL.md",
+      "source": "storm-software/cyclone-ui",
+      "sourceType": "github"
+    },
     "golang-code-style": {
-      "source": "samber/cc-skills-golang",
-      "sourceType": "github",
+      "computedHash": "8013e3aeeb53e66e8dd52a1dd2d2f622ed59cde7426fad7f42c77de7fca424f8",
       "skillPath": "skills/golang-code-style/SKILL.md",
-      "computedHash": "8ce09e462ef435cedc78307c124adb0c83848366b4bc51cd0942d3c79fff1e71"
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github"
     },
     "golang-design-patterns": {
-      "source": "samber/cc-skills-golang",
-      "sourceType": "github",
+      "computedHash": "d3e4f4be5506709261b6fa43eee3d52f968c37ca5d83f4408c43a1d1f9c0da86",
       "skillPath": "skills/golang-design-patterns/SKILL.md",
-      "computedHash": "796b9e2252c844fc400a0cf59937480535d11680d3178836a4c2ec14b2f4ea4c"
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github"
     },
     "golang-error-handling": {
-      "source": "samber/cc-skills-golang",
-      "sourceType": "github",
+      "computedHash": "81f5c3fcd0324c4ed9b8ee50d3375b0f3074b0308ee9b5c0778d6cbf32bedf9c",
       "skillPath": "skills/golang-error-handling/SKILL.md",
-      "computedHash": "7b872085d11457427db2d5559f530d9a7c4d93e09c4709a030731868084db6d3"
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github"
     },
     "golang-testing": {
-      "source": "samber/cc-skills-golang",
-      "sourceType": "github",
+      "computedHash": "adfaf95d45383e8e579de1770ea0f25d0729b3e94e0b003ea08d1646646f7247",
       "skillPath": "skills/golang-testing/SKILL.md",
-      "computedHash": "31b691f568f4c00d8d7bedc65a38d9966d9f3d353712929a1a8805eaa3f88b00"
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github"
     },
     "nix-best-practices": {
-      "source": "alleneubank/claude-code",
-      "sourceType": "github",
+      "computedHash": "84624e28d5cfceb7b67c44a704f7c45ac60c7a802da90094ecb5ce40ae7a0347",
       "skillPath": ".claude/skills/nix-best-practices/SKILL.md",
-      "computedHash": "f6d14bf40d4b505dd50cb389711eae74bc1459740adb27f4641cd75c21042311"
+      "source": "alleneubank/claude-code",
+      "sourceType": "github"
     },
     "sourcebook": {
-      "source": "storm-software/sourcebook",
-      "sourceType": "github",
+      "computedHash": "87248188be059581bd5a870e4b32161b063706fa12f730da4f5f3101f4ce352a",
       "skillPath": "skills/sourcebook/SKILL.md",
-      "computedHash": "22da568392e6eac6f13698c728f1a2d8b9d4a459882cd6192b50102ef51a2535"
+      "source": "storm-software/sourcebook",
+      "sourceType": "github"
     },
     "sourcebook-adr": {
-      "source": "storm-software/sourcebook",
-      "sourceType": "github",
+      "computedHash": "f11d6df4b132b92ebc9b8ff35f2a38bd6581e985c7923c72f1173ceb90f77f06",
       "skillPath": "skills/sourcebook-adr/SKILL.md",
-      "computedHash": "d8a819a1b49726cbd1d801cc5e21eef33b59938713994679fd1739f12b57d133"
+      "source": "storm-software/sourcebook",
+      "sourceType": "github"
     },
     "sourcebook-blog": {
-      "source": "storm-software/sourcebook",
-      "sourceType": "github",
+      "computedHash": "f369c146224735b582aa1a06e49da060b1b5bd2ec6404dfd3e4900a8dd49a63b",
       "skillPath": "skills/sourcebook-blog/SKILL.md",
-      "computedHash": "18d08a6856a7292357ce02c32515ff867796c3fa83e01c188009354c3b5de65d"
+      "source": "storm-software/sourcebook",
+      "sourceType": "github"
     },
     "sourcebook-docs": {
-      "source": "storm-software/sourcebook",
-      "sourceType": "github",
+      "computedHash": "edf807cd3b24b81159af40103e23e1d51a3f4a5c81b0d4942c371f06468f0900",
       "skillPath": "skills/sourcebook-docs/SKILL.md",
-      "computedHash": "fd92e56bc6cfb837cc4a5cdb5b2afaa5e2f0e433ad79edd127ca0d7c2d646e9a"
+      "source": "storm-software/sourcebook",
+      "sourceType": "github"
     },
     "sourcebook-editor": {
-      "source": "storm-software/sourcebook",
-      "sourceType": "github",
+      "computedHash": "68dfc36c92131039240c6d6462cd4d44a3911c5d5edf14757065a4aae08c42ae",
       "skillPath": "skills/sourcebook-editor/SKILL.md",
-      "computedHash": "4a97d4e839d761b98b02fdd9860c1e85f1b82b5d9f2329fab536c0441e0cb346"
+      "source": "storm-software/sourcebook",
+      "sourceType": "github"
     },
     "sourcebook-guide": {
-      "source": "storm-software/sourcebook",
-      "sourceType": "github",
+      "computedHash": "4b4b9075899ec0d447145e0318df15410ec996cf0d3d74656b76650caeb0fddc",
       "skillPath": "skills/sourcebook-guide/SKILL.md",
-      "computedHash": "2bb5a16a5cf0a8e4ccb2ccae23e3116c25674f619012e507ab359a1b29e7c7c2"
+      "source": "storm-software/sourcebook",
+      "sourceType": "github"
     },
     "sourcebook-openapi": {
-      "source": "storm-software/sourcebook",
-      "sourceType": "github",
+      "computedHash": "97a82a6af2bb9cd9924848f40f208b4f42100ef9974bbfe6dcdc9588c35dcd3a",
       "skillPath": "skills/sourcebook-openapi/SKILL.md",
-      "computedHash": "b78c6952529b22b15ab7606b8cbf964b673afa0f3d59777d92917c06e4791be5"
+      "source": "storm-software/sourcebook",
+      "sourceType": "github"
     },
     "sourcebook-readme": {
-      "source": "storm-software/sourcebook",
-      "sourceType": "github",
+      "computedHash": "5e2018596e091dbf4e6c48ba7664b5cab5a1e7596aa4ef6c807deeb643a72c22",
       "skillPath": "skills/sourcebook-readme/SKILL.md",
-      "computedHash": "354b0c33dc35efb92f89bfc16975ca238be16ee89362efa66f921df05158dece"
+      "source": "storm-software/sourcebook",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

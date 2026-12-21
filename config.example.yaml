@@ -123,6 +123,12 @@ routing:
 #     # Resource identifier requested for, and required in, the token's aud.
 #     audience: https://mindctl.example.com
 #     required_scope: mindctl:admin
+#   # Optional: dashboards hosted on other origins, such as
+#   # `mindctl dashboard serve` on another machine, that may call this router
+#   # from the browser. Exact origins only (scheme://host[:port]); plain http
+#   # is accepted for loopback hosts only. Empty keeps the API same-origin.
+#   allowed_origins:
+#     - https://dashboard.example.com
 # plugins:
 #   enabled: false
 

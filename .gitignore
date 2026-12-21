@@ -9,9 +9,11 @@ tmp
 /out-tsc
 out
 .nx
+.tamagui
 
 graphify-out
 .worktrees/
+.playwright-mcp/
 
 powerlines.d.ts
 .powerlines

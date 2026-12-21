@@ -206,7 +206,7 @@ func TestDashboardSignInRelaysOnlyTheAccessToken(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "expires_in": 3600, "refresh_token": "rt", "id_token": "it"})
 	})
-	dashboard := Dashboard(&OIDC{Issuer: issuer.URL, ClientID: "dashboard", Audience: "https://mindctl.test", RequiredScope: "mindctl:admin"})
+	dashboard := Dashboard(&OIDC{Issuer: issuer.URL, ClientID: "dashboard", Audience: "https://mindctl.test", RequiredScope: "mindctl:admin"}, "")
 
 	response := httptest.NewRecorder()
 	dashboard.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/dashboard/oidc", nil))

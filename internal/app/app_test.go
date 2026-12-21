@@ -1452,3 +1452,45 @@ func TestMessagesRoutesRecordedClaudeCodeRequestToOtherProviders(t *testing.T) {
 		t.Fatalf("portable content was lost: %s", sent)
 	}
 }
+
+func TestManagementAllowsListedDashboardOrigins(t *testing.T) {
+	cfg, env := fixture(t)
+	env["TEST_MANAGEMENT_TOKEN"] = "management-secret"
+	cfg.Management = config.ManagementConfig{Enabled: true, TokenEnv: "TEST_MANAGEMENT_TOKEN", AllowedOrigins: []string{"https://dashboard.example.test"}}
+	app, err := newWithLookup(context.Background(), cfg, lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	send := func(method, path, origin, token string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, nil)
+		request.Header.Set("Origin", origin)
+		if method == http.MethodOptions {
+			request.Header.Set("Access-Control-Request-Method", "GET")
+		}
+		if token != "" {
+			request.Header.Set("Authorization", "Bearer "+token)
+		}
+		response := httptest.NewRecorder()
+		app.Handler().ServeHTTP(response, request)
+		return response
+	}
+	if got := send(http.MethodOptions, "/v8/management/models", "https://dashboard.example.test", ""); got.Code != http.StatusNoContent ||
+		got.Header().Get("Access-Control-Allow-Origin") != "https://dashboard.example.test" {
+		t.Fatalf("preflight: %d %v", got.Code, got.Header())
+	}
+	if got := send(http.MethodGet, "/v8/management/models", "https://dashboard.example.test", ""); got.Code != http.StatusUnauthorized {
+		t.Fatalf("cross-origin request without a token: %d", got.Code)
+	}
+	if got := send(http.MethodGet, "/v8/management/models", "https://dashboard.example.test", "management-secret"); got.Code != http.StatusOK ||
+		got.Header().Get("Access-Control-Allow-Origin") != "https://dashboard.example.test" {
+		t.Fatalf("listed origin: %d %v", got.Code, got.Header())
+	}
+	if got := send(http.MethodGet, "/v8/management/models", "https://other.example.test", "management-secret"); got.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatal("unlisted origin was granted")
+	}
+	// The inference API never gains a CORS grant.
+	if got := send(http.MethodOptions, "/v1/chat/completions", "https://dashboard.example.test", ""); got.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatal("inference route was granted")
+	}
+}

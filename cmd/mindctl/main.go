@@ -180,6 +180,7 @@ func newRootCommand(ctx context.Context, stdout, stderr io.Writer) *cobra.Comman
 		newCredentialsCommand(),
 		newVertexCommand(),
 		newDiscoverCommand(),
+		newDashboardCommand(ctx, stderr),
 	)
 
 	return root

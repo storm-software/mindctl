@@ -1031,3 +1031,41 @@ func writeConfig(t *testing.T, contents string) string {
 	}
 	return path
 }
+
+func TestValidateManagementAllowedOrigins(t *testing.T) {
+	cfg := validConfig()
+	cfg.Management = ManagementConfig{Enabled: true, TokenEnv: "MINDCTL_MANAGEMENT_TOKEN", AllowedOrigins: []string{
+		"https://dashboard.example.test", "https://dashboard.example.test:8443", "http://localhost:5173", "http://127.0.0.1:8090",
+	}}
+	env := func(name string) (string, bool) {
+		if name == "MINDCTL_MANAGEMENT_TOKEN" {
+			return "token", true
+		}
+		return testEnv(name)
+	}
+	if err := cfg.Validate(env); err != nil {
+		t.Fatalf("valid origins: %v", err)
+	}
+	for _, origin := range []string{
+		"*", "null", "dashboard.example.test", "http://dashboard.example.test", "https://dashboard.example.test/",
+		"https://dashboard.example.test/dashboard", "https://user@dashboard.example.test", "https://dashboard.example.test?x=1", "ftp://dashboard.example.test",
+	} {
+		cfg.Management.AllowedOrigins = []string{origin}
+		if err := cfg.Validate(env); err == nil || !strings.Contains(err.Error(), "allowed_origins") {
+			t.Errorf("%q: err = %v", origin, err)
+		}
+	}
+}
+
+func TestParseOrigin(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://Dashboard.Example.test":     "https://dashboard.example.test",
+		"https://dashboard.example.test:443": "https://dashboard.example.test",
+		"http://localhost:5173":              "http://localhost:5173",
+		"http://[::1]:8090":                  "http://[::1]:8090",
+	} {
+		if got, err := ParseOrigin(raw); err != nil || got != want {
+			t.Errorf("%q: got %q, %v; want %q", raw, got, err, want)
+		}
+	}
+}

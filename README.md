@@ -108,6 +108,10 @@ Install Mindctl using the Go toolchain:
 go install github.com/storm-software/mindctl/cmd/mindctl@latest
 ```
 
+A binary built this way serves the management API but not the web dashboard,
+which is built separately. Use a release binary, the npm package, Homebrew or
+the container image for the dashboard.
+
 ## Native binary
 
 Download the archive for your platform from the GitHub Release, verify it
@@ -541,6 +545,47 @@ export async function POST(request: Request) {
 Each verification counts against the key's Better Auth rate limit. The cache
 absorbs most of them, so raise or disable that limit for gateway keys.
 
+## Dashboard on another host
+
+The router serves its dashboard at `/dashboard/`. To run it from a different
+machine instead, serve it there and allow that origin on the router:
+
+```sh
+mindctl dashboard serve --router-url https://router.example.com \
+  --listen :8443 --tls-cert cert.pem --tls-key key.pem
+```
+
+```yaml
+# router config
+management:
+  enabled: true
+  token_env: MINDCTL_MANAGEMENT_TOKEN
+  allowed_origins:
+    - https://dashboard.example.com:8443
+```
+
+The dashboard host holds no credentials and proxies nothing; the browser calls
+the router directly, so the router must be reachable from it over HTTPS.
+`allowed_origins` grants cross-origin access to `/v8/management/` and the
+dashboard's OIDC endpoints only, never to inference routes; requests still
+need a management token. `dashboard serve` listens on `127.0.0.1:8090` by
+default. Beyond loopback it requires `--tls-cert` and `--tls-key`, or
+`--allow-http` behind an HTTPS reverse proxy. With `management.oidc`, also
+register `https://<dashboard host>/dashboard/` as a redirect URI.
+
+To host the built files elsewhere, copy `internal/api/dashboard/dist` (from
+`nx run dashboard:build`) to any path and add a `config.json` beside
+`index.html`:
+
+```json
+{ "routerUrl": "https://router.example.com" }
+```
+
+A static host cannot issue the per-response style nonce that `mindctl
+dashboard serve` and the router add, so its policy needs
+`style-src 'self' 'unsafe-inline'` as well as `connect-src` to the router.
+Prefer `dashboard serve` where you can.
+
 ## Session affinity
 
 Claude Code and Codex resend their whole conversation on every request. If a
@@ -796,8 +841,14 @@ More information can be found in the
 
 ## Build
 
+Run `devenv shell -- pnpm nx run mindctl:build` to build the dashboard
+(`apps/dashboard`) and then the binary that embeds it, in `dist/apps/mindctl/`.
+A plain `go build` embeds whatever `internal/api/dashboard/dist` holds, or a
+page explaining that the dashboard is not built.
+
 Run `devenv shell -- goreleaser release --snapshot --clean` to build local
-release archives in `dist/` without publishing them.
+release archives in `dist/` without publishing them. It builds the dashboard
+first (after `pnpm install`) and stops if any built file is missing.
 
 <div align="right">[ <a href="#table-of-contents">Back to top ▲</a> ]</div>
 <br />
@@ -807,6 +858,12 @@ release archives in `dist/` without publishing them.
 Run `devenv shell -- go run ./cmd/mindctl serve` to start the gateway with the home
 configuration when present, or pass `--config ./config.yaml` to use a project-
 local file explicitly.
+
+Run `devenv shell -- pnpm nx run dashboard:serve` to work on the dashboard with
+hot reload. It proxies management calls to the router at `MINDCTL_URL`
+(default `http://127.0.0.1:8080`). `pnpm nx run dashboard:test` runs the unit
+tests, and `pnpm nx run dashboard:e2e` drives a freshly built binary in
+Chromium (run `pnpm exec playwright install chromium` once).
 
 <div align="right">[ <a href="#table-of-contents">Back to top ▲</a> ]</div>
 <br />
