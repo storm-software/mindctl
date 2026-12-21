@@ -3,6 +3,7 @@ package accounts
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -350,7 +351,34 @@ func accountFromFile(decoded authFile, fallbackID string) (Account, Secret, erro
 		AccountID: decoded.AccountID, ClientEmail: decoded.ClientEmail, PrivateKey: decoded.PrivateKey,
 		TokenURI: decoded.TokenURI, Headers: decoded.Headers,
 	}
+	if secret.AccountID == "" && account.Provider == "openai" {
+		// The OpenAI token endpoint omits account_id; ChatGPT carries it in the
+		// access token. Without it the token would be sent as an API key.
+		secret.AccountID = chatGPTAccountID(secret.AccessToken)
+	}
 	return account, secret, nil
+}
+
+// chatGPTAccountID reads the workspace id from a ChatGPT access token's
+// claims. The signature is not checked: the value only selects a header.
+func chatGPTAccountID(accessToken string) string {
+	parts := strings.Split(accessToken, ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
+	if err != nil {
+		return ""
+	}
+	var claims struct {
+		Auth struct {
+			AccountID string `json:"chatgpt_account_id"`
+		} `json:"https://api.openai.com/auth"`
+	}
+	if json.Unmarshal(payload, &claims) != nil {
+		return ""
+	}
+	return claims.Auth.AccountID
 }
 
 // WriteAuthFile stores one account and its secret as a private JSON file.

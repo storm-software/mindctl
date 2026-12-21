@@ -1307,12 +1307,21 @@ func TestBinarySignalsAndContentFreeStartup(t *testing.T) {
 			if err := cmd.Process.Signal(sig); err != nil {
 				t.Fatal(err)
 			}
+			// Drain the remaining stderr so shutdown failures are reported, not lost.
+			rest := make(chan string, 1)
+			go func() {
+				var tail string
+				for line := range lines {
+					tail += line + "\n"
+				}
+				rest <- tail
+			}()
 			done := make(chan error, 1)
 			go func() { done <- cmd.Wait() }()
 			select {
 			case err := <-done:
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("%v\nstderr after signal:\n%s", err, <-rest)
 				}
 			case <-time.After(7 * time.Second):
 				t.Fatal("process ignored shutdown signal")

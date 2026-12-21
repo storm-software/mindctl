@@ -169,7 +169,7 @@ providers:
     api_key_env: GEMINI_API_KEY
 
 models:
-  # Catalog reviewed 2026-11-18. Sources:
+  # Catalog reviewed 2026-12-21. Sources:
   # https://developers.openai.com/api/docs/pricing
   # https://developers.openai.com/codex/models
   # https://platform.claude.com/docs/en/about-claude/pricing
@@ -188,6 +188,22 @@ models:
   # GPT-6/5.6 entries use short-context Standard rates and conservative 272K
   # context capacity. Above 272K input, input/cache rates double and output
   # costs 1.5x. Default cache writes use 30-minute retention (1.25x input).
+  - id: gpt-6.3-astra
+    provider: openai
+    tier: T6
+    capabilities: [chat, tools, images, json_schema, web_search]
+    context_window: 272000
+    max_output_tokens: 128000
+    available: true
+    input_price: 8
+    cached_input_price_usd_per_million: 0.4
+    cache_write_input_price_usd_per_million: 10
+    output_price: 40
+    per_request_price_usd: 0
+    latency_p95: 0s
+    success_prior: 1
+    task_success_priors: {}
+
   - id: gpt-6.2-astra
     provider: openai
     tier: T6
@@ -344,6 +360,24 @@ models:
     success_prior: 1
     task_success_priors: {}
 
+  # Hidden in the Codex picker and not on the API price list. Disabled
+  # until it has a comparable price; zero prices would always win routing.
+  - id: gpt-reserve
+    provider: openai
+    tier: T4
+    capabilities: [chat, tools, images, json_schema, web_search]
+    context_window: 272000
+    max_output_tokens: 128000
+    available: false
+    input_price: 0
+    cached_input_price_usd_per_million: 0
+    cache_write_input_price_usd_per_million: 0
+    output_price: 0
+    per_request_price_usd: 0
+    latency_p95: 0s
+    success_prior: 1
+    task_success_priors: {}
+
   # Deprecated, still available on the API until April 1, 2027. Keep disabled
   # for the subscription default. Codex-Spark retired September 14, 2026.
   - id: gpt-5.3-codex
@@ -427,6 +461,143 @@ models:
     cached_input_price_usd_per_million: 0.1
     cache_write_input_price_usd_per_million: 2.5
     output_price: 10
+    per_request_price_usd: 0
+    latency_p95: 0s
+    success_prior: 1
+    task_success_priors:
+      coding: 1
+
+  # Previous-generation Claude models still served to Max subscriptions.
+  # Same-tier successors are cheaper, so these are mainly for named requests.
+  - id: claude-fable-5
+    provider: anthropic
+    tier: T6
+    capabilities: [chat, tools, images, json_schema]
+    context_window: 1000000
+    max_output_tokens: 128000
+    available: true
+    input_price: 10
+    cached_input_price_usd_per_million: 1
+    cache_write_input_price_usd_per_million: 12.5
+    output_price: 50
+    per_request_price_usd: 0
+    latency_p95: 0s
+    success_prior: 1
+    task_success_priors: {}
+
+  - id: claude-opus-5
+    provider: anthropic
+    tier: T5
+    capabilities: [chat, tools, images, json_schema]
+    context_window: 1000000
+    max_output_tokens: 128000
+    available: true
+    input_price: 5
+    cached_input_price_usd_per_million: 0.5
+    cache_write_input_price_usd_per_million: 6.25
+    output_price: 25
+    per_request_price_usd: 0
+    latency_p95: 0s
+    success_prior: 1
+    task_success_priors:
+      coding: 1
+
+  - id: claude-opus-4-8
+    provider: anthropic
+    tier: T5
+    capabilities: [chat, tools, images, json_schema]
+    context_window: 1000000
+    max_output_tokens: 128000
+    available: true
+    input_price: 5
+    cached_input_price_usd_per_million: 0.5
+    cache_write_input_price_usd_per_million: 6.25
+    output_price: 25
+    per_request_price_usd: 0
+    latency_p95: 0s
+    success_prior: 1
+    task_success_priors:
+      coding: 1
+
+  - id: claude-opus-4-7
+    provider: anthropic
+    tier: T5
+    capabilities: [chat, tools, images, json_schema]
+    context_window: 1000000
+    max_output_tokens: 128000
+    available: true
+    input_price: 5
+    cached_input_price_usd_per_million: 0.5
+    cache_write_input_price_usd_per_million: 6.25
+    output_price: 25
+    per_request_price_usd: 0
+    latency_p95: 0s
+    success_prior: 1
+    task_success_priors:
+      coding: 1
+
+  - id: claude-opus-4-6
+    provider: anthropic
+    tier: T5
+    capabilities: [chat, tools, images, json_schema]
+    context_window: 1000000
+    max_output_tokens: 128000
+    available: true
+    input_price: 5
+    cached_input_price_usd_per_million: 0.5
+    cache_write_input_price_usd_per_million: 6.25
+    output_price: 25
+    per_request_price_usd: 0
+    latency_p95: 0s
+    success_prior: 1
+    task_success_priors:
+      coding: 1
+
+  - id: claude-opus-4-5-20251101
+    provider: anthropic
+    tier: T5
+    capabilities: [chat, tools, images, json_schema]
+    context_window: 200000
+    max_output_tokens: 64000
+    available: true
+    input_price: 5
+    cached_input_price_usd_per_million: 0.5
+    cache_write_input_price_usd_per_million: 6.25
+    output_price: 25
+    per_request_price_usd: 0
+    latency_p95: 0s
+    success_prior: 1
+    task_success_priors:
+      coding: 1
+
+  - id: claude-sonnet-5
+    provider: anthropic
+    tier: T4
+    capabilities: [chat, tools, images, json_schema]
+    context_window: 1000000
+    max_output_tokens: 128000
+    available: true
+    input_price: 2
+    cached_input_price_usd_per_million: 0.2
+    cache_write_input_price_usd_per_million: 2.5
+    output_price: 10
+    per_request_price_usd: 0
+    latency_p95: 0s
+    success_prior: 1
+    task_success_priors:
+      coding: 1
+
+  - id: claude-sonnet-4-6
+    provider: anthropic
+    tier: T4
+    capabilities: [chat, tools, images, json_schema]
+    context_window: 1000000
+    max_output_tokens: 128000
+    available: true
+    input_price: 3
+    cached_input_price_usd_per_million: 0.3
+    cache_write_input_price_usd_per_million: 3.75
+    output_price: 15
     per_request_price_usd: 0
     latency_p95: 0s
     success_prior: 1
