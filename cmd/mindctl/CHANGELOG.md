@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.64](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.64) (12/21/2026)
+
+### Bug Fixes
+
+- **mindctl:** Resolve issues reading ChatGPT auth config ([6b762c2](https://github.com/storm-software/mindctl/commit/6b762c2))
+
 ## [0.1.59](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.59) (10/30/2026)
 
 ### Bug Fixes
