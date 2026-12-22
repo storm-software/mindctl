@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.68](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.68) (12/22/2026)
+
+### Features
+
+- **mindctl:** Added `cache-keeper` functionality to the Claude Code and Codex plugins ([53d1bc6](https://github.com/storm-software/mindctl/commit/53d1bc6))
+
 ## [0.1.67](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.67) (12/22/2026)
 
 ### Bug Fixes
