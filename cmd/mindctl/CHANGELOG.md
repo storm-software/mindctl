@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.67](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.67) (12/22/2026)
+
+### Bug Fixes
+
+- **mindctl:** Update method of returning Anthropic models list and read secrets from Storm ([f78caf8](https://github.com/storm-software/mindctl/commit/f78caf8))
+
 ## [0.1.65](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.65) (12/21/2026)
 
 ### Features
