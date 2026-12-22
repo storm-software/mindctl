@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -24,6 +23,10 @@ type Named struct {
 	Config   ResponsesConfig
 	Aliases  []accounts.Alias
 	Models   []domain.Model
+	// ClaudeBaseURL and ClaudeToken let the model list include what a
+	// claude_oauth_passthrough provider offers. Without ClaudeToken, the
+	// caller's own Authorization bearer is used.
+	ClaudeBaseURL, ClaudeToken string
 }
 
 // Mount registers the named-model routes. wrap applies gateway authentication.
@@ -71,12 +74,12 @@ func (n *Named) Responses(next http.Handler) http.Handler {
 }
 
 func (n *Named) listModels(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, modelList(n.catalog(r.Context()), r))
+	writeJSON(w, http.StatusOK, modelList(n.catalog(r), r))
 }
 
 func (n *Named) modelDetail(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("model")
-	for _, entry := range n.catalog(r.Context()) {
+	for _, entry := range n.catalog(r) {
 		if entry.id == id {
 			writeJSON(w, http.StatusOK, modelObject(entry, catalogShape(r)))
 			return
@@ -96,7 +99,7 @@ func (n *Named) geminiModels(w http.ResponseWriter, r *http.Request) {
 		Name string `json:"name"`
 	}
 	models := make([]model, 0)
-	for _, entry := range n.catalog(r.Context()) {
+	for _, entry := range n.catalog(r) {
 		if entry.id == inference.AutomaticModel {
 			continue
 		}
@@ -343,7 +346,14 @@ type catalogEntry struct {
 	id, provider, tier string
 }
 
-func (n *Named) catalog(ctx context.Context) []catalogEntry {
+func (n *Named) catalog(r *http.Request) []catalogEntry {
+	ctx := r.Context()
+	claudeToken := n.ClaudeToken
+	if claudeToken == "" && n.ClaudeBaseURL != "" {
+		if fields := strings.Fields(r.Header.Get("Authorization")); len(fields) == 2 && strings.EqualFold(fields[0], "Bearer") {
+			claudeToken = fields[1]
+		}
+	}
 	entries := []catalogEntry{{id: inference.AutomaticModel, provider: "mindctl", tier: "auto"}}
 	seen := map[string]struct{}{inference.AutomaticModel: {}}
 	models := n.Models
@@ -358,7 +368,9 @@ func (n *Named) catalog(ctx context.Context) []catalogEntry {
 		entries = append(entries, catalogEntry{id: model.ID, provider: model.Provider, tier: model.Tier.String()})
 	}
 	if n.Forward != nil {
-		for _, model := range n.Forward.UpstreamModels(ctx) {
+		upstream := n.Forward.UpstreamModels(ctx)
+		upstream = append(upstream, n.Forward.ClaudeModels(ctx, n.ClaudeBaseURL, claudeToken)...)
+		for _, model := range upstream {
 			if _, ok := seen[model.ID]; ok {
 				continue
 			}

@@ -120,7 +120,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	a.safeFallbackTier, _ = domain.ParseTier(fallback)
 	chatGPTOAuthProviders := make(map[string]bool)
 	claudeOAuthProviders := make(map[string]bool)
-	gatewayClaudeToken, gatewayCodexAuthFile := "", ""
+	gatewayClaudeToken, gatewayCodexAuthFile, claudeBaseURL := "", "", ""
 	for _, providerConfig := range cfg.Providers {
 		switch providerConfig.AuthMode() {
 		case config.ProviderAuthAPIKey:
@@ -133,6 +133,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		case config.ProviderAuthClaudeOAuthPassthrough:
 			a.providerCredentials[providerConfig.ID] = true
 			claudeOAuthProviders[providerConfig.ID] = true
+			claudeBaseURL = providerConfig.BaseURL
 			if providerConfig.CredentialEnv != "" {
 				gatewayClaudeToken, _ = getenv(providerConfig.CredentialEnv)
 			}
@@ -314,6 +315,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 			Selector: selector, Aliases: aliases, Models: append([]domain.Model(nil), a.catalog...), HTTP: a.httpClient,
 		},
 		Config: responsesConfig, Aliases: aliases, Models: append([]domain.Model(nil), a.catalog...),
+		ClaudeBaseURL: claudeBaseURL, ClaudeToken: gatewayClaudeToken,
 	}
 	clientAuth := api.Authenticate(named.Responses(responses), cfg.ClientAuth.HeaderName(), gateway)
 	mux.Handle("/v1/responses", clientAuth)

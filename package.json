@@ -92,6 +92,7 @@
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "^6.0.3",
+    "varlock": "catalog:",
     "verdaccio": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",

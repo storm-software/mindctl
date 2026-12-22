@@ -143,9 +143,14 @@ func claudeBaseURL(env *orderedObject) string {
 	return value
 }
 
+// claudeModelDiscovery makes Claude Code's /model picker list the claude-*
+// models the router's GET /v1/models returns, beside its built-in rows.
+const claudeModelDiscovery = "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"
+
 func setClaudeRouterURL(env *orderedObject) {
 	origin, _ := json.Marshal(routerOrigin)
 	env.set("ANTHROPIC_BASE_URL", origin)
+	env.set(claudeModelDiscovery, json.RawMessage(`"1"`))
 }
 
 // setupClaude points Claude Code's global settings at the router and adds
@@ -203,6 +208,7 @@ func offClaude(home string) (actionResult, error) {
 
 	err = editClaudeEnv(home, func(env *orderedObject) bool {
 		env.delete("ANTHROPIC_BASE_URL")
+		env.delete(claudeModelDiscovery)
 		return true
 	})
 	if err != nil {
@@ -259,6 +265,7 @@ func uninstallClaude(home string) (actionResult, error) {
 			}
 
 			env.delete("ANTHROPIC_BASE_URL")
+			env.delete(claudeModelDiscovery)
 			return true
 		})
 		if err != nil {

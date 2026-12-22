@@ -20,25 +20,42 @@ type UpstreamModel struct {
 }
 
 type modelCache struct {
-	mu      sync.Mutex
-	at      time.Time
-	entries []UpstreamModel
+	mu        sync.Mutex
+	providers map[string]cachedModels
 }
 
-// UpstreamModels lists the models each catalog provider's accounts offer,
-// cached for upstreamModelsTTL. A provider that fails to answer is skipped, so
-// the result is best effort and never blocks the configured catalog.
+type cachedModels struct {
+	at  time.Time
+	ids []string
+}
+
+// cached returns provider's model IDs, calling fetch at most once per
+// upstreamModelsTTL. An empty answer is not cached, so the next call retries.
+// ponytail: one lock serializes all fetches; per-provider locks if listing
+// latency with many providers matters.
+func (f *Forwarder) cached(provider string, fetch func() []string) []string {
+	f.cache.mu.Lock()
+	defer f.cache.mu.Unlock()
+	if hit, ok := f.cache.providers[provider]; ok && time.Since(hit.at) < upstreamModelsTTL {
+		return hit.ids
+	}
+	ids := fetch()
+	if len(ids) > 0 {
+		if f.cache.providers == nil {
+			f.cache.providers = map[string]cachedModels{}
+		}
+		f.cache.providers[provider] = cachedModels{at: time.Now(), ids: ids}
+	}
+	return ids
+}
+
+// UpstreamModels lists the models each catalog provider's accounts offer.
+// A provider that fails to answer is skipped, so the result is best effort
+// and never blocks the configured catalog.
 func (f *Forwarder) UpstreamModels(ctx context.Context) []UpstreamModel {
 	if f == nil || f.Selector == nil {
 		return nil
 	}
-	f.cache.mu.Lock()
-	defer f.cache.mu.Unlock()
-	if !f.cache.at.IsZero() && time.Since(f.cache.at) < upstreamModelsTTL {
-		return f.cache.entries
-	}
-	// ponytail: providers are queried one after another under the lock; fan
-	// out if listing latency with many providers matters.
 	var entries []UpstreamModel
 	seen := map[string]bool{}
 	for _, model := range f.models() {
@@ -46,15 +63,36 @@ func (f *Forwarder) UpstreamModels(ctx context.Context) []UpstreamModel {
 			continue
 		}
 		seen[model.Provider] = true
-		selection, err := f.Selector.Select(ctx, accounts.SelectRequest{ModelID: model.ID, Provider: model.Provider})
-		if err != nil {
-			continue
-		}
-		for _, id := range f.listAccountModels(ctx, selection) {
+		ids := f.cached(model.Provider, func() []string {
+			selection, err := f.Selector.Select(ctx, accounts.SelectRequest{ModelID: model.ID, Provider: model.Provider})
+			if err != nil {
+				return nil
+			}
+			return f.listAccountModels(ctx, selection)
+		})
+		for _, id := range ids {
 			entries = append(entries, UpstreamModel{ID: id, Provider: model.Provider})
 		}
 	}
-	f.cache.at, f.cache.entries = time.Now(), entries
+	return entries
+}
+
+// ClaudeModels lists the models a Claude OAuth token can use, for the
+// claude_oauth_passthrough provider that has no pooled account.
+func (f *Forwarder) ClaudeModels(ctx context.Context, baseURL, token string) []UpstreamModel {
+	if f == nil || baseURL == "" || token == "" {
+		return nil
+	}
+	ids := f.cached("anthropic", func() []string {
+		return f.listAccountModels(ctx, accounts.Selection{
+			Account: accounts.Account{Provider: "anthropic", BaseURL: baseURL, Kind: accounts.KindOAuth},
+			Secret:  accounts.Secret{AccessToken: token},
+		})
+	})
+	entries := make([]UpstreamModel, 0, len(ids))
+	for _, id := range ids {
+		entries = append(entries, UpstreamModel{ID: id, Provider: "anthropic"})
+	}
 	return entries
 }
 
@@ -69,6 +107,8 @@ func (f *Forwarder) listAccountModels(ctx context.Context, selection accounts.Se
 		path = "/models?client_version=1.0.0"
 	case protocol == "gemini":
 		path = "/v1beta/models"
+	case protocol == "anthropic":
+		path = "/v1/models?limit=1000"
 	}
 	timeout, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
