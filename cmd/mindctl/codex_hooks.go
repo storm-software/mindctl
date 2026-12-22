@@ -18,7 +18,11 @@ var codexStatusScript string
 //go:embed codex-directive.sh
 var codexDirectiveScript string
 
+//go:embed codex-cache.sh
+var codexCacheScript string
+
 const (
+	codexCacheMarker     = "<!-- mindctl managed codex cache -->"
 	codexStatusMarker    = "<!-- mindctl managed codex status -->"
 	codexDirectiveMarker = "<!-- mindctl managed codex directive -->"
 	codexHooksBegin      = "# >>> mindctl managed hooks >>>"
@@ -26,6 +30,13 @@ const (
 	// codexHooksFeatureMarker ends the features.hooks line setup added, so
 	// uninstall removes only a line mindctl wrote.
 	codexHooksFeatureMarker = "# mindctl: hooks"
+	// codexCacheSettingMarker ends the cache-related settings setup added.
+	codexCacheSettingMarker = "# mindctl: cache"
+	// codexAutoCompact compacts at 70% of the smallest common Codex window
+	// (258k) instead of Codex's 90%. One fixed number has to suit every model
+	// Mindctl may route to; Codex caps it at 90% of the model's own window.
+	codexAutoCompact = "model_auto_compact_token_limit = 180000"
+	codexStatusLine  = `status_line = ["model-with-reasoning", "current-dir", "context-used", "five-hour-limit", "weekly-limit"]`
 )
 
 var (
@@ -33,11 +44,10 @@ var (
 	codexHookCommand     = regexp.MustCompile(`^\s*command\s*=\s*(".*"|'.*')\s*(#.*)?$`)
 	// codexHooksConflict matches a top-level hooks or features value, which
 	// the [[hooks.*]] registrations or a features.hooks key would collide with.
-	codexHooksConflict     = regexp.MustCompile(`^\s*(hooks|features)\s*=`)
-	codexHooksTable        = regexp.MustCompile(`^\s*\[\s*hooks\s*\]\s*(#.*)?$`)
-	codexFeaturesHeader    = regexp.MustCompile(`^\s*\[\s*features\s*\]\s*(#.*)?$`)
-	codexFeaturesHooks     = regexp.MustCompile(`^\s*hooks\s*=`)
-	codexTopLevelHooksFlag = regexp.MustCompile(`^\s*features\s*\.\s*hooks\s*=`)
+	codexHooksConflict   = regexp.MustCompile(`^\s*(hooks|features)\s*=`)
+	codexHooksTable      = regexp.MustCompile(`^\s*\[\s*hooks\s*\]\s*(#.*)?$`)
+	codexInlineTUI       = regexp.MustCompile(`^\s*tui\s*=`)
+	codexTopLevelCompact = regexp.MustCompile(`^\s*model_auto_compact_token_limit\s*=`)
 )
 
 func codexStatusPath(home string) string {
@@ -48,9 +58,14 @@ func codexDirectivePath(home string) string {
 	return filepath.Join(home, ".mindctl", "codex-directive.sh")
 }
 
-// codexSkill is a Codex skill that runs one mindctl command. The directive
-// hook answers the same prompts without a model turn; the skill is the
-// fallback when the hook does not fire.
+func codexCachePath(home string) string {
+	return filepath.Join(home, ".mindctl", "codex-cache.sh")
+}
+
+// codexSkill is a Codex skill. One with Args runs that mindctl command; the
+// directive hook answers the same prompt without a model turn, and the skill is
+// the fallback when the hook does not fire. One without Args is instructions
+// only.
 type codexSkill struct {
 	Name, Description, Title, Args, Instructions string
 }
@@ -77,6 +92,13 @@ var codexSkills = []codexSkill{
 		Args:         "status codex",
 		Instructions: "Then summarize the result in one line. Do not change any configuration.",
 	},
+	{
+		Name:        "mindctl-handoff",
+		Description: "Write a session handoff so a fresh Codex session can continue this work without the transcript.",
+		Title:       "Hand off to a fresh session",
+		Instructions: "Write a handoff that lets a fresh session continue this work without the\ntranscript. Cover the objective, decisions made, current state (files, commands,\nand IDs exactly), what is left, and what not to redo. Do not run commands or\nchange files.\n\n" +
+			"Reply with the handoff only, written as the first message of the new session,\nthen one last line telling the user to copy it, run `/new`, and paste it.",
+	},
 }
 
 func codexSkillPath(home, name string) string {
@@ -88,6 +110,11 @@ func codexSkillMarker(name string) string {
 }
 
 func renderCodexSkill(skill codexSkill, command string) []byte {
+	action := "follow these instructions."
+	if skill.Args != "" {
+		action = fmt.Sprintf("run exactly:\n\n```bash\n%s %s\n```", command, skill.Args)
+	}
+
 	return fmt.Appendf(nil, `---
 name: %s
 description: %q
@@ -97,12 +124,10 @@ description: %q
 
 # %s
 
-When the user invokes `+"`$%s`"+`, run exactly:
-
-`+"```bash\n%s %s\n```"+`
+When the user invokes `+"`$%s`"+`, %s
 
 %s
-`, skill.Name, skill.Description, codexSkillMarker(skill.Name), skill.Title, skill.Name, command, skill.Args, skill.Instructions)
+`, skill.Name, skill.Description, codexSkillMarker(skill.Name), skill.Title, skill.Name, action, skill.Instructions)
 }
 
 // mindctlCommand returns how the installed hooks and skills invoke mindctl:
@@ -124,16 +149,22 @@ func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
-// installCodexHelpers writes the status and directive hooks and the toggle
+// codexHook registers command for one Codex lifecycle event.
+type codexHook struct {
+	event, command string
+}
+
+// installCodexHelpers writes the status, directive, and cache hooks and the
 // skills, then registers the hooks in document. The status hook runs on every
-// session, so hooks are registered only when it is mindctl's own; the
-// directive hook is registered only when it is too.
+// session, so hooks are registered only when it is mindctl's own; each other
+// hook is registered only when it is too.
 func installCodexHelpers(home string, document *codexDocument) ([]string, error) {
 	command := mindctlCommand()
 	var notes []string
 
 	document.removeManagedHooks(home)
-	statusPath, directivePath := codexStatusPath(home), codexDirectivePath(home)
+	document.addCacheSettings()
+	statusPath, directivePath, cachePath := codexStatusPath(home), codexDirectivePath(home), codexCachePath(home)
 	if document.hooksConflict() {
 		notes = append(notes, "skipped the Codex status hooks because config.toml already defines hooks in a form mindctl cannot extend")
 	} else {
@@ -152,17 +183,30 @@ func installCodexHelpers(home string, document *codexDocument) ([]string, error)
 				return nil, fmt.Errorf("write Codex directive hook: %w", err)
 			}
 
-			registered := []string{statusPath}
-			if directive == "" {
-				notes = append(notes, fmt.Sprintf("left %s alone because mindctl did not write it", directivePath))
-				directivePath = ""
-			} else {
-				registered = append(registered, directivePath)
+			cache, err := writeManagedFile(cachePath, codexCacheMarker, []byte(codexCacheScript), 0700)
+			if err != nil {
+				return nil, fmt.Errorf("write Codex cache hook: %w", err)
 			}
 
-			document.enableHooks()
-			document.addManagedHooks(statusPath, directivePath)
-			notes = append(notes, fmt.Sprintf("registered hooks %s", strings.Join(registered, " and ")))
+			registered := []string{statusPath}
+			hooks := []codexHook{{"SessionStart", statusPath}, {"Stop", statusPath}}
+			if directive == "" {
+				notes = append(notes, fmt.Sprintf("left %s alone because mindctl did not write it", directivePath))
+			} else {
+				registered = append(registered, directivePath)
+				hooks = append(hooks, codexHook{"UserPromptSubmit", directivePath})
+			}
+
+			if cache == "" {
+				notes = append(notes, fmt.Sprintf("left %s alone because mindctl did not write it", cachePath))
+			} else {
+				registered = append(registered, cachePath)
+				hooks = append(hooks, codexHook{"Stop", cachePath}, codexHook{"UserPromptSubmit", cachePath})
+			}
+
+			document.setTableKey("features", "hooks", "hooks = true", codexHooksFeatureMarker)
+			document.addManagedHooks(hooks)
+			notes = append(notes, fmt.Sprintf("registered hooks %s", strings.Join(registered, ", ")))
 		}
 	}
 
@@ -193,16 +237,17 @@ func installCodexHelpers(home string, document *codexDocument) ([]string, error)
 	return notes, nil
 }
 
-// uninstallCodexHelpers removes the hook registrations, the hooks feature
-// line setup added, and every helper file mindctl wrote. It reports whether
+// uninstallCodexHelpers removes the hook registrations, the settings lines
+// setup added, and every helper file mindctl wrote. It reports whether
 // anything changed.
 func uninstallCodexHelpers(home string, document *codexDocument) (bool, error) {
 	changed := document.removeManagedHooks(home)
-	changed = document.removeHooksFeature() || changed
+	changed = document.removeManagedSettings() || changed
 
 	paths := map[string]string{
 		codexStatusPath(home):    codexStatusMarker,
 		codexDirectivePath(home): codexDirectiveMarker,
+		codexCachePath(home):     codexCacheMarker,
 	}
 	for _, skill := range codexSkills {
 		paths[codexSkillPath(home, skill.Name)] = codexSkillMarker(skill.Name)
@@ -231,16 +276,18 @@ func (d *codexDocument) hooksConflict() bool {
 		slices.ContainsFunc(d.lines, codexHooksTable.MatchString)
 }
 
-// enableHooks turns on Codex's hooks feature unless it is already set. It
-// uses an existing [features] table rather than adding a duplicate dotted key.
-func (d *codexDocument) enableHooks() {
-	if slices.ContainsFunc(d.lines[:d.topLevelEnd()], codexTopLevelHooksFlag.MatchString) {
+// setTableKey adds line, which assigns key in table, unless key is already set.
+// It uses an existing [table] rather than adding a duplicate dotted key.
+func (d *codexDocument) setTableKey(table, key, line, marker string) {
+	dotted := regexp.MustCompile(`^\s*` + table + `\s*\.\s*` + key + `\s*=`)
+	if slices.ContainsFunc(d.lines[:d.topLevelEnd()], dotted.MatchString) {
 		return
 	}
 
-	start := slices.IndexFunc(d.lines, codexFeaturesHeader.MatchString)
+	header := regexp.MustCompile(`^\s*\[\s*` + table + `\s*\]\s*(#.*)?$`)
+	start := slices.IndexFunc(d.lines, header.MatchString)
 	if start < 0 {
-		d.lines = slices.Insert(d.lines, 0, "features.hooks = true  "+codexHooksFeatureMarker)
+		d.lines = slices.Insert(d.lines, 0, table+"."+line+"  "+marker)
 		return
 	}
 
@@ -249,40 +296,51 @@ func (d *codexDocument) enableHooks() {
 		end = start + 1 + next
 	}
 
-	if slices.ContainsFunc(d.lines[start+1:end], codexFeaturesHooks.MatchString) {
+	assigned := regexp.MustCompile(`^\s*` + key + `\s*=`)
+	if slices.ContainsFunc(d.lines[start+1:end], assigned.MatchString) {
 		return
 	}
 
-	d.lines = slices.Insert(d.lines, start+1, "hooks = true  "+codexHooksFeatureMarker)
+	d.lines = slices.Insert(d.lines, start+1, line+"  "+marker)
 }
 
-func (d *codexDocument) removeHooksFeature() bool {
+// addCacheSettings compacts earlier than Codex's default and shows context and
+// usage limits in the status line. A value the user already set is kept.
+func (d *codexDocument) addCacheSettings() {
+	top := d.lines[:d.topLevelEnd()]
+	inlineTUI := slices.ContainsFunc(top, codexInlineTUI.MatchString)
+	if !slices.ContainsFunc(top, codexTopLevelCompact.MatchString) {
+		d.lines = slices.Insert(d.lines, 0, codexAutoCompact+"  "+codexCacheSettingMarker)
+	}
+
+	if !inlineTUI {
+		d.setTableKey("tui", "status_line", codexStatusLine, codexCacheSettingMarker)
+	}
+}
+
+// removeManagedSettings deletes the settings lines that carry one of
+// mindctl's markers and reports whether there were any.
+func (d *codexDocument) removeManagedSettings() bool {
 	before := len(d.lines)
 	d.lines = slices.DeleteFunc(d.lines, func(line string) bool {
-		return strings.HasSuffix(strings.TrimSpace(line), codexHooksFeatureMarker)
+		trimmed := strings.TrimSpace(line)
+		return strings.HasSuffix(trimmed, codexHooksFeatureMarker) || strings.HasSuffix(trimmed, codexCacheSettingMarker)
 	})
 
 	return len(d.lines) != before
 }
 
-// addManagedHooks appends SessionStart and Stop registrations for the status
-// hook and, when directive is set, a UserPromptSubmit registration for it.
-func (d *codexDocument) addManagedHooks(status, directive string) {
+// addManagedHooks appends the hook registrations between mindctl's markers.
+func (d *codexDocument) addManagedHooks(hooks []codexHook) {
 	block := []string{codexHooksBegin}
-	register := func(event, command string) {
+	for _, hook := range hooks {
 		block = append(block,
-			"[[hooks."+event+"]]",
-			"[[hooks."+event+".hooks]]",
+			"[[hooks."+hook.event+"]]",
+			"[[hooks."+hook.event+".hooks]]",
 			`type = "command"`,
-			"command = "+strconv.Quote(command),
+			"command = "+strconv.Quote(hook.command),
 			"",
 		)
-	}
-
-	register("SessionStart", status)
-	register("Stop", status)
-	if directive != "" {
-		register("UserPromptSubmit", directive)
 	}
 
 	block[len(block)-1] = codexHooksEnd
@@ -296,7 +354,7 @@ func (d *codexDocument) addManagedHooks(status, directive string) {
 // whose command is one of mindctl's helpers. Groups are found by command, not
 // by the markers, because Codex drops comments when it rewrites config.toml.
 func (d *codexDocument) removeManagedHooks(home string) bool {
-	helpers := []string{codexStatusPath(home), codexDirectivePath(home)}
+	helpers := []string{codexStatusPath(home), codexDirectivePath(home), codexCachePath(home)}
 	before := len(d.lines)
 	d.lines = slices.DeleteFunc(d.lines, func(line string) bool {
 		trimmed := strings.TrimSpace(line)

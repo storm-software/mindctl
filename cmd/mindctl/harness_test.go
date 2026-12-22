@@ -51,7 +51,7 @@ func readHomeFile(t *testing.T, home, name string) string {
 }
 
 // readCodexConfigWithoutHooks returns Codex's config.toml without the hook
-// registrations and hooks feature line that setup manages.
+// registrations and marked settings lines that setup manages.
 func readCodexConfigWithoutHooks(t *testing.T, home string) string {
 	t.Helper()
 	document, err := readCodexDocument(home)
@@ -59,7 +59,7 @@ func readCodexConfigWithoutHooks(t *testing.T, home string) string {
 		t.Fatal(err)
 	}
 	document.removeManagedHooks(home)
-	document.removeHooksFeature()
+	document.removeManagedSettings()
 	return strings.Join(document.lines, "\n") + "\n"
 }
 
@@ -165,7 +165,7 @@ func TestSetupClaudePreservesSettings(t *testing.T) {
 	}
 
 	statusline := filepath.Join(home, ".mindctl", "cc-statusline.sh")
-	want := "{\n  \"model\": \"opus\",\n  \"env\": {\n    \"FOO\": \"bar\",\n    \"ANTHROPIC_BASE_URL\": \"http://127.0.0.1:8080\",\n    \"CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY\": \"1\"\n  },\n  \"hooks\": {},\n  \"statusLine\": {\n    \"type\": \"command\",\n    \"command\": \"" + statusline + "\"\n  }\n}\n"
+	want := "{\n  \"model\": \"opus\",\n  \"env\": {\n    \"FOO\": \"bar\",\n    \"ANTHROPIC_BASE_URL\": \"http://127.0.0.1:8080\",\n    \"CLAUDE_CODE_PLUGIN_DIRS\": \"" + claudeCacheKeeperPath(home) + "\",\n    \"CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY\": \"1\"\n  },\n  \"hooks\": {},\n  \"statusLine\": {\n    \"type\": \"command\",\n    \"command\": \"" + statusline + "\"\n  }\n}\n"
 	if got := readHomeFile(t, home, ".claude/settings.json"); got != want {
 		t.Fatalf("settings=%q\nwant=%q", got, want)
 	}
@@ -368,7 +368,7 @@ func TestActionMenuAndConflictingFlags(t *testing.T) {
 	if err != nil {
 		t.Fatalf("off menu: %v", err)
 	}
-	if !strings.Contains(output, "Select the harnesses to turn off:") || !strings.Contains(output, "Claude Code  — patches ~/.claude/settings.json and adds a statusline (connected)") {
+	if !strings.Contains(output, "Select the harnesses to turn off:") || !strings.Contains(output, "Claude Code  — patches ~/.claude/settings.json and adds a statusline and cache-keeper (connected)") {
 		t.Fatalf("off menu output:\n%s", output)
 	}
 	if claude, _ := harnessStates(t, home); claude != harnessOff {
@@ -567,7 +567,7 @@ func TestSetupCodexInstallsHooksAndSkills(t *testing.T) {
 	if err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	for _, want := range []string{"registered hooks", "installed skills $mindctl-on, $mindctl-off, $mindctl-status"} {
+	for _, want := range []string{"registered hooks", "installed skills $mindctl-on, $mindctl-off, $mindctl-status, $mindctl-handoff"} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("setup output missing %q:\n%s", want, output)
 		}
@@ -589,7 +589,7 @@ func TestSetupCodexInstallsHooksAndSkills(t *testing.T) {
 	}
 	for _, skill := range codexSkills {
 		body := readHomeFile(t, home, filepath.Join(".codex/skills", skill.Name, "SKILL.md"))
-		if !strings.Contains(body, "name: "+skill.Name) || !strings.Contains(body, " "+skill.Args+"\n") {
+		if !strings.Contains(body, "name: "+skill.Name) || !strings.Contains(body, skill.Args+"\n") || strings.Contains(body, "```bash") != (skill.Args != "") {
 			t.Fatalf("%s skill:\n%s", skill.Name, body)
 		}
 	}

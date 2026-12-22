@@ -56,7 +56,7 @@ var harnesses = []harness{
 	{
 		ID:          "claude",
 		Name:        "Claude Code",
-		Description: "patches ~/.claude/settings.json and adds a statusline",
+		Description: "patches ~/.claude/settings.json and adds a statusline and cache-keeper",
 		State:       claudeState,
 		Setup:       setupClaude,
 		Off:         offClaude,
@@ -66,7 +66,7 @@ var harnesses = []harness{
 	{
 		ID:          "codex",
 		Name:        "Codex",
-		Description: "patches ~/.codex/config.toml and adds status and toggle hooks",
+		Description: "patches ~/.codex/config.toml and adds status, toggle, and cache hooks",
 		State:       codexState,
 		Setup:       setupCodex,
 		Off:         offCodex,

@@ -154,16 +154,18 @@ func setClaudeRouterURL(env *orderedObject) {
 }
 
 // setupClaude points Claude Code's global settings at the router and adds
-// the Mindctl statusline unless another statusline is configured.
+// the Mindctl statusline and the cache-keeper mod unless the user has their own.
 func setupClaude(home string) (actionResult, error) {
-	previous, statusline := "", ""
+	previous, statusline, cacheKeeper := "", "", ""
 	err := editClaudeSettings(home, func(settings *orderedObject) (bool, error) {
+		var installErr error
 		if _, err := editClaudeEnvObject(settings, func(env *orderedObject) bool {
 			previous = claudeBaseURL(env)
+			cacheKeeper, installErr = installClaudeCacheKeeper(home, settings, env)
 			setClaudeRouterURL(env)
 			return true
-		}); err != nil {
-			return false, err
+		}); err != nil || installErr != nil {
+			return false, errors.Join(err, installErr)
 		}
 
 		var err error
@@ -183,7 +185,7 @@ func setupClaude(home string) (actionResult, error) {
 		message += fmt.Sprintf(" (was %s)", previous)
 	}
 
-	return actionResult{Changed: true, Message: message + "; " + statusline}, nil
+	return actionResult{Changed: true, Message: message + "; " + statusline + "; " + cacheKeeper}, nil
 }
 
 // offClaude removes the router base URL so Claude Code talks to Anthropic
@@ -259,17 +261,20 @@ func uninstallClaude(home string) (actionResult, error) {
 	}
 
 	err = editClaudeSettings(home, func(settings *orderedObject) (bool, error) {
+		var removeErr error
 		envChanged, err := editClaudeEnvObject(settings, func(env *orderedObject) bool {
+			var removed bool
+			removed, removeErr = uninstallClaudeCacheKeeper(home, env)
 			if strings.TrimSuffix(claudeBaseURL(env), "/") != routerOrigin {
-				return false
+				return removed
 			}
 
 			env.delete("ANTHROPIC_BASE_URL")
 			env.delete(claudeModelDiscovery)
 			return true
 		})
-		if err != nil {
-			return false, err
+		if err != nil || removeErr != nil {
+			return false, errors.Join(err, removeErr)
 		}
 
 		statuslineChanged, err := uninstallClaudeStatusline(home, settings)
