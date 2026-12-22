@@ -93,7 +93,8 @@ func (h *messagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // resolveMessagesModel returns the configured ID for requested. Claude Code
 // sends dated Anthropic snapshots such as claude-haiku-4-5-20251001, which
-// resolve to the undated catalog entry when no exact entry exists.
+// resolve to the undated catalog entry when no exact entry exists. Other
+// unlisted names pass through when their provider can be inferred.
 func resolveMessagesModel(models []domain.Model, requested, requiredProvider string) (string, bool) {
 	find := func(id, provider string) bool {
 		for _, model := range models {
@@ -107,14 +108,22 @@ func resolveMessagesModel(models []domain.Model, requested, requiredProvider str
 		return requested, true
 	}
 	index := strings.LastIndexByte(requested, '-')
-	if index <= 0 || len(requested)-index != 9 || strings.Trim(requested[index+1:], "0123456789") != "" {
-		return "", false
-	}
-	if requiredProvider != "" && requiredProvider != "anthropic" {
-		return "", false
+	if index <= 0 || len(requested)-index != 9 || strings.Trim(requested[index+1:], "0123456789") != "" ||
+		(requiredProvider != "" && requiredProvider != "anthropic") {
+		return requested, unlisted(models, requested, requiredProvider)
 	}
 	base := requested[:index]
-	return base, find(base, "anthropic")
+	if find(base, "anthropic") {
+		return base, true
+	}
+	return requested, unlisted(models, requested, requiredProvider)
+}
+
+// unlisted reports whether the executor can serve a model missing from config
+// by inferring its provider (see domain.Unlisted).
+func unlisted(models []domain.Model, requested, requiredProvider string) bool {
+	_, ok := domain.Unlisted(models, requested, requiredProvider)
+	return ok
 }
 
 // reject writes a client error and records why at debug level. Only the

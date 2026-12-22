@@ -42,6 +42,7 @@ type Forwarder struct {
 	Aliases  []accounts.Alias
 	Models   []domain.Model
 	HTTP     *http.Client
+	cache    modelCache
 }
 
 // Resolve returns the catalog model and provider for a client name.
@@ -53,7 +54,7 @@ func (f *Forwarder) Resolve(model string) (string, string, error) {
 	if modelID, provider, ok := accounts.Resolve(f.aliases(), model); ok {
 		model = modelID
 		if provider != "" {
-			if !f.known(model, provider) {
+			if _, ok := domain.Unlisted(f.models(), model, provider); !ok && !f.known(model, provider) {
 				return "", "", errors.New("forward: unknown model")
 			}
 			return model, provider, nil
@@ -63,6 +64,10 @@ func (f *Forwarder) Resolve(model string) (string, string, error) {
 		if candidate.ID == model {
 			return candidate.ID, candidate.Provider, nil
 		}
+	}
+	// A model the harness offers but config omits goes to its inferred provider.
+	if unlisted, ok := domain.Unlisted(f.models(), model, ""); ok {
+		return unlisted.ID, unlisted.Provider, nil
 	}
 	return "", "", errors.New("forward: unknown model")
 }
@@ -227,6 +232,7 @@ func applyUpstreamAuth(request *http.Request, selection accounts.Selection) {
 		if selection.Secret.AccessToken != "" && selection.Account.Kind != accounts.KindAPIKey {
 			request.Header.Set("Authorization", "Bearer "+selection.Secret.AccessToken)
 			request.Header.Set("anthropic-version", "2023-06-01")
+			request.Header.Set("anthropic-beta", "oauth-2025-04-20")
 			return
 		}
 		if token != "" {

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -70,14 +71,20 @@ func (n *Named) Responses(next http.Handler) http.Handler {
 }
 
 func (n *Named) listModels(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, modelList(n.catalog(), r))
+	writeJSON(w, http.StatusOK, modelList(n.catalog(r.Context()), r))
 }
 
 func (n *Named) modelDetail(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("model")
-	for _, entry := range n.catalog() {
+	for _, entry := range n.catalog(r.Context()) {
 		if entry.id == id {
 			writeJSON(w, http.StatusOK, modelObject(entry, catalogShape(r)))
+			return
+		}
+	}
+	if n.Forward != nil {
+		if _, provider, err := n.Forward.Resolve(id); err == nil {
+			writeJSON(w, http.StatusOK, modelObject(catalogEntry{id: id, provider: provider}, catalogShape(r)))
 			return
 		}
 	}
@@ -89,7 +96,7 @@ func (n *Named) geminiModels(w http.ResponseWriter, r *http.Request) {
 		Name string `json:"name"`
 	}
 	models := make([]model, 0)
-	for _, entry := range n.catalog() {
+	for _, entry := range n.catalog(r.Context()) {
 		if entry.id == inference.AutomaticModel {
 			continue
 		}
@@ -336,7 +343,7 @@ type catalogEntry struct {
 	id, provider, tier string
 }
 
-func (n *Named) catalog() []catalogEntry {
+func (n *Named) catalog(ctx context.Context) []catalogEntry {
 	entries := []catalogEntry{{id: inference.AutomaticModel, provider: "mindctl", tier: "auto"}}
 	seen := map[string]struct{}{inference.AutomaticModel: {}}
 	models := n.Models
@@ -349,6 +356,15 @@ func (n *Named) catalog() []catalogEntry {
 		}
 		seen[model.ID] = struct{}{}
 		entries = append(entries, catalogEntry{id: model.ID, provider: model.Provider, tier: model.Tier.String()})
+	}
+	if n.Forward != nil {
+		for _, model := range n.Forward.UpstreamModels(ctx) {
+			if _, ok := seen[model.ID]; ok {
+				continue
+			}
+			seen[model.ID] = struct{}{}
+			entries = append(entries, catalogEntry{id: model.ID, provider: model.Provider, tier: "upstream"})
+		}
 	}
 	for _, alias := range n.Aliases {
 		if alias.Alias == "" {

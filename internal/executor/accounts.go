@@ -8,6 +8,7 @@ import (
 
 	"github.com/storm-software/mindctl/internal/accounts"
 	"github.com/storm-software/mindctl/internal/conversation"
+	"github.com/storm-software/mindctl/internal/domain"
 	"github.com/storm-software/mindctl/internal/oauth"
 	"github.com/storm-software/mindctl/internal/provider"
 	"github.com/storm-software/mindctl/internal/router"
@@ -20,18 +21,19 @@ func namedModel(model string) bool {
 	return model != "" && model != automaticModel
 }
 
+// applyAlias resolves an alias, then adds an inferred catalog entry for a
+// named model the harness offers but the config does not list.
 func (s *Service) applyAlias(in *Input) {
-	if s == nil || !namedModel(in.Request.Model) || len(s.aliases) == 0 {
+	if s == nil || !namedModel(in.Request.Model) {
 		return
 	}
-	modelID, providerID, ok := accounts.Resolve(s.aliases, in.Request.Model)
-	if !ok {
-		return
+	if modelID, providerID, ok := accounts.Resolve(s.aliases, in.Request.Model); ok {
+		in.Request.Model = modelID
+		if providerID != "" && in.RequiredProvider == "" {
+			in.RequiredProvider = providerID
+		}
 	}
-	in.Request.Model = modelID
-	if providerID != "" && in.RequiredProvider == "" {
-		in.RequiredProvider = providerID
-	}
+	in.Models = domain.WithUnlisted(in.Models, in.Request.Model, in.RequiredProvider)
 }
 
 func (s *Service) executeNamed(ctx context.Context, in Input, turn conversation.Turn, decision router.Decision) (Output, error) {
