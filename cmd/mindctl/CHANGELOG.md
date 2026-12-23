@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.69](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.69) (12/23/2026)
+
+### Features
+
+- **mindctl:** Rename the Claude Code cache-keeper mod to mindctl-cache-manager ([7264555](https://github.com/storm-software/mindctl/commit/7264555))
+
 ## [0.1.68](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.68) (12/22/2026)
 
 ### Features
