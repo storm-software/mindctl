@@ -99,7 +99,8 @@ func contextOperation(store *contextmode.Store, leases *contextmode.Leases, maxB
 		if err := decode(&body); err != nil {
 			return nil, err
 		}
-		return done, leases.Bind(clientID, token, body.Workspace)
+		// Bridges stop storing results locally too when their client is opted out.
+		return map[string]bool{"ok": true, "enabled": store.Enabled(clientID)}, leases.Bind(clientID, token, body.Workspace)
 	case "release":
 		leases.Release(clientID, token)
 		return done, nil

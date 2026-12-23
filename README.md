@@ -548,6 +548,43 @@ If a result cannot be stored within two seconds, it is sent in full. With
 `debug: true`, the `route.context.reduced` trace gives counts and reasons but no
 content.
 
+#### Commands, web pages and notes
+
+Agents can also run a command, index a file or web page, and keep notes, with
+only a short part reaching the model. All of this is **off** until you approve
+it for a project. Run this in the project's directory, then restart the agent:
+
+```sh
+mindctl context allow --run --remember
+mindctl context deny # withdraw everything for this project
+```
+
+| Option | Allows |
+| --- | --- |
+| `--run` | `ctx_execute` and `ctx_batch` run sandboxed commands; `ctx_index` reads project files |
+| `--read DIR` | Commands can also read this directory, such as `~/go/pkg/mod` |
+| `--fetch HOST` | `ctx_index` downloads `https` pages from this host |
+| `--remember` | `ctx_note` saves decisions, open tasks, and changed files; `ctx_resume` lists them after a restart or compaction |
+| `--hooks` | Claude Code saves changed files and restores notes by itself; includes `--remember` |
+
+Each `allow` replaces the project's earlier approvals. Your agent still asks for
+its own permission to use each tool. In Codex, notes work only when the agent
+calls the tools.
+
+**The sandbox** needs Linux and
+[bubblewrap](https://github.com/containers/bubblewrap) 0.8 or later. Without
+them commands are refused, never run unprotected. Commands can read the project
+and system directories, but not the rest of your home directory. They can write
+only temporary files, and have no network, Unix sockets, or gateway credential.
+They **can** read secrets kept in the project, such as `.env`, and the output
+goes to the model. Fetching refuses private network addresses and checks every
+redirect.
+
+Output and notes stay in `~/.mindctl/context.db`, encrypted with a key kept
+beside it. Output is deleted when the agent exits, and notes after `retention`.
+`ctx_stats` shows the bytes this kept from the model. They never reached the
+router, so `mindctl savings` does not count them.
+
 **Privacy.** Stored results are encrypted with the gateway's content keys and
 deleted 24 hours after a request last included them (`retention`). Only the bridge session
 that produced a result can read it. The agent can delete results sooner with

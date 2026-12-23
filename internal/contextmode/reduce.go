@@ -40,7 +40,7 @@ var readTools = map[string]string{"Grep": "pattern", "Glob": "pattern", "WebFetc
 var shellTools = map[string]bool{"Bash": true, "shell": true, "shell_command": true, "exec_command": true}
 
 var (
-	bridgeTool = regexp.MustCompile(`(?:^|__)ctx_(?:search|index|stats|purge)$`)
+	bridgeTool = regexp.MustCompile(`(?:^|__)ctx_(?:search|index|stats|purge|execute|batch|note|resume)$`)
 	// failedResult matches how clients begin the text of a failed or still
 	// running call. Only Anthropic requests keep an explicit error flag.
 	failedResult = regexp.MustCompile(`(?m)\A(?:<tool_use_error>|Error:)|^(?:Exit code:?|Process exited with code) -?[1-9]|^Process running with session ID`)
@@ -417,6 +417,14 @@ func (s *Store) replacement(handle, tool, text string, tokens int64) (string, bo
 	}
 	head, tail := edge(text, room/2, false), edge(text, room/2, true)
 	return header(tokens-inference.EstimateTokens(head+tail)) + head + gap + tail, true
+}
+
+// Excerpt returns text, or its start and end when it is over limit runes.
+func Excerpt(text string, limit int) (excerpt string, cut bool) {
+	if utf8.RuneCountInString(text) <= limit {
+		return text, false
+	}
+	return edge(text, limit/2, false) + "\n[...]\n" + edge(text, limit/2, true), true
 }
 
 // edge returns at most limit runes from the start or end of text, cut at a line

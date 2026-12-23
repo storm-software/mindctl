@@ -47,7 +47,7 @@ func claudeContextManagerManifest(home string) string {
 // what it did for the setup message and whether env changed.
 func installClaudeContextManager(home string, env *orderedObject) (string, bool, error) {
 	path := claudeContextManagerPath(home)
-	body, err := json.MarshalIndent(map[string]any{
+	manifest := map[string]any{
 		"name":        contextManagerName,
 		"version":     "0.1.0",
 		"description": "Retrieves large tool results that Mindctl keeps outside the prompt.",
@@ -55,7 +55,17 @@ func installClaudeContextManager(home string, env *orderedObject) (string, bool,
 		"mcpServers": map[string]any{contextManagerServer: map[string]any{
 			"command": mindctlCommand(), "args": []string{"context", "serve"},
 		}},
-	}, "", "  ")
+	}
+	// Hooks exist only after `mindctl context allow --hooks`, and each run
+	// checks the approval of its own project.
+	if contextHooksApproved(home) {
+		hook := []any{map[string]any{"type": "command", "command": shellQuote(mindctlCommand()) + " context hook", "timeout": 10}}
+		manifest["hooks"] = map[string]any{
+			"SessionStart": []any{map[string]any{"hooks": hook}},
+			"PostToolUse":  []any{map[string]any{"matcher": "Edit|Write|NotebookEdit", "hooks": hook}},
+		}
+	}
+	body, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return "", false, err
 	}

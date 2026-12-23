@@ -93,6 +93,17 @@ func (s *Store) Put(ctx context.Context, scope Scope, source Source) (string, er
 	}, s.limits.MaxSessionBytes, now, now.Add(s.limits.Retention))
 }
 
+// Enabled reports whether the client's tool results may be stored.
+func (s *Store) Enabled(clientID string) bool { return s.cfg.EnabledFor(clientID) }
+
+// All returns the scope's live sources in full, oldest first.
+func (s *Store) All(ctx context.Context, scope Scope) ([]storage.StoredContextSource, error) {
+	if err := validScope(scope); err != nil {
+		return nil, err
+	}
+	return s.db.ReadContextSources(ctx, scope, "", s.now())
+}
+
 // Purge deletes handle, or the whole session when handle is empty. Opted-out
 // clients can still purge.
 func (s *Store) Purge(ctx context.Context, scope Scope, handle string) error {
