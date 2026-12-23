@@ -266,7 +266,7 @@ func TestContextManagerSetupUpgradeAndTeardown(t *testing.T) {
 		t.Fatalf("reconcile = %v", lines)
 	}
 	claude, codex := readHomeFile(t, home, ".claude/settings.json"), readHomeFile(t, home, ".codex/config.toml")
-	if !strings.Contains(claude, "/user/plugin:"+claudeContextManagerPath(home)) || strings.Contains(claude, "statusLine") || strings.Contains(claude, "cache-keeper") {
+	if !strings.Contains(claude, "/user/plugin:"+claudeContextManagerPath(home)) || strings.Contains(claude, "statusLine") || strings.Contains(claude, "cache-manager") {
 		t.Fatalf("claude settings = %s", claude)
 	}
 	if !strings.HasPrefix(codex, codexBefore) || strings.Count(codex, "[mcp_servers.mindctl-context-manager]") != 1 || strings.Contains(codex, "hooks") {

@@ -263,7 +263,7 @@ again. Setup adds the features of
 | Automatic compaction | 300k tokens on 1M models, 70% of smaller windows | 180k tokens |
 
 **Claude Code** needs v2.1.287 or later. Setup writes the mod to
-`~/.mindctl/cache-keeper` and adds it to `env.CLAUDE_CODE_PLUGIN_DIRS`. If you
+`~/.mindctl/cache-manager` and adds it to `env.CLAUDE_CODE_PLUGIN_DIRS`. If you
 already use a plugin named `cache-keeper`, setup keeps yours. Change the
 automatic compaction point for one session with
 `/mindctl-cache-manager autocompact <250k|off|auto>`. The countdown is 30 minutes when

@@ -12,20 +12,24 @@ import (
 	"strings"
 )
 
-// claudeCacheKeeperFiles is the mindctl-cache-manager mod for Claude Code, adapted from
-// https://github.com/etding/cache-keeper (MIT; see cache-keeper/LICENSE).
+// claudeCacheManagerFiles is the mindctl-cache-manager mod for Claude Code, adapted from
+// https://github.com/etding/cache-keeper (MIT; see cache-manager/LICENSE).
 //
-//go:embed all:cache-keeper
-var claudeCacheKeeperFiles embed.FS
+//go:embed all:cache-manager
+var claudeCacheManagerFiles embed.FS
 
 const (
-	// claudeCacheKeeperMarker is a keyword in the installed plugin.json, so a
+	// claudeCacheManagerMarker is a keyword in the installed plugin.json, so a
 	// user-owned directory at the same path is left alone.
-	claudeCacheKeeperMarker = `"mindctl-managed"`
-	claudePluginDirs        = "CLAUDE_CODE_PLUGIN_DIRS"
+	claudeCacheManagerMarker = `"mindctl-managed"`
+	claudePluginDirs         = "CLAUDE_CODE_PLUGIN_DIRS"
 )
 
-func claudeCacheKeeperPath(home string) string {
+func claudeCacheManagerPath(home string) string {
+	return filepath.Join(home, ".mindctl", "cache-manager")
+}
+
+func claudeCacheManagerLegacyPath(home string) string {
 	return filepath.Join(home, ".mindctl", "cache-keeper")
 }
 
@@ -63,22 +67,30 @@ func hasOtherCacheKeeper(home string, settings, env *orderedObject) bool {
 	}
 
 	return slices.ContainsFunc(claudePluginDirList(env), func(dir string) bool {
-		return filepath.Base(dir) == "cache-keeper" && dir != claudeCacheKeeperPath(home)
+		if filepath.Base(dir) != "cache-keeper" {
+			return false
+		}
+
+		return dir != claudeCacheManagerPath(home) && dir != claudeCacheManagerLegacyPath(home)
 	})
 }
 
-// installClaudeCacheKeeper writes the mindctl-cache-manager mod and adds it to the
+// installClaudeCacheManager writes the mindctl-cache-manager mod and adds it to the
 // plugin directories Claude Code loads in every session, unless the user has a
 // cache-keeper plugin of their own. It reports what it did for the setup
 // message.
-func installClaudeCacheKeeper(home string, settings, env *orderedObject) (string, error) {
-	path := claudeCacheKeeperPath(home)
+func installClaudeCacheManager(home string, settings, env *orderedObject) (string, error) {
+	path := claudeCacheManagerPath(home)
 	if hasOtherCacheKeeper(home, settings, env) {
-		_, err := uninstallClaudeCacheKeeper(home, env)
+		_, err := uninstallClaudeCacheManager(home, env)
 		return "kept the existing cache-keeper plugin", err
 	}
 
-	removed, err := removeClaudeCacheKeeperFiles(path)
+	if _, err := dropClaudeCacheManagerLegacy(home, env); err != nil {
+		return "", err
+	}
+
+	removed, err := removeClaudeCacheManagerFiles(path)
 	if err != nil {
 		return "", err
 	}
@@ -89,7 +101,7 @@ func installClaudeCacheKeeper(home string, settings, env *orderedObject) (string
 		return "", err
 	}
 
-	if err := writeClaudeCacheKeeperFiles(path); err != nil {
+	if err := writeClaudeCacheManagerFiles(path); err != nil {
 		return "", fmt.Errorf("write mindctl-cache-manager: %w", err)
 	}
 
@@ -104,8 +116,8 @@ func installClaudeCacheKeeper(home string, settings, env *orderedObject) (string
 	return "added mindctl-cache-manager at " + path, nil
 }
 
-func writeClaudeCacheKeeperFiles(path string) error {
-	files, err := fs.Sub(claudeCacheKeeperFiles, "cache-keeper")
+func writeClaudeCacheManagerFiles(path string) error {
+	files, err := fs.Sub(claudeCacheManagerFiles, "cache-manager")
 	if err != nil {
 		return err
 	}
@@ -140,15 +152,15 @@ func writeClaudeCacheKeeperFiles(path string) error {
 	return writeSetupFile(filepath.Join(path, "hooks", "routed-prices.ts"), nil, body, 0600)
 }
 
-// removeClaudeCacheKeeperFiles deletes the mod's directory when mindctl wrote
+// removeClaudeCacheManagerFiles deletes the mod's directory when mindctl wrote
 // it. Claude Code adds generated types there, so the whole directory goes.
-func removeClaudeCacheKeeperFiles(path string) (bool, error) {
+func removeClaudeCacheManagerFiles(path string) (bool, error) {
 	manifest := filepath.Join(path, ".claude-plugin", "plugin.json")
 	if _, err := os.Stat(manifest); errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
 
-	owned, err := managedFileOwned(manifest, claudeCacheKeeperMarker)
+	owned, err := managedFileOwned(manifest, claudeCacheManagerMarker)
 	if err != nil || !owned {
 		return false, err
 	}
@@ -156,17 +168,36 @@ func removeClaudeCacheKeeperFiles(path string) (bool, error) {
 	return true, os.RemoveAll(path)
 }
 
-// uninstallClaudeCacheKeeper removes the mod and its plugin directory entry,
-// and reports whether env changed.
-func uninstallClaudeCacheKeeper(home string, env *orderedObject) (bool, error) {
-	path := claudeCacheKeeperPath(home)
+func dropClaudePluginDir(env *orderedObject, path string) bool {
 	dirs := claudePluginDirList(env)
 	kept := slices.DeleteFunc(slices.Clone(dirs), func(dir string) bool { return dir == path })
-	changed := len(kept) != len(dirs)
-	if changed {
-		setClaudePluginDirList(env, kept)
+	if len(kept) == len(dirs) {
+		return false
 	}
 
-	_, err := removeClaudeCacheKeeperFiles(path)
+	setClaudePluginDirList(env, kept)
+	return true
+}
+
+// dropClaudeCacheManagerLegacy removes the previous ~/.mindctl/cache-keeper
+// install when mindctl wrote it, and drops that directory from the plugin list.
+func dropClaudeCacheManagerLegacy(home string, env *orderedObject) (bool, error) {
+	legacy := claudeCacheManagerLegacyPath(home)
+	changed := dropClaudePluginDir(env, legacy)
+	_, err := removeClaudeCacheManagerFiles(legacy)
 	return changed, err
+}
+
+// uninstallClaudeCacheManager removes the mod and its plugin directory entry,
+// and reports whether env changed.
+func uninstallClaudeCacheManager(home string, env *orderedObject) (bool, error) {
+	path := claudeCacheManagerPath(home)
+	changed := dropClaudePluginDir(env, path)
+	legacyChanged, err := dropClaudeCacheManagerLegacy(home, env)
+	if err != nil {
+		return changed, err
+	}
+
+	_, err = removeClaudeCacheManagerFiles(path)
+	return changed || legacyChanged, err
 }

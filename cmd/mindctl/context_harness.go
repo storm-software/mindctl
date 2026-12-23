@@ -60,7 +60,7 @@ func installClaudeContextManager(home string, env *orderedObject) (string, bool,
 		return "", false, err
 	}
 
-	written, err := writeManagedFile(claudeContextManagerManifest(home), claudeCacheKeeperMarker, append(body, '\n'), 0600)
+	written, err := writeManagedFile(claudeContextManagerManifest(home), claudeCacheManagerMarker, append(body, '\n'), 0600)
 	if err != nil {
 		return "", false, fmt.Errorf("write %s: %w", contextManagerName, err)
 	}
@@ -82,7 +82,7 @@ func installClaudeContextManager(home string, env *orderedObject) (string, bool,
 // directory entry, and reports whether env changed.
 func uninstallClaudeContextManager(home string, env *orderedObject) (bool, error) {
 	path := claudeContextManagerPath(home)
-	if owned, err := managedFileOwned(claudeContextManagerManifest(home), claudeCacheKeeperMarker); err != nil || !owned {
+	if owned, err := managedFileOwned(claudeContextManagerManifest(home), claudeCacheManagerMarker); err != nil || !owned {
 		return false, err
 	}
 
@@ -92,7 +92,7 @@ func uninstallClaudeContextManager(home string, env *orderedObject) (bool, error
 		setClaudePluginDirList(env, kept)
 	}
 
-	if _, err := removeManagedFile(claudeContextManagerManifest(home), claudeCacheKeeperMarker); err != nil {
+	if _, err := removeManagedFile(claudeContextManagerManifest(home), claudeCacheManagerMarker); err != nil {
 		return false, err
 	}
 

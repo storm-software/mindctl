@@ -157,16 +157,16 @@ func setClaudeRouterURL(env *orderedObject) {
 // the Mindctl statusline and the mindctl-cache-manager and
 // mindctl-context-manager plugins unless the user has their own.
 func setupClaude(home string) (actionResult, error) {
-	previous, statusline, cacheKeeper, contextManager := "", "", "", ""
+	previous, statusline, cacheManager, contextManager := "", "", "", ""
 	err := editClaudeSettings(home, func(settings *orderedObject) (bool, error) {
 		var installErr error
 		if _, err := editClaudeEnvObject(settings, func(env *orderedObject) bool {
 			previous = claudeBaseURL(env)
 			if cacheManagerEnabled("claude") {
-				cacheKeeper, installErr = installClaudeCacheKeeper(home, settings, env)
+				cacheManager, installErr = installClaudeCacheManager(home, settings, env)
 			} else {
-				_, installErr = uninstallClaudeCacheKeeper(home, env)
-				cacheKeeper = "skipped mindctl-cache-manager"
+				_, installErr = uninstallClaudeCacheManager(home, env)
+				cacheManager = "skipped mindctl-cache-manager"
 			}
 			var contextErr error
 			if contextManagerEnabled() {
@@ -199,7 +199,10 @@ func setupClaude(home string) (actionResult, error) {
 		message += fmt.Sprintf(" (was %s)", previous)
 	}
 
-	return actionResult{Changed: true, Message: message + "; " + statusline + "; " + cacheKeeper + "; " + contextManager}, nil
+	return actionResult{
+		Changed: true,
+		Message: message + "; " + statusline + "; " + cacheManager + "; " + contextManager,
+	}, nil
 }
 
 // offClaude removes the router base URL so Claude Code talks to Anthropic
@@ -278,7 +281,7 @@ func uninstallClaude(home string) (actionResult, error) {
 		var removeErr error
 		envChanged, err := editClaudeEnvObject(settings, func(env *orderedObject) bool {
 			var removed bool
-			removed, removeErr = uninstallClaudeCacheKeeper(home, env)
+			removed, removeErr = uninstallClaudeCacheManager(home, env)
 			contextRemoved, contextErr := uninstallClaudeContextManager(home, env)
 			removed, removeErr = removed || contextRemoved, errors.Join(removeErr, contextErr)
 			if strings.TrimSuffix(claudeBaseURL(env), "/") != routerOrigin {
