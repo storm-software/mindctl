@@ -2,6 +2,23 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.70](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.70) (12/23/2026)
+
+### Miscellaneous
+
+- **mindctl:** Update `cache-manager` file names ([9002e5f](https://github.com/storm-software/mindctl/commit/9002e5f))
+
+### Bug Fixes
+
+- **mindctl:** Update savings report and dashboard display ([70460e1](https://github.com/storm-software/mindctl/commit/70460e1))
+- **mindctl:** Add `context_manager` and `cache_manager` config parameters ([bbaf396](https://github.com/storm-software/mindctl/commit/bbaf396))
+
+### Features
+
+- **mindctl:** Shorten results of Codex exec scripts ([b93ca1c](https://github.com/storm-software/mindctl/commit/b93ca1c))
+- **mindctl:** Add sandboxed commands and session notes to the bridge ([77c9b39](https://github.com/storm-software/mindctl/commit/77c9b39))
+- **mindctl:** Shorten large tool results sent to providers ([1f5ed7d](https://github.com/storm-software/mindctl/commit/1f5ed7d))
+
 ## [0.1.69](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.69) (12/23/2026)
 
 ### Features
