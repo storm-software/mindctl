@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,6 +42,7 @@ type Config struct {
 	ClientAuth     ClientAuthConfig     `yaml:"client_auth"`
 	ClaudeMessages ClaudeMessagesConfig `yaml:"claude_messages"`
 	Headroom       HeadroomConfig       `yaml:"headroom"`
+	ContextMode    ContextModeConfig    `yaml:"context_mode"`
 	Savings        SavingsConfig        `yaml:"savings"`
 	Classifier     ClassifierConfig     `yaml:"classifier"`
 	SQLite         SQLiteConfig         `yaml:"sqlite"`
@@ -69,6 +71,71 @@ func (c HeadroomConfig) ModeValue() string {
 		return "cache"
 	}
 	return c.Mode
+}
+
+// ContextModeConfig controls keeping large tool results searchable outside the
+// model prompt. It is on unless Enabled is explicitly false. Limits are
+// pointers so an explicit zero is rejected instead of read as unset.
+type ContextModeConfig struct {
+	Enabled *bool `yaml:"enabled"`
+	// DisabledClients lists authenticated client IDs that are exempt.
+	DisabledClients   []string       `yaml:"disabled_clients"`
+	ThresholdTokens   *int64         `yaml:"threshold_tokens"`
+	ReplacementTokens *int64         `yaml:"replacement_tokens"`
+	SearchTokens      *int64         `yaml:"search_tokens"`
+	Retention         *time.Duration `yaml:"retention"`
+	MaxSourceBytes    *int64         `yaml:"max_source_bytes"`
+	// MaxSessionBytes bounds live source text per client, workspace and session.
+	MaxSessionBytes *int64 `yaml:"max_session_bytes"`
+}
+
+// ContextModeLimits are the configured context mode limits with defaults applied.
+type ContextModeLimits struct {
+	ThresholdTokens, ReplacementTokens, SearchTokens int64
+	Retention                                        time.Duration
+	MaxSourceBytes, MaxSessionBytes                  int64
+}
+
+// EnabledByDefault reports the global setting.
+func (c ContextModeConfig) EnabledByDefault() bool { return c.Enabled == nil || *c.Enabled }
+
+// EnabledFor reports whether results from the authenticated client may be stored.
+func (c ContextModeConfig) EnabledFor(clientID string) bool {
+	return c.EnabledByDefault() && !slices.Contains(c.DisabledClients, clientID)
+}
+
+// Limits returns the configured limits, using the default for each omitted one.
+func (c ContextModeConfig) Limits() ContextModeLimits {
+	return ContextModeLimits{
+		ThresholdTokens:   valueOr(c.ThresholdTokens, 2048),
+		ReplacementTokens: valueOr(c.ReplacementTokens, 256),
+		SearchTokens:      valueOr(c.SearchTokens, 1024),
+		Retention:         valueOr(c.Retention, 24*time.Hour),
+		MaxSourceBytes:    valueOr(c.MaxSourceBytes, 8<<20),
+		MaxSessionBytes:   valueOr(c.MaxSessionBytes, 64<<20),
+	}
+}
+
+func valueOr[T any](value *T, fallback T) T {
+	if value == nil {
+		return fallback
+	}
+	return *value
+}
+
+func (c ContextModeConfig) validate() error {
+	limits := c.Limits()
+	var errs []error
+	if min(limits.ThresholdTokens, limits.ReplacementTokens, limits.SearchTokens, int64(limits.Retention), limits.MaxSourceBytes, limits.MaxSessionBytes) <= 0 {
+		errs = append(errs, errors.New("context_mode limits must be positive"))
+	}
+	if limits.ReplacementTokens >= limits.ThresholdTokens {
+		errs = append(errs, errors.New("context_mode replacement_tokens must be below threshold_tokens"))
+	}
+	if slices.Contains(c.DisabledClients, "") {
+		errs = append(errs, errors.New("context_mode disabled_clients must not contain an empty client ID"))
+	}
+	return errors.Join(errs...)
 }
 
 // SavingsConfig controls how token usage savings are estimated. BaselineModel
@@ -489,6 +556,8 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 	if mode := cfg.Headroom.ModeValue(); mode != "cache" && mode != "token" {
 		errs = append(errs, fmt.Errorf("headroom mode must be cache or token: %s", cfg.Headroom.Mode))
 	}
+
+	errs = append(errs, cfg.ContextMode.validate())
 
 	requireEnv := func(label, name string) {
 		value, ok := getenv(name)

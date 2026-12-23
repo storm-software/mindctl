@@ -14,6 +14,9 @@ import (
 
 var ErrNotFound = errors.New("storage: request not found")
 
+// ErrContextQuota reports that a source does not fit its scope's live bytes.
+var ErrContextQuota = errors.New("storage: context quota exceeded")
+
 // Error adds a safe operation name without formatting its potentially sensitive
 // cause. errors.Is/As can still inspect the original error.
 type Error struct {
@@ -273,6 +276,29 @@ type UsageAttempt struct {
 type UsageReport struct {
 	Rows   []UsageRow
 	Recent []UsageAttempt
+}
+
+// ContextScope owns stored tool results. Every field must match to read,
+// replace or delete one; a handle alone grants nothing.
+type ContextScope struct{ ClientID, Workspace, Session string }
+
+// ContextChunk is a contiguous piece of a source and the 1-based lines it
+// covers. A line too long for one chunk spans several with the same number.
+type ContextChunk struct {
+	StartLine, EndLine int
+	Text               string
+}
+
+// ContextSource is one tool result to store. Chunks concatenate to Text.
+type ContextSource struct {
+	CallID, Text string
+	Chunks       []ContextChunk
+}
+
+// StoredContextSource is a decrypted source and its handle.
+type StoredContextSource struct {
+	Handle string
+	Chunks []ContextChunk
 }
 
 // ConversationRepository adds the transactional persistence needed by the

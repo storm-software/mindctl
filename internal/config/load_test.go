@@ -1089,3 +1089,64 @@ func TestValidateTokenFileMakesTokenEnvOptional(t *testing.T) {
 		t.Errorf("missing file: %v", err)
 	}
 }
+
+func TestContextModeDefaultsAndOptOut(t *testing.T) {
+	base, err := yaml.Marshal(validConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document map[string]any
+	if err := yaml.Unmarshal(base, &document); err != nil {
+		t.Fatal(err)
+	}
+	delete(document, "context_mode")
+	if base, err = yaml.Marshal(document); err != nil {
+		t.Fatal(err)
+	}
+	load := func(section string) (Config, error) {
+		return Load(writeConfig(t, string(base)+section), testEnv)
+	}
+
+	for name, tt := range map[string]struct {
+		section   string
+		enabled   bool
+		build     bool
+		threshold int64
+	}{
+		"omitted":     {"", true, true, 2048},
+		"empty":       {"context_mode:\n", true, true, 2048},
+		"empty map":   {"context_mode: {}\n", true, true, 2048},
+		"limits only": {"context_mode:\n  threshold_tokens: 4096\n", true, true, 4096},
+		"true":        {"context_mode:\n  enabled: true\n", true, true, 2048},
+		"false":       {"context_mode:\n  enabled: false\n", false, false, 2048},
+		"client":      {"context_mode:\n  disabled_clients: [build-bot]\n", true, false, 2048},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := load(tt.section)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mode := cfg.ContextMode
+			if mode.EnabledByDefault() != tt.enabled || mode.EnabledFor("build-bot") != tt.build || mode.EnabledFor("Build-Bot") != tt.enabled {
+				t.Fatalf("policy = %+v", mode)
+			}
+			want := ContextModeLimits{
+				ThresholdTokens: tt.threshold, ReplacementTokens: 256, SearchTokens: 1024,
+				Retention: 24 * time.Hour, MaxSourceBytes: 8 << 20, MaxSessionBytes: 64 << 20,
+			}
+			if mode.Limits() != want {
+				t.Fatalf("limits = %+v, want %+v", mode.Limits(), want)
+			}
+		})
+	}
+
+	for _, section := range []string{
+		"enabled: maybe", "enable: false", "disabled_clients: {a: b}", "disabled_clients: ['']",
+		"threshold_tokens: 0", "replacement_tokens: -1", "search_tokens: 0", "retention: 0s",
+		"max_source_bytes: 0", "max_session_bytes: -5", "replacement_tokens: 2048", "threshold_tokens: 256",
+	} {
+		if _, err := load("context_mode:\n  " + section + "\n"); err == nil {
+			t.Errorf("%q was accepted", section)
+		}
+	}
+}
