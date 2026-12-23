@@ -59,7 +59,7 @@ func (s *Store) Reduce(ctx context.Context, request inference.Request) (inferenc
 		gate = "unbound"
 	case !s.cfg.EnabledFor(binding.Scope.ClientID):
 		gate = "disabled"
-	case !canRetrieve(request, binding.SearchTool):
+	case !canRetrieve(request, binding):
 		gate = "no_retrieval"
 	}
 
@@ -82,7 +82,8 @@ func (s *Store) Reduce(ctx context.Context, request inference.Request) (inferenc
 			continue
 		}
 		call := calls[item.CallID]
-		if bridgeTool.MatchString(call.Name) {
+		script := isScript(call)
+		if bridgeTool.MatchString(call.Name) || script && bridgeCall.MatchString(call.Input) {
 			metrics.Protected = append(metrics.Protected, index)
 			continue
 		}
@@ -90,8 +91,19 @@ func (s *Store) Reduce(ctx context.Context, request inference.Request) (inferenc
 			metrics.Skipped["ambiguous"]++
 			continue
 		}
-		if !reducibleCall(call) {
+		if script && !searchScript(call.Input) || !script && !reducibleCall(call) {
 			metrics.Skipped["tool"]++
+			continue
+		}
+		if script {
+			output, replaced, err := s.reduceScript(ctx, storeCtx, binding, gate, item, &metrics)
+			if err != nil {
+				return inference.Request{}, Metrics{}, err
+			}
+			if replaced {
+				items[index].Output = output
+				metrics.Protected = append(metrics.Protected, index)
+			}
 			continue
 		}
 		text, reason := resultText(item)
@@ -99,39 +111,51 @@ func (s *Store) Reduce(ctx context.Context, request inference.Request) (inferenc
 			metrics.Skipped[reason]++
 			continue
 		}
-		if gate != "" {
-			metrics.Skipped[gate]++
-			continue
-		}
-		tokens := inference.EstimateTokens(text)
-		metrics.TokensBefore += tokens
-		if tokens < s.limits.ThresholdTokens {
-			metrics.Skipped["small"]++
-			continue
-		}
-		// Measure with a placeholder first, so nothing is stored in vain.
-		if _, ok := s.replacement(strings.Repeat("x", len("ctx_")+26), binding.SearchTool, text, tokens); !ok {
-			metrics.Skipped["budget"]++
-			continue
-		}
-		// ponytail: every request renews each result in its own transaction,
-		// bounded by reduceTimeout; batch them if long sessions get near it.
-		handle, err := s.Put(storeCtx, binding.Scope, Source{CallID: item.CallID, Text: text})
-		if ctx.Err() != nil {
-			return inference.Request{}, Metrics{}, ctx.Err()
-		}
+		replacement, ok, err := s.shorten(ctx, storeCtx, binding, gate, item.CallID, text, &metrics)
 		if err != nil {
-			metrics.Skipped[storeReason(storeCtx, err)]++
-			continue
+			return inference.Request{}, Metrics{}, err
 		}
-		replacement, _ := s.replacement(handle, binding.SearchTool, text, tokens)
-		items[index] = withResultText(item, replacement)
-		metrics.TokensSaved += tokens - inference.EstimateTokens(replacement)
-		metrics.Replaced++
-		metrics.Protected = append(metrics.Protected, index)
+		if ok {
+			items[index] = withResultText(item, replacement)
+			metrics.Protected = append(metrics.Protected, index)
+		}
 	}
 	request.Input = items
 	return request, metrics, nil
+}
+
+// shorten stores one eligible text and returns what to send instead, or false
+// when it must be sent in full. Only cancellation of ctx is an error.
+func (s *Store) shorten(ctx, storeCtx context.Context, binding Binding, gate, callID, text string, metrics *Metrics) (string, bool, error) {
+	if gate != "" {
+		metrics.Skipped[gate]++
+		return "", false, nil
+	}
+	tokens := inference.EstimateTokens(text)
+	metrics.TokensBefore += tokens
+	if tokens < s.limits.ThresholdTokens {
+		metrics.Skipped["small"]++
+		return "", false, nil
+	}
+	// Measure with a placeholder first, so nothing is stored in vain.
+	if _, ok := s.replacement(strings.Repeat("x", len("ctx_")+26), binding, text, tokens); !ok {
+		metrics.Skipped["budget"]++
+		return "", false, nil
+	}
+	// ponytail: every request renews each result in its own transaction,
+	// bounded by reduceTimeout; batch them if long sessions get near it.
+	handle, err := s.Put(storeCtx, binding.Scope, Source{CallID: callID, Text: text})
+	if ctx.Err() != nil {
+		return "", false, ctx.Err()
+	}
+	if err != nil {
+		metrics.Skipped[storeReason(storeCtx, err)]++
+		return "", false, nil
+	}
+	replacement, _ := s.replacement(handle, binding, text, tokens)
+	metrics.TokensSaved += tokens - inference.EstimateTokens(replacement)
+	metrics.Replaced++
+	return replacement, true, nil
 }
 
 func storeReason(ctx context.Context, err error) string {
@@ -149,15 +173,21 @@ func storeReason(ctx context.Context, err error) string {
 }
 
 // canRetrieve reports whether the model may call the bridge's search tool.
-func canRetrieve(request inference.Request, tool string) bool {
+func canRetrieve(request inference.Request, binding Binding) bool {
 	if request.ToolChoice == "none" || request.AnthropicToolChoice != nil && request.AnthropicToolChoice.Type == "none" {
 		return false
+	}
+	tool := binding.SearchTool
+	if binding.Scripted {
+		tool = scriptTool
 	}
 	var offers func([]inference.Tool) bool
 	offers = func(tools []inference.Tool) bool {
 		return slices.ContainsFunc(tools, func(t inference.Tool) bool { return t.Name == tool || offers(t.Tools) })
 	}
-	return offers(request.Tools)
+	return offers(request.Tools) || slices.ContainsFunc(request.Input, func(item inference.Item) bool {
+		return item.Type == "additional_tools" && offers(item.Tools)
+	})
 }
 
 func reducibleCall(call inference.Item) bool {
@@ -403,12 +433,16 @@ func replaceNative(raw json.RawMessage, original, replacement string) (json.RawM
 // replacement renders the preview, or reports that the token budget has no room
 // for the instructions. The same handle and text always render identically so
 // the provider's prompt cache keeps matching.
-func (s *Store) replacement(handle, tool, text string, tokens int64) (string, bool) {
+func (s *Store) replacement(handle string, binding Binding, text string, tokens int64) (string, bool) {
+	before, after := binding.SearchTool+" ", ""
+	if binding.Scripted {
+		before, after = "text(await tools."+binding.SearchTool+"(", "))"
+	}
 	lines := strings.Count(strings.TrimSuffix(text, "\n"), "\n") + 1
 	header := func(omitted int64) string {
 		return fmt.Sprintf("[Mindctl stored this tool result outside the prompt. About %d of %d tokens (%d lines) are omitted below; retrieve them before relying on them.\n"+
-			"Search: %s {\"source\":\"%s\",\"queries\":[\"text to find\"]}\n"+
-			"Exact lines: %s {\"source\":\"%s\",\"start_line\":1,\"end_line\":40}]\n", omitted, tokens, lines, tool, handle, tool, handle)
+			"Search: %s{\"source\":\"%s\",\"queries\":[\"text to find\"]}%s\n"+
+			"Exact lines: %s{\"source\":\"%s\",\"start_line\":1,\"end_line\":40}%s]\n", omitted, tokens, lines, before, handle, after, before, handle, after)
 	}
 	const gap = "\n[...]\n"
 	room := int(s.limits.ReplacementTokens)*runesPerToken - utf8.RuneCountInString(header(tokens)) - len(gap)

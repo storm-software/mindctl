@@ -112,6 +112,10 @@ func TestContextBridgeRetrievesOnlyItsOwnSession(t *testing.T) {
 	if got := hello["result"].(map[string]any)["protocolVersion"]; got != "2025-06-18" {
 		t.Fatalf("protocol = %v", got)
 	}
+	// Codex shows this text, and not the tool, when it defers MCP tools.
+	if text, _ := hello["result"].(map[string]any)["instructions"].(string); !strings.Contains(text, "ctx_search") || !strings.Contains(text, "[mindctl-context:") {
+		t.Fatalf("instructions = %q", text)
+	}
 	if refused := bridge.request("server/discover", `{}`); refused["error"] == nil {
 		t.Fatal("unknown method accepted; newer clients could not fall back to initialize")
 	}

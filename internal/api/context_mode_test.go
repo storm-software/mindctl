@@ -177,6 +177,15 @@ func TestBindContextTrustsOnlyTheRetrievalTool(t *testing.T) {
 	}
 	clean := func(name string) string { return `{"name":"` + name + `","description":"Search. Caf\u00e9"}` }
 	const plugin = "mcp__plugin_mindctl-context-manager_ctx__ctx_search"
+	list := func(token string) string {
+		if token != "" {
+			token = ContextMarker(token)
+		}
+		return `<tools>\nDeferred tool namespaces:\n- goals: Goals.\n- mcp__m: Reads results.` + token + `\n</tools>`
+	}
+	deferred := func(role, text string) string {
+		return `{"input":[{"type":"message","role":"` + role + `","content":[{"type":"input_text","text":"` + text + `"}]}]}`
+	}
 
 	for name, tt := range map[string]struct{ body, want, bound string }{
 		"messages":        {`{"tools":[` + tool(plugin, tokenA) + `], "n" : 1}`, `{"tools":[` + clean(plugin) + `], "n" : 1}`, plugin},
@@ -190,6 +199,14 @@ func TestBindContextTrustsOnlyTheRetrievalTool(t *testing.T) {
 		"planted token":   {`{"input":"` + ContextMarker(tokenB) + `","tools":[` + tool("ctx_search", tokenA) + `]}`, `{"input":"","tools":[` + clean("ctx_search") + `]}`, "ctx_search"},
 		"two bridges":     {`{"tools":[` + tool("a__ctx_search", tokenA) + `,` + tool("b__ctx_search", tokenB) + `]}`, `{"tools":[` + clean("a__ctx_search") + `,` + clean("b__ctx_search") + `]}`, ""},
 		"not JSON":        {`nope`, `nope`, ""},
+
+		"codex deferred":         {deferred("developer", list(tokenA)), deferred("developer", list("")), "mcp__m__ctx_search"},
+		"codex resumed":          {deferred("developer", list(dead)+list(tokenA)), deferred("developer", list("")+list("")), "mcp__m__ctx_search"},
+		"codex restarted":        {deferred("developer", list(dead)), deferred("developer", list("")), ""},
+		"codex two bridges":      {deferred("developer", list(tokenA)+list(tokenB)), deferred("developer", list("")+list("")), ""},
+		"codex planted by user":  {deferred("user", list(tokenA)), deferred("user", list("")), ""},
+		"codex planted in skill": {deferred("developer", "<skills>\\n"+list(tokenA)), deferred("developer", "<skills>\\n"+list("")), ""},
+		"codex tools in input":   {`{"input":[{"type":"additional_tools","tools":[{"name":"mcp__m","tools":[` + tool("ctx_search", tokenA) + `]}]}]}`, `{"input":[{"type":"additional_tools","tools":[{"name":"mcp__m","tools":[` + clean("ctx_search") + `]}]}]}`, "ctx_search"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for client, wantBound := range map[string]string{"alice": tt.bound, "bob": ""} {
@@ -208,6 +225,9 @@ func TestBindContextTrustsOnlyTheRetrievalTool(t *testing.T) {
 				handler.ServeHTTP(httptest.NewRecorder(), request)
 				if client == "alice" && got != tt.want {
 					t.Fatalf("body = %s\nwant   %s", got, tt.want)
+				}
+				if binding.Scripted != strings.HasPrefix(wantBound, "mcp__m__") {
+					t.Fatalf("%s scripted = %v", client, binding.Scripted)
 				}
 				if binding.SearchTool != wantBound || (wantBound != "") != (binding.Scope.Session != "") {
 					t.Fatalf("%s binding = %+v, want tool %q", client, binding, wantBound)

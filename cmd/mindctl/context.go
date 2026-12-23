@@ -421,6 +421,9 @@ func (b *contextBridge) handle(ctx context.Context, line []byte) error {
 			"protocolVersion": params.ProtocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
 			"serverInfo":      map[string]any{"name": contextManagerName, "version": version},
+			// Codex keeps MCP tools out of the request and lists only this
+			// text, so it must identify the bridge as the tool itself does.
+			"instructions": "ctx_search reads tool results that Mindctl stored outside the prompt." + api.ContextMarker(b.client.token),
 		}, nil)
 	case "ping":
 		return b.reply(request.ID, struct{}{}, nil)

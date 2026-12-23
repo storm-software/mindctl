@@ -210,12 +210,19 @@ func BindContext(next http.Handler, leases *contextmode.Leases, maxBodyBytes int
 		clientID, _ := ClientID(r.Context())
 		// Only the tool definition proves which bridge the agent runs. A token
 		// quoted anywhere else could have been planted in the transcript.
-		advertised := map[string]string{}
+		advertised := map[string]contextmode.Binding{}
 		var request struct {
-			Tools any `json:"tools"`
+			Tools any             `json:"tools"`
+			Input json.RawMessage `json:"input"`
 		}
 		if json.Unmarshal(body, &request) == nil {
 			contextTools(request.Tools, advertised)
+			var input []contextInput
+			if json.Unmarshal(request.Input, &input) == nil {
+				for _, item := range input {
+					item.contextTools(advertised)
+				}
+			}
 		}
 		body = contextMarkerPattern.ReplaceAllFunc(body, func(marker []byte) []byte {
 			token := string(contextMarkerPattern.FindSubmatch(marker)[1])
@@ -227,12 +234,16 @@ func BindContext(next http.Handler, leases *contextmode.Leases, maxBodyBytes int
 			}
 			return marker
 		})
-		if len(advertised) == 1 {
-			for token, tool := range advertised {
-				if scope, live := leases.Scope(clientID, token); live {
-					r = r.WithContext(contextmode.WithBinding(r.Context(), contextmode.Binding{Scope: scope, SearchTool: tool}))
-				}
+		// A resumed session still lists the bridge it used before.
+		var bindings []contextmode.Binding
+		for token, binding := range advertised {
+			if scope, live := leases.Scope(clientID, token); live {
+				binding.Scope = scope
+				bindings = append(bindings, binding)
 			}
+		}
+		if len(bindings) == 1 {
+			r = r.WithContext(contextmode.WithBinding(r.Context(), bindings[0]))
 		}
 		_ = original.Close()
 		r.Body = io.NopCloser(bytes.NewReader(body))
@@ -247,7 +258,7 @@ func BindContext(next http.Handler, leases *contextmode.Leases, maxBodyBytes int
 // contextTools collects the bridge token and visible name of every retrieval
 // tool in a tools array: flat (Responses, Messages), nested under function
 // (Chat Completions) or inside a Codex namespace.
-func contextTools(value any, found map[string]string) {
+func contextTools(value any, found map[string]contextmode.Binding) {
 	switch value := value.(type) {
 	case []any:
 		for _, item := range value {
@@ -258,11 +269,47 @@ func contextTools(value any, found map[string]string) {
 		description, _ := value["description"].(string)
 		if name == ContextSearchTool || strings.HasSuffix(name, "__"+ContextSearchTool) {
 			if match := contextMarkerPattern.FindStringSubmatch(description); match != nil {
-				found[match[1]] = name
+				found[match[1]] = contextmode.Binding{SearchTool: name}
 			}
 			return
 		}
 		contextTools(value["tools"], found)
 		contextTools(value["function"], found)
+	}
+}
+
+// deferredContextTools matches the bridge in the list of tools that Codex keeps
+// out of the request. The model calls them from an exec script. The text after
+// the name is what the bridge returned as its instructions.
+var deferredContextTools = regexp.MustCompile(`(?m)^- (mcp__\w+): .*\[mindctl-context:([A-Z2-7]{26})\]`)
+
+// contextInput is the part of a Responses input item that can offer tools.
+type contextInput struct {
+	Type    string          `json:"type"`
+	Role    string          `json:"role"`
+	Tools   any             `json:"tools"`
+	Content json.RawMessage `json:"content"`
+}
+
+func (item contextInput) contextTools(found map[string]contextmode.Binding) {
+	if item.Type == "additional_tools" {
+		contextTools(item.Tools, found)
+		return
+	}
+	// Codex writes developer messages itself, and this list is a part of its
+	// own. Text from files and tools arrives in other roles.
+	var parts []struct {
+		Text string `json:"text"`
+	}
+	if item.Type != "message" || item.Role != "developer" || json.Unmarshal(item.Content, &parts) != nil {
+		return
+	}
+	for _, part := range parts {
+		if !strings.HasPrefix(part.Text, "<tools>\n") {
+			continue
+		}
+		for _, match := range deferredContextTools.FindAllStringSubmatch(part.Text, -1) {
+			found[match[2]] = contextmode.Binding{SearchTool: match[1] + "__" + ContextSearchTool, Scripted: true}
+		}
 	}
 }

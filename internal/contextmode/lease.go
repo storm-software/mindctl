@@ -23,6 +23,9 @@ var tokenPattern = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 type Binding struct {
 	Scope      Scope
 	SearchTool string
+	// Scripted is set when the model can call SearchTool only from a script
+	// passed to Codex's exec tool.
+	Scripted bool
 }
 
 type bindingContextKey struct{}

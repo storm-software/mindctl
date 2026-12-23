@@ -540,7 +540,9 @@ A result is shortened only when all of these are true:
 - It is plain text of at least `threshold_tokens` (2,048 by default) from
   `Grep`, `Glob`, `WebFetch`, `WebSearch`, or a shell command made up only of
   known search, listing, log, or test programs, such as `rg`, `git log`, or
-  `go test`.
+  `go test`. Current Codex models run commands from a script. Its results
+  qualify when every command in it is one of these, written out in full, and
+  the script prints the whole result, including the exit code.
 - The call succeeded. Failed calls, file reads, diffs, images, and results from
   other MCP servers are sent in full.
 
