@@ -2,7 +2,10 @@
 // shapes shared by the gateway and all provider adapters.
 package inference
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"unicode/utf8"
+)
 
 // AutomaticModel is the request model that asks the gateway to route; any
 // other model is an explicit selection by the client.
@@ -149,4 +152,9 @@ type Usage struct {
 	InputTokens, OutputTokens, CachedInputTokens int64
 	CacheWriteInputTokens                        int64
 	Known                                        bool
+}
+
+// EstimateTokens approximates text as four runes per token, rounded up.
+func EstimateTokens(text string) int64 {
+	return int64(utf8.RuneCountInString(text)+3) / 4
 }

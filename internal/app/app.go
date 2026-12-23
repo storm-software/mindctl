@@ -264,6 +264,8 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		compressor,
 		debugLogger,
 	)
+	contexts := contextmode.New(a.store, cfg.ContextManager)
+	a.executor.SetContextStore(contexts)
 	a.executor.SetAccountRouting(selector, aliases)
 	a.executor.SetProtocolClients(protocolFactory(a.httpClient))
 	gateway := api.Verifiers{}
@@ -334,7 +336,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		return api.Authenticate(handler, cfg.ClientAuth.HeaderName(), gateway)
 	}
 	named.Mount(mux, func(handler http.Handler) http.Handler { return wrapClient(bindContext(handler)) })
-	mux.Handle("POST /v1/mindctl/context/{operation}", wrapClient(api.NewContextHandler(contextmode.New(a.store, cfg.ContextManager), leases, maxBodyBytes)))
+	mux.Handle("POST /v1/mindctl/context/{operation}", wrapClient(api.NewContextHandler(contexts, leases, maxBodyBytes)))
 	mux.Handle("/auth/callback", oauth.Callbacks.Handler())
 	mux.Handle("/callback", oauth.Callbacks.Handler())
 	if cfg.Management.Enabled {

@@ -59,6 +59,7 @@
     - [Gateway-held subscription credentials (opt-in)](#gateway-held-subscription-credentials-opt-in)
 - [Configuration](#configuration)
   - [Managed Headroom compression](#managed-headroom-compression)
+  - [Context manager](#context-manager)
   - [External identity provider](#external-identity-provider)
   - [Session affinity](#session-affinity)
   - [Token usage savings](#token-usage-savings)
@@ -510,6 +511,52 @@ turn. Disable compression by setting `headroom.enabled: false` and restarting.
 Do not enable this option when another Headroom proxy already fronts Mindctl,
 or the request may be compressed twice.
 
+### Context manager
+
+Agents resend every tool result on every request. Mindctl stores large search,
+log, and test results encrypted, and sends the model a short preview with an ID
+instead. The model reads the rest with `ctx_search`, a tool provided by a local
+bridge named `mindctl-context-manager`.
+
+It is **on by default**, including after an upgrade. `mindctl --claude` and
+`mindctl --codex` install the bridge, and `mindctl serve` on port 8080 adds it
+to clients that are already connected. Restart the client afterwards, and run
+`mindctl context doctor` to check the setup. To turn it off, edit the gateway
+configuration and restart Mindctl:
+
+```yaml
+context_manager:
+  enabled: false # for everyone
+  # or only for some authenticated client IDs:
+  # disabled_clients: [build-bot]
+```
+
+A result is shortened only when all of these are true:
+
+- The request comes from Claude Code or Codex with a live bridge. Cursor and
+  other clients always send full results.
+- It reaches `/v1/responses`, `/v1/chat/completions`, or `/v1/messages`. Named
+  protocol passthrough and realtime routes are never changed.
+- It is plain text of at least `threshold_tokens` (2,048 by default) from
+  `Grep`, `Glob`, `WebFetch`, `WebSearch`, or a shell command made up only of
+  known search, listing, log, or test programs, such as `rg`, `git log`, or
+  `go test`.
+- The call succeeded. Failed calls, file reads, diffs, images, and results from
+  other MCP servers are sent in full.
+
+If a result cannot be stored within two seconds, it is sent in full. With
+`debug: true`, the `route.context.reduced` trace gives counts and reasons but no
+content.
+
+**Privacy.** Stored results are encrypted with the gateway's content keys and
+deleted 24 hours after a request last included them (`retention`). Only the bridge session
+that produced a result can read it. The agent can delete results sooner with
+`ctx_purge`. Mindctl's own conversation history keeps the original text, under
+`sqlite.retention`.
+
+**Turning it off later.** New results stop being stored at once. Existing ones
+stay readable until they expire, and past savings stay in the reports.
+
 ## External identity provider
 
 Mindctl can hand authentication to an external identity provider (IdP), such
@@ -693,6 +740,12 @@ attempt, and `mindctl savings` summarizes it (filter with `--provider`,
   `cached_input_price_usd_per_million` and
   `cache_write_input_price_usd_per_million` rates. An omitted cache-write
   price defaults to 1.25 times `input_price`, Anthropic's five-minute rate.
+- **Tool context savings (est.)** price the tokens the
+  [context manager](#context-manager) kept out of each request at the served
+  model's uncached input rate: `tokens saved / 1,000,000 × input_price`. This is
+  a gross estimate. Cached tokens would have cost less, and a model that
+  retrieves omitted text makes an extra request, so a short session can cost
+  more than it would have with full results.
 - **Headroom savings** price the tokens removed by compression at the served
   model's uncached input rate, and are only recorded when Headroom is enabled.
 

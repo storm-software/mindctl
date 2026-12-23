@@ -30,7 +30,9 @@ type Metrics struct {
 }
 
 type Compressor interface {
-	Compress(context.Context, domain.Model, string, string, inference.Request) (inference.Request, Metrics, error)
+	// Compress never rewrites the request.Input items at the protected
+	// positions.
+	Compress(ctx context.Context, model domain.Model, conversationID, providerID string, request inference.Request, protected []int) (inference.Request, Metrics, error)
 }
 
 type Client struct {
@@ -68,12 +70,12 @@ func (c *Client) Ready(ctx context.Context) error {
 	return err
 }
 
-func (c *Client) Compress(ctx context.Context, model domain.Model, conversationID, providerID string, request inference.Request) (inference.Request, Metrics, error) {
+func (c *Client) Compress(ctx context.Context, model domain.Model, conversationID, providerID string, request inference.Request, protected []int) (inference.Request, Metrics, error) {
 	copyRequest, err := cloneRequest(request)
 	if err != nil {
 		return inference.Request{}, Metrics{}, unavailable(err)
 	}
-	messages, eligible := eligibleMessages(copyRequest)
+	messages, eligible := eligibleMessages(copyRequest, protected)
 	if !eligible {
 		if err := c.Ready(ctx); err != nil {
 			return inference.Request{}, Metrics{}, err
@@ -100,7 +102,7 @@ func (c *Client) Compress(ctx context.Context, model domain.Model, conversationI
 	if err != nil {
 		return inference.Request{}, Metrics{}, err
 	}
-	if err := applyMessages(&copyRequest, response.Messages); err != nil {
+	if err := applyMessages(&copyRequest, response.Messages, protected); err != nil {
 		return inference.Request{}, Metrics{}, err
 	}
 	return copyRequest, metrics, nil

@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/storm-software/mindctl/internal/accounts"
 	"github.com/storm-software/mindctl/internal/classifier"
+	"github.com/storm-software/mindctl/internal/contextmode"
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/domain"
 	"github.com/storm-software/mindctl/internal/headroom"
@@ -66,6 +66,7 @@ type Service struct {
 	providers     *provider.Registry
 	conversations conversation.Service
 	compressor    headroom.Compressor
+	contexts      *contextmode.Store
 	logger        *slog.Logger
 	selector      accounts.Selector
 	aliases       []accounts.Alias
@@ -117,6 +118,14 @@ func (s *Service) SetAccountRouting(selector accounts.Selector, aliases []accoun
 	}
 	s.selector = selector
 	s.aliases = append([]accounts.Alias(nil), aliases...)
+}
+
+// SetContextStore installs tool result reduction. A nil store sends every tool
+// result in full.
+func (s *Service) SetContextStore(store *contextmode.Store) {
+	if s != nil {
+		s.contexts = store
+	}
 }
 
 // SetProtocolClients supplies adapters used only when a named model's account
@@ -227,14 +236,47 @@ func (s *Service) Execute(ctx context.Context, in Input) (Output, error) {
 	return s.executeDecision(ctx, in, turn, decision)
 }
 
+// reductions are the measured prompt reductions of one provider attempt.
+type reductions struct {
+	toolContext contextmode.Metrics
+	compression headroom.Metrics
+}
+
+// prepare builds the request for one provider attempt. Each attempt starts from
+// the stored transcript, which no reduction ever changes. Headroom runs last
+// and must keep the replacements and retrieved snippets as they are.
+func (s *Service) prepare(ctx context.Context, in Input, turn conversation.Turn, decision router.Decision, model domain.Model, attemptID string) (inference.Request, reductions, error) {
+	request := in.Request
+	request.ID, request.Model, request.PreviousResponseID = turn.ResponseID, decision.ModelID, ""
+	request.Input = turn.TranscriptFor(decision.Provider)
+	request = providerScopedRequest(request, decision.Provider)
+	var reduced reductions
+	var err error
+	if s.contexts != nil {
+		if request, reduced.toolContext, err = s.contexts.Reduce(ctx, request); err != nil {
+			return inference.Request{}, reductions{}, err
+		}
+		s.trace("route.context.reduced",
+			"response_id", turn.ResponseID,
+			"attempt_id", attemptID,
+			"replaced", reduced.toolContext.Replaced,
+			"tokens_before", reduced.toolContext.TokensBefore,
+			"tokens_saved", reduced.toolContext.TokensSaved,
+			"skipped", slog.AnyValue(reduced.toolContext.Skipped),
+		)
+	}
+	request, reduced.compression, err = s.compress(ctx, model, turn, decision.Provider, attemptID, request, reduced.toolContext.Protected)
+	return request, reduced, err
+}
+
 // compress prevents an uncompressed provider request when enabled Headroom
 // fails. A rejected rewrite is deterministic for the content, so failing would
 // only make clients retry into the same error; the original is sent instead.
-func (s *Service) compress(ctx context.Context, model domain.Model, turn conversation.Turn, providerID, attemptID string, request inference.Request) (inference.Request, headroom.Metrics, error) {
+func (s *Service) compress(ctx context.Context, model domain.Model, turn conversation.Turn, providerID, attemptID string, request inference.Request, protected []int) (inference.Request, headroom.Metrics, error) {
 	if s.compressor == nil {
 		return request, headroom.Metrics{}, nil
 	}
-	compressed, metrics, err := s.compressor.Compress(ctx, model, turn.AffinityID(), providerID, request)
+	compressed, metrics, err := s.compressor.Compress(ctx, model, turn.AffinityID(), providerID, request, protected)
 	if errors.Is(err, headroom.ErrRejected) {
 		if s.logger != nil {
 			s.logger.Warn("route.compression.rejected",
@@ -281,13 +323,7 @@ func (s *Service) executeDecision(ctx context.Context, in Input, turn conversati
 		"model", decision.ModelID,
 		"tier", decision.Tier.String(),
 	)
-	request := in.Request
-	request.ID = turn.ResponseID
-	request.Model = decision.ModelID
-	request.PreviousResponseID = ""
-	request.Input = turn.TranscriptFor(decision.Provider)
-	request = providerScopedRequest(request, decision.Provider)
-	request, compression, err := s.compress(ctx, model, turn, decision.Provider, attempt.ID, request)
+	request, reduced, err := s.prepare(ctx, in, turn, decision, model, attempt.ID)
 	if err != nil {
 		if failErr := s.conversations.FailAttempt(ctx, attempt, "", err); failErr != nil {
 			return Output{}, errors.Join(err, failErr)
@@ -340,7 +376,7 @@ func (s *Service) executeDecision(ctx context.Context, in Input, turn conversati
 		"cached_input_tokens", result.Usage.CachedInputTokens,
 		"output_tokens", result.Usage.OutputTokens,
 	)
-	s.recordSavings(ctx, in, attempt, model, result.Usage, compression)
+	s.recordSavings(ctx, in, attempt, model, result.Usage, reduced)
 	callerResult := result
 	callerResult.ProviderRequestID = ""
 	return Output{Result: callerResult, Decision: decision, AttemptID: attempt.ID}, nil
@@ -400,7 +436,7 @@ func normalizedFeatures(supplied domain.RequestFeatures, request inference.Reque
 	}
 	var tokens int64
 	for _, item := range items {
-		tokens += estimatedTokens(item.Text)
+		tokens += inference.EstimateTokens(item.Text)
 		if item.Type == "input_image" || len(item.ImageURL) != 0 {
 			features.NeedsImages = true
 		}
@@ -414,7 +450,7 @@ func normalizedFeatures(supplied domain.RequestFeatures, request inference.Reque
 		}
 	}
 	if request.Instructions != "" {
-		tokens += estimatedTokens(request.Instructions)
+		tokens += inference.EstimateTokens(request.Instructions)
 	}
 	if tokens > features.InputTokens {
 		features.InputTokens = tokens
@@ -444,13 +480,6 @@ func normalizedFeatures(supplied domain.RequestFeatures, request inference.Reque
 		}
 	}
 	return features.Normalize()
-}
-
-func estimatedTokens(text string) int64 {
-	if text == "" {
-		return 0
-	}
-	return int64((utf8.RuneCountInString(text) + 3) / 4)
 }
 
 func providerAvailability(models []domain.Model, configured map[string]bool, providers *provider.Registry) map[string]bool {

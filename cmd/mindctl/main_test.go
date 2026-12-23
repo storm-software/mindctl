@@ -1304,6 +1304,9 @@ func TestBinarySignalsAndContentFreeStartup(t *testing.T) {
 					t.Fatalf("%s status = %d", route, resp.StatusCode)
 				}
 			}
+			// Shutdown waits about as long as its own timeout for a connection
+			// the client opened but never used.
+			client.CloseIdleConnections()
 			if err := cmd.Process.Signal(sig); err != nil {
 				t.Fatal(err)
 			}

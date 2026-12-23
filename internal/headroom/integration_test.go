@@ -67,7 +67,7 @@ func TestRealHeadroomCompressionContract(t *testing.T) {
 		{Type: "function_call_output", CallID: "call-1", Output: jsonString(t, strings.Repeat("INFO 2026-01-01 request completed successfully, duration=12ms, status=200\n", 1500))},
 	}}
 	model := domain.Model{UpstreamID: "gpt-4o", Pricing: domain.Pricing{InputPerMillion: 1}}
-	compressed, metrics, err := client.Compress(context.Background(), model, "conversation", "provider", request)
+	compressed, metrics, err := client.Compress(context.Background(), model, "conversation", "provider", request, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

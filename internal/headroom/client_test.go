@@ -43,7 +43,7 @@ func TestClientCompressPreservesCanonicalFields(t *testing.T) {
 	}}
 	original, _ := json.Marshal(request)
 	compressed, metrics, err := NewClient(server.URL, "sidecar-token", nil).Compress(
-		context.Background(), domain.Model{ID: "configured", UpstreamID: "upstream-model"}, "conversation", "openai", request,
+		context.Background(), domain.Model{ID: "configured", UpstreamID: "upstream-model"}, "conversation", "openai", request, nil,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func TestClientRejectsMissingOrInvalidMetrics(t *testing.T) {
 		t.Run(body, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }))
 			defer server.Close()
-			_, _, err := NewClient(server.URL, "token", nil).Compress(context.Background(), domain.Model{UpstreamID: "model"}, "conversation", "provider", inference.Request{Input: []inference.Item{{Type: "message", Role: "assistant", Text: "text"}}})
+			_, _, err := NewClient(server.URL, "token", nil).Compress(context.Background(), domain.Model{UpstreamID: "model"}, "conversation", "provider", inference.Request{Input: []inference.Item{{Type: "message", Role: "assistant", Text: "text"}}}, nil)
 			if !errors.Is(err, ErrUnavailable) {
 				t.Fatalf("err = %v", err)
 			}
@@ -86,7 +86,7 @@ func TestClientKeepsOriginalWhenCompressionInflates(t *testing.T) {
 		_, _ = w.Write([]byte(`{"messages":[{"role":"assistant","content":"longer text"}],"tokens_before":3018,"tokens_after":3019,"tokens_saved":0}`))
 	}))
 	defer server.Close()
-	compressed, metrics, err := NewClient(server.URL, "token", nil).Compress(context.Background(), domain.Model{UpstreamID: "model"}, "conversation", "provider", inference.Request{Input: []inference.Item{{Type: "message", Role: "assistant", Text: "text"}}})
+	compressed, metrics, err := NewClient(server.URL, "token", nil).Compress(context.Background(), domain.Model{UpstreamID: "model"}, "conversation", "provider", inference.Request{Input: []inference.Item{{Type: "message", Role: "assistant", Text: "text"}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestClientRejectsUnsafeCompression(t *testing.T) {
 				_, _ = w.Write([]byte(test.body))
 			}))
 			defer server.Close()
-			_, _, err := NewClient(server.URL, "token", nil).Compress(context.Background(), domain.Model{ID: "model"}, "conversation", "provider", inference.Request{Input: []inference.Item{{Type: "message", Role: "assistant", Text: "text"}}})
+			_, _, err := NewClient(server.URL, "token", nil).Compress(context.Background(), domain.Model{ID: "model"}, "conversation", "provider", inference.Request{Input: []inference.Item{{Type: "message", Role: "assistant", Text: "text"}}}, nil)
 			if !errors.Is(err, ErrUnavailable) || strings.Contains(err.Error(), "private response") {
 				t.Fatalf("err=%v", err)
 			}
@@ -134,7 +134,7 @@ func TestClientClassifiesInvalidRewriteAsRejected(t *testing.T) {
 		_, _ = w.Write([]byte(`{"messages":[{"role":"user","content":"private rewrite"}],"tokens_before":10,"tokens_after":5,"tokens_saved":5}`))
 	}))
 	defer server.Close()
-	_, _, err := NewClient(server.URL, "token", nil).Compress(context.Background(), domain.Model{ID: "model"}, "conversation", "provider", inference.Request{Input: []inference.Item{{Type: "message", Role: "user", Text: "original"}}})
+	_, _, err := NewClient(server.URL, "token", nil).Compress(context.Background(), domain.Model{ID: "model"}, "conversation", "provider", inference.Request{Input: []inference.Item{{Type: "message", Role: "user", Text: "original"}}}, nil)
 	if !errors.Is(err, ErrRejected) || errors.Is(err, ErrUnavailable) || !strings.Contains(err.Error(), "message 0 (user): user text changed") || strings.Contains(err.Error(), "private rewrite") {
 		t.Fatalf("err=%v", err)
 	}

@@ -52,14 +52,14 @@ func TestEligibleMessagesMapsTextAndProtectsOpaqueContent(t *testing.T) {
 		{Type: "function_call_output", CallID: "call-2", Output: json.RawMessage(`{"structured":"opaque"}`)},
 		{Type: "custom_tool_call_output", CallID: "call-3", Output: json.RawMessage(`"custom output"`)},
 	}}
-	messages, ok := eligibleMessages(request)
+	messages, ok := eligibleMessages(request, nil)
 	if !ok || len(messages) != 5 || messages[0].Role != "user" || messages[0].Content != "first" || messages[1].Content != "second" || messages[2].Role != "assistant" || messages[2].Content != "assistant report" || messages[3].Role != "tool" || messages[3].Content != "verbose tool output" || messages[3].ToolCallID != "call-1" || messages[4].Content != "custom output" {
 		t.Fatalf("messages = %+v, eligible = %v", messages, ok)
 	}
 	messages[2].Content = "short report"
 	messages[3].Content = "short result"
 	messages[4].Content = "short custom"
-	if err := applyMessages(&request, messages); err != nil {
+	if err := applyMessages(&request, messages, nil); err != nil {
 		t.Fatal(err)
 	}
 	if request.Input[0].Content[0].Text != "first" || request.Input[0].Content[1].Text != "second" || request.Input[1].Content[0].Text != "short report" || string(request.Input[5].Output) != `"short result"` || string(request.Input[7].Output) != `"short custom"` || request.Input[2].Text != "native" || request.Input[3].Content[0].Text != "safe" {
@@ -69,13 +69,13 @@ func TestEligibleMessagesMapsTextAndProtectsOpaqueContent(t *testing.T) {
 
 func TestApplyMessagesRejectsReorderedOrChangedIdentity(t *testing.T) {
 	request := inference.Request{Input: []inference.Item{{Type: "message", Role: "assistant", Text: "one"}, {Type: "function_call_output", CallID: "call-1", Output: json.RawMessage(`"two"`)}}}
-	messages, _ := eligibleMessages(request)
+	messages, _ := eligibleMessages(request, nil)
 	for _, changed := range [][]compressionMessage{
 		{messages[1], messages[0]},
 		{{Role: "user", Content: "one"}, messages[1]},
 		{messages[0], {Role: "tool", ToolCallID: "other", Content: "two"}},
 	} {
-		if err := applyMessages(&request, changed); err == nil {
+		if err := applyMessages(&request, changed, nil); err == nil {
 			t.Fatalf("accepted changed messages: %+v", changed)
 		}
 	}
@@ -83,7 +83,25 @@ func TestApplyMessagesRejectsReorderedOrChangedIdentity(t *testing.T) {
 
 func TestApplyMessagesPreservesUserText(t *testing.T) {
 	request := inference.Request{Input: []inference.Item{{Type: "message", Role: "user", Text: "protected instructions"}}}
-	if err := applyMessages(&request, []compressionMessage{{Role: "user", Content: "altered instructions"}}); err == nil || request.Input[0].Text != "protected instructions" {
+	if err := applyMessages(&request, []compressionMessage{{Role: "user", Content: "altered instructions"}}, nil); err == nil || request.Input[0].Text != "protected instructions" {
 		t.Fatalf("user text changed: %+v, err=%v", request.Input, err)
+	}
+}
+
+func TestProtectedItemsStayOutOfCompression(t *testing.T) {
+	output := func(text string) inference.Item {
+		return inference.Item{Type: "function_call_output", CallID: text, Output: json.RawMessage(`"` + text + `"`)}
+	}
+	request := inference.Request{Input: []inference.Item{output("replacement"), output("verbose"), output("snippet")}}
+	messages, _ := eligibleMessages(request, []int{0, 2})
+	if len(messages) != 1 || messages[0].Content != "verbose" {
+		t.Fatalf("messages = %+v", messages)
+	}
+	messages[0].Content = "short"
+	if err := applyMessages(&request, messages, []int{0, 2}); err != nil {
+		t.Fatal(err)
+	}
+	if string(request.Input[0].Output) != `"replacement"` || string(request.Input[1].Output) != `"short"` || string(request.Input[2].Output) != `"snippet"` {
+		t.Fatalf("input = %+v", request.Input)
 	}
 }

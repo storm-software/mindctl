@@ -1315,6 +1315,13 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 		logger.Printf("raw-content retention=%s", cfg.SQLite.Retention)
 	}
 
+	if limits := cfg.ContextManager.Limits(); cfg.ContextManager.EnabledByDefault() {
+		logger.Printf("context manager=on; tool results from %d tokens are stored encrypted for %s and shortened for connected agents; disabled clients=%d",
+			limits.ThresholdTokens, limits.Retention, len(cfg.ContextManager.DisabledClients))
+	} else {
+		logger.Print("context manager=off")
+	}
+
 	if home, err := userHome(); err == nil && servesHarnesses(listener.Addr().String()) {
 		for _, line := range reconcileContextManager(home, cfg.ContextManager.EnabledByDefault()) {
 			logger.Print(line)
