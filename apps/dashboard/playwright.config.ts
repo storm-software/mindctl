@@ -5,6 +5,8 @@ import { defineConfig, devices } from "@playwright/test";
 const state = "../../tmp/dashboard-e2e";
 const binary = "../../dist/apps/mindctl/mindctl";
 const env = {
+  // serve updates connected clients' settings, so keep it out of the real home.
+  HOME: `${process.cwd()}/${state}/home`,
   XDG_STATE_HOME: `${process.cwd()}/${state}/state`,
   XDG_CONFIG_HOME: `${process.cwd()}/${state}/config`,
   E2E_GATEWAY_TOKEN: "e2e-gateway-token",
@@ -26,7 +28,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
-      command: `mkdir -p ${state}/state ${state}/config && ${binary} serve --config e2e/router.yaml`,
+      command: `mkdir -p ${state}/state ${state}/config ${state}/home && ${binary} serve --config e2e/router.yaml`,
       url: "http://127.0.0.1:18787/dashboard/",
       env,
       reuseExistingServer: false

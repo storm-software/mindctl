@@ -1411,10 +1411,11 @@ func TestSavingsCommandSummarizesRecordedSavings(t *testing.T) {
 		{"Actual cost", "$0.5000"},
 		{"Baseline cost", "$12.50"},
 		{"Routing savings", "$12.00 (96.0% of baseline)"},
+		{"Tool context savings (est.)", "$0.00 · 0 tokens"},
 		{"Headroom savings", "$0.2500 · 100 tokens (25.0% of eligible)"},
 		{"Total savings", "$12.25 (96.1%)"},
-		{"MODEL", "REQUESTS", "ACTUAL", "BASELINE", "ROUTING SAVED", "HEADROOM TOKENS", "HEADROOM SAVED", "TOTAL SAVED"},
-		{"openai/model", "1", "$0.5000", "$12.50", "$12.00", "100", "$0.2500", "$12.25"},
+		{"MODEL", "REQUESTS", "ACTUAL", "BASELINE", "ROUTING SAVED", "TOOL TOKENS", "TOOL SAVED", "HEADROOM TOKENS", "HEADROOM SAVED", "TOTAL SAVED"},
+		{"openai/model", "1", "$0.5000", "$12.50", "$12.00", "0", "$0.00", "100", "$0.2500", "$12.25"},
 	}
 	if len(rows) != len(want) {
 		t.Fatalf("savings rows = %q", rows)
@@ -1434,6 +1435,51 @@ func TestSavingsCommandSummarizesRecordedSavings(t *testing.T) {
 	}
 	if err := run(context.Background(), []string{"--config", path, "savings", "--selection", "other"}, io.Discard, io.Discard); err == nil {
 		t.Error("invalid selection accepted")
+	}
+}
+
+func TestWriteSavingsShowsToolContext(t *testing.T) {
+	// The dashboard asserts the same fixture in usage.test.ts.
+	example := storage.SavingsTotals{
+		Attempts: 1, ActualCost: 0.03, BaselineCost: 0.04,
+		ToolTokensBefore: 10_000, ToolTokensSaved: 9_800, ToolSavings: 0.0196,
+		CompressionTokensBefore: 1_000, CompressionTokensSaved: 500, CompressionSavings: 0.001,
+	}
+	const saved = "$0.0196 · 9,800 tokens (98.0% of eligible)"
+	for _, test := range []struct {
+		name                 string
+		totals               storage.SavingsTotals
+		enabled              bool
+		routing, tool, total string
+	}{
+		{"plan example", example, true, "$0.0100 (25.0% of baseline)", saved, "$0.0306 (50.5%)"},
+		{"disabled with history", example, false, "$0.0100 (25.0% of baseline)", saved, "$0.0306 (50.5%)"},
+		{"disabled with unchanged history", storage.SavingsTotals{Attempts: 1, ToolTokensBefore: 100}, false, "$0.00", "$0.00 · 0 tokens (0.0% of eligible)", "$0.00"},
+		{"disabled without history", storage.SavingsTotals{Attempts: 1, BaselineCost: 1}, false, "$1.00 (100.0% of baseline)", "disabled", "$1.00 (100.0%)"},
+		{"enabled without history", storage.SavingsTotals{Attempts: 1, BaselineCost: 1}, true, "$1.00 (100.0% of baseline)", "$0.00 · 0 tokens", "$1.00 (100.0%)"},
+		{"zero denominator", storage.SavingsTotals{Attempts: 1, ActualCost: 2}, true, "-$2.00", "$0.00 · 0 tokens", "-$2.00"},
+		{"negative total", storage.SavingsTotals{Attempts: 1, ActualCost: 4, BaselineCost: 1, ToolTokensBefore: 10, ToolTokensSaved: 5, ToolSavings: 1}, true,
+			"-$3.00 (-300.0% of baseline)", "$1.00 · 5 tokens (50.0% of eligible)", "-$2.00 (-100.0%)"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var output bytes.Buffer
+			summary := storage.SavingsSummary{Total: test.totals, Models: []storage.ModelSavings{{Provider: "p", ModelID: "m", SavingsTotals: test.totals}}}
+			if err := writeSavings(&output, summary, test.enabled, true); err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]string{}
+			rows := historyTableRows(output.String())
+			for _, row := range rows {
+				got[row[0]] = row[1]
+			}
+			if got["Routing savings"] != test.routing || got["Tool context savings (est.)"] != test.tool || got["Total savings"] != test.total {
+				t.Errorf("rows = %q", rows)
+			}
+			model := rows[len(rows)-1]
+			if model[5] != formatCount(test.totals.ToolTokensSaved) || model[6] != formatUSD(test.totals.ToolSavings) || model[9] != formatUSD(test.totals.TotalSavings()) {
+				t.Errorf("model row = %q", model)
+			}
+		})
 	}
 }
 

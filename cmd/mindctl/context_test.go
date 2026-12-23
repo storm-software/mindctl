@@ -354,3 +354,13 @@ func TestContextManagerOptOutAndUserEntries(t *testing.T) {
 		})
 	}
 }
+
+func TestOnlyTheHarnessGatewayReconcilesClients(t *testing.T) {
+	for address, want := range map[string]bool{
+		"127.0.0.1:8080": true, "[::]:8080": true, "127.0.0.1:18787": false, "127.0.0.1:80": false, "": false,
+	} {
+		if got := servesHarnesses(address); got != want {
+			t.Errorf("servesHarnesses(%q) = %v", address, got)
+		}
+	}
+}

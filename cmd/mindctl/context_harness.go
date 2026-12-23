@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -207,6 +208,14 @@ func (d *codexDocument) removeContextManager() bool {
 	}
 
 	return true
+}
+
+// servesHarnesses reports whether a gateway listening on address is the one
+// harness setup connects clients to. Any other, such as a test instance, must
+// not change their settings.
+func servesHarnesses(address string) bool {
+	_, port, err := net.SplitHostPort(address)
+	return err == nil && strings.HasSuffix(routerOrigin, ":"+port)
 }
 
 // reconcileContextManager brings clients already connected to the router up to

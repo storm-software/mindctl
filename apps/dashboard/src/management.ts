@@ -29,6 +29,8 @@ export interface UsageTokens {
   ActualCost: number;
   BaselineCost: number;
   CompressionSavings: number;
+  /** Absent from routers that predate tool context savings. */
+  ToolSavings?: number;
 }
 export interface UsageRow extends UsageTokens {
   Bucket: string;

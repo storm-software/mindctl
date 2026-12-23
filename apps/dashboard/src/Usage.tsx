@@ -26,6 +26,7 @@ import {
   providerOrder,
   RANGES,
   saved,
+  savedPercent,
   statusLabel,
   statusTone,
   total,
@@ -252,7 +253,6 @@ export function Status({
 }
 
 function Kpis({ sum }: { sum: Sum }) {
-  const savings = saved(sum);
   const tiles: [string, string, string][] = [
     ["Requests", integer(sum.attempts), `${integer(sum.auto)} auto-routed`],
     [
@@ -268,8 +268,8 @@ function Kpis({ sum }: { sum: Sum }) {
     ["Cost", usd(sum.cost), "estimated from configured prices"],
     [
       "Saved",
-      usd(savings),
-      `${percent(savings, sum.baseline + sum.compression)} vs baseline`
+      usd(saved(sum)),
+      `${savedPercent(sum)} vs baseline`
     ],
     ["Avg latency", averageLatency(sum), "per completed request"]
   ];

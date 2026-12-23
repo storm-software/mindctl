@@ -123,6 +123,7 @@ export interface Sum {
   cost: number;
   baseline: number;
   compression: number;
+  tool: number;
   providers: Set<string>;
 }
 export const blank = (): Sum => ({
@@ -140,6 +141,7 @@ export const blank = (): Sum => ({
   cost: 0,
   baseline: 0,
   compression: 0,
+  tool: 0,
   providers: new Set()
 });
 export function add(sum: Sum, row: UsageRow): Sum {
@@ -157,10 +159,14 @@ export function add(sum: Sum, row: UsageRow): Sum {
   sum.cost += row.ActualCost;
   sum.baseline += row.BaselineCost;
   sum.compression += row.CompressionSavings;
+  sum.tool += row.ToolSavings ?? 0;
   sum.providers.add(row.Provider);
   return sum;
 }
-export const saved = (sum: Sum) => sum.baseline - sum.cost + sum.compression;
+export const saved = (sum: Sum) =>
+  sum.baseline - sum.cost + sum.tool + sum.compression;
+export const savedPercent = (sum: Sum) =>
+  percent(saved(sum), sum.baseline + sum.tool + sum.compression);
 export const total = (rows: UsageRow[]) => rows.reduce(add, blank());
 export const averageLatency = (sum: Sum) =>
   duration(sum.completed ? sum.latency / sum.completed : 0);

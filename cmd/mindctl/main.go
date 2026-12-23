@@ -1315,7 +1315,7 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 		logger.Printf("raw-content retention=%s", cfg.SQLite.Retention)
 	}
 
-	if home, err := userHome(); err == nil {
+	if home, err := userHome(); err == nil && servesHarnesses(listener.Addr().String()) {
 		for _, line := range reconcileContextManager(home, cfg.ContextManager.EnabledByDefault()) {
 			logger.Print(line)
 		}

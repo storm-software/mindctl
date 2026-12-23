@@ -48,7 +48,7 @@ func TestContextSourcesUpgradeFrom012(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := openTestDB(t, path)
-	assertCount(t, db.SQL(), "schema_migrations", 13)
+	assertCount(t, db.SQL(), "schema_migrations", 14)
 	assertCount(t, db.SQL(), "context_sources", 0)
 }
 

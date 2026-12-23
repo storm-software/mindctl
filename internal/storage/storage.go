@@ -257,7 +257,7 @@ type UsageFilter struct {
 // tokens. Costs are USD.
 type UsageTokens struct {
 	InputTokens, CachedInputTokens, CacheWriteInputTokens, OutputTokens, TotalTokens int64
-	ActualCost, BaselineCost, CompressionSavings                                     float64
+	ActualCost, BaselineCost, CompressionSavings, ToolSavings                        float64
 }
 
 // UsageRow aggregates one bucket's attempts that share a serving model,
