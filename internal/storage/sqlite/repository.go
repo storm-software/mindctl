@@ -1095,11 +1095,13 @@ func (db *DB) RecordAttemptSavings(ctx context.Context, clientID, responseID, at
 		}
 		if _, err := conn.ExecContext(ctx, `INSERT INTO attempt_savings
 			(attempt_id, created_at, input_tokens, cached_input_tokens, cache_write_input_tokens, output_tokens, actual_cost,
-			baseline_provider, baseline_model_id, baseline_cost, compression_tokens_before, compression_tokens_saved, compression_savings)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (attempt_id) DO NOTHING`,
+			baseline_provider, baseline_model_id, baseline_cost, compression_tokens_before, compression_tokens_saved, compression_savings,
+			tool_tokens_before, tool_tokens_saved, tool_savings)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (attempt_id) DO NOTHING`,
 			attemptID, time.Now().UTC().UnixNano(), record.InputTokens, record.CachedInputTokens, record.CacheWriteInputTokens, record.OutputTokens, record.ActualCost,
 			record.BaselineProvider, record.BaselineModelID, record.BaselineCost,
-			record.CompressionTokensBefore, record.CompressionTokensSaved, record.CompressionSavings); err != nil {
+			record.CompressionTokensBefore, record.CompressionTokensSaved, record.CompressionSavings,
+			record.ToolTokensBefore, record.ToolTokensSaved, record.ToolSavings); err != nil {
 			return failure("insert attempt savings", err)
 		}
 		return nil
@@ -1115,7 +1117,8 @@ func (db *DB) SummarizeSavings(ctx context.Context, filter storage.SavingsFilter
 	err := inTransaction(ctx, db.db, false, func(conn *sql.Conn) error {
 		query := `SELECT a.provider, a.model_id, count(*), COALESCE(SUM(r.explicit_model = 0), 0),
 			SUM(s.input_tokens), SUM(s.cached_input_tokens), SUM(s.cache_write_input_tokens), SUM(s.output_tokens), SUM(s.actual_cost), SUM(s.baseline_cost),
-			SUM(s.compression_tokens_before), SUM(s.compression_tokens_saved), SUM(s.compression_savings)
+			SUM(s.compression_tokens_before), SUM(s.compression_tokens_saved), SUM(s.compression_savings),
+			SUM(s.tool_tokens_before), SUM(s.tool_tokens_saved), SUM(s.tool_savings)
 			FROM attempt_savings s JOIN provider_attempts a ON a.id = s.attempt_id JOIN responses r ON r.id = a.response_id
 			WHERE 1 = 1`
 		args := []any{}
@@ -1140,7 +1143,7 @@ func (db *DB) SummarizeSavings(ctx context.Context, filter storage.SavingsFilter
 			args = append(args, filter.Until.UnixNano())
 		}
 		query += ` GROUP BY a.provider, a.model_id
-			ORDER BY SUM(s.baseline_cost) - SUM(s.actual_cost) + SUM(s.compression_savings) DESC, a.provider, a.model_id`
+			ORDER BY SUM(s.baseline_cost) - SUM(s.actual_cost) + SUM(s.tool_savings) + SUM(s.compression_savings) DESC, a.provider, a.model_id`
 		rows, err := conn.QueryContext(ctx, query, args...)
 		if err != nil {
 			return failure("summarize savings", err)
@@ -1162,6 +1165,9 @@ func (db *DB) SummarizeSavings(ctx context.Context, filter storage.SavingsFilter
 				&model.CompressionTokensBefore,
 				&model.CompressionTokensSaved,
 				&model.CompressionSavings,
+				&model.ToolTokensBefore,
+				&model.ToolTokensSaved,
+				&model.ToolSavings,
 			); err != nil {
 				return failure("decode savings", err)
 			}
@@ -1181,7 +1187,8 @@ func (db *DB) SummarizeSavings(ctx context.Context, filter storage.SavingsFilter
 
 const usageTokenSums = `COALESCE(SUM(s.input_tokens), 0), COALESCE(SUM(s.cached_input_tokens), 0),
 	COALESCE(SUM(s.cache_write_input_tokens), 0), COALESCE(SUM(s.output_tokens), 0),
-	COALESCE(SUM(s.actual_cost), 0), COALESCE(SUM(s.baseline_cost), 0), COALESCE(SUM(s.compression_savings), 0)`
+	COALESCE(SUM(s.actual_cost), 0), COALESCE(SUM(s.baseline_cost), 0), COALESCE(SUM(s.compression_savings), 0),
+	COALESCE(SUM(s.tool_savings), 0)`
 
 // UsageReport aggregates content-free attempt telemetry for the dashboard.
 // Attempts without savings rows, such as failures, count with zero tokens.
@@ -1213,7 +1220,7 @@ func (db *DB) UsageReport(ctx context.Context, filter storage.UsageFilter) (stor
 			if err := rows.Scan(&start, &row.Provider, &row.ModelID, &row.AccountID, &row.Status,
 				&row.Attempts, &row.AutoAttempts, &row.Completed, &row.LatencyMillis,
 				&row.InputTokens, &row.CachedInputTokens, &row.CacheWriteInputTokens, &row.OutputTokens,
-				&row.ActualCost, &row.BaselineCost, &row.CompressionSavings); err != nil {
+				&row.ActualCost, &row.BaselineCost, &row.CompressionSavings, &row.ToolSavings); err != nil {
 				return failure("decode usage", err)
 			}
 			row.Bucket = time.Unix(0, start).UTC()
@@ -1229,7 +1236,8 @@ func (db *DB) UsageReport(ctx context.Context, filter storage.UsageFilter) (stor
 		recent, err := conn.QueryContext(ctx, `SELECT a.created_at, COALESCE(a.completed_at - a.created_at, 0) / 1000000,
 			a.provider, a.model_id, a.account_id, a.status, a.tier, COALESCE(r.explicit_model = 0, 0),
 			COALESCE(s.input_tokens, 0), COALESCE(s.cached_input_tokens, 0), COALESCE(s.cache_write_input_tokens, 0),
-			COALESCE(s.output_tokens, 0), COALESCE(s.actual_cost, 0), COALESCE(s.baseline_cost, 0), COALESCE(s.compression_savings, 0)
+			COALESCE(s.output_tokens, 0), COALESCE(s.actual_cost, 0), COALESCE(s.baseline_cost, 0), COALESCE(s.compression_savings, 0),
+			COALESCE(s.tool_savings, 0)
 			FROM provider_attempts a JOIN responses r ON r.id = a.response_id LEFT JOIN attempt_savings s ON s.attempt_id = a.id
 			WHERE a.created_at >= ? ORDER BY a.created_at DESC, a.id LIMIT ?`, since, filter.Recent)
 		if err != nil {
@@ -1243,7 +1251,7 @@ func (db *DB) UsageReport(ctx context.Context, filter storage.UsageFilter) (stor
 			if err := recent.Scan(&created, &attempt.LatencyMillis, &attempt.Provider, &attempt.ModelID, &attempt.AccountID,
 				&attempt.Status, &tier, &attempt.Auto, &attempt.InputTokens, &attempt.CachedInputTokens,
 				&attempt.CacheWriteInputTokens, &attempt.OutputTokens, &attempt.ActualCost, &attempt.BaselineCost,
-				&attempt.CompressionSavings); err != nil {
+				&attempt.CompressionSavings, &attempt.ToolSavings); err != nil {
 				return failure("decode recent usage", err)
 			}
 			attempt.CreatedAt = time.Unix(0, created).UTC()

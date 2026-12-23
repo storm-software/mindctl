@@ -60,6 +60,7 @@ func readCodexConfigWithoutHooks(t *testing.T, home string) string {
 	}
 	document.removeManagedHooks(home)
 	document.removeManagedSettings()
+	document.removeContextManager()
 	return strings.Join(document.lines, "\n") + "\n"
 }
 
@@ -165,7 +166,7 @@ func TestSetupClaudePreservesSettings(t *testing.T) {
 	}
 
 	statusline := filepath.Join(home, ".mindctl", "cc-statusline.sh")
-	want := "{\n  \"model\": \"opus\",\n  \"env\": {\n    \"FOO\": \"bar\",\n    \"ANTHROPIC_BASE_URL\": \"http://127.0.0.1:8080\",\n    \"CLAUDE_CODE_PLUGIN_DIRS\": \"" + claudeCacheKeeperPath(home) + "\",\n    \"CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY\": \"1\"\n  },\n  \"hooks\": {},\n  \"statusLine\": {\n    \"type\": \"command\",\n    \"command\": \"" + statusline + "\"\n  }\n}\n"
+	want := "{\n  \"model\": \"opus\",\n  \"env\": {\n    \"FOO\": \"bar\",\n    \"ANTHROPIC_BASE_URL\": \"http://127.0.0.1:8080\",\n    \"CLAUDE_CODE_PLUGIN_DIRS\": \"" + claudeCacheManagerPath(home) + ":" + claudeContextManagerPath(home) + "\",\n    \"CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY\": \"1\"\n  },\n  \"hooks\": {},\n  \"statusLine\": {\n    \"type\": \"command\",\n    \"command\": \"" + statusline + "\"\n  }\n}\n"
 	if got := readHomeFile(t, home, ".claude/settings.json"); got != want {
 		t.Fatalf("settings=%q\nwant=%q", got, want)
 	}
@@ -368,7 +369,7 @@ func TestActionMenuAndConflictingFlags(t *testing.T) {
 	if err != nil {
 		t.Fatalf("off menu: %v", err)
 	}
-	if !strings.Contains(output, "Select the harnesses to turn off:") || !strings.Contains(output, "Claude Code  — patches ~/.claude/settings.json and adds a statusline and mindctl-cache-manager (connected)") {
+	if !strings.Contains(output, "Select the harnesses to turn off:") || !strings.Contains(output, "Claude Code  — patches ~/.claude/settings.json and adds a statusline, mindctl-cache-manager, and mindctl-context-manager (connected)") {
 		t.Fatalf("off menu output:\n%s", output)
 	}
 	if claude, _ := harnessStates(t, home); claude != harnessOff {

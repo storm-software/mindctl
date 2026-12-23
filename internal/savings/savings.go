@@ -1,5 +1,5 @@
-// Package savings estimates what automatic routing and Headroom compression
-// saved for one successful provider attempt.
+// Package savings estimates what automatic routing, tool result reduction and
+// Headroom compression saved for one successful provider attempt.
 //
 // Routing savings follow the Weave Router convention: the observed token usage
 // is priced at both the baseline model's and the served model's rates, and the
@@ -8,9 +8,12 @@
 // baseline is never re-run, and a negative difference (serving on a pricier
 // model) is kept rather than clamped.
 //
-// Compression savings price the tokens Headroom removed at the served model's
-// uncached input rate. The two parts are additive because routing savings are
-// computed from the already-compressed usage.
+// Tool context savings price the tokens kept out of the prompt by replacing
+// large tool results, and compression savings the tokens Headroom then removed,
+// both at the served model's uncached input rate. They are gross estimates:
+// cache hits would have made the removed tokens cheaper. The parts are additive
+// because Headroom runs after tool reduction and routing savings are computed
+// from the usage observed after both.
 package savings
 
 import (
@@ -30,16 +33,21 @@ type Record struct {
 	BaselineProvider, BaselineModelID               string
 	CompressionTokensBefore, CompressionTokensSaved int64
 	CompressionSavings                              float64
+	// ToolTokensBefore includes eligible tool results that were left unchanged.
+	ToolTokensBefore, ToolTokensSaved int64
+	ToolSavings                       float64
 }
 
 // RoutingSavings is the baseline cost minus the served cost. It is negative
 // when the request was served by a model pricier than the baseline.
 func (r Record) RoutingSavings() float64 { return r.BaselineCost - r.ActualCost }
 
-// TotalSavings adds routing and compression savings.
-func (r Record) TotalSavings() float64 { return r.RoutingSavings() + r.CompressionSavings }
+// TotalSavings adds routing, tool context and compression savings.
+func (r Record) TotalSavings() float64 {
+	return r.RoutingSavings() + r.ToolSavings + r.CompressionSavings
+}
 
-// Compression is the token accounting reported by Headroom for a request.
+// Compression is the token accounting of one prompt reduction stage.
 type Compression struct {
 	TokensBefore, TokensSaved int64
 }
@@ -48,14 +56,16 @@ type Compression struct {
 type Input struct {
 	// Served is the model that produced the result, and Baseline the model
 	// the request is compared against; a nil Baseline has no known price.
-	Served      domain.Model
-	Baseline    *domain.Model
-	Usage       inference.Usage
-	Compression Compression
+	Served   domain.Model
+	Baseline *domain.Model
+	Usage    inference.Usage
+	// ToolContext is the tool result reduction, and Compression what Headroom
+	// removed from the request after it.
+	ToolContext, Compression Compression
 }
 
 // Compute prices one attempt. Unknown provider usage prices no tokens, so it
-// contributes no routing savings; compression savings do not depend on usage.
+// contributes no routing savings; the measured reductions do not depend on usage.
 func Compute(in Input) Record {
 	var record Record
 	if in.Usage.Known {
@@ -73,6 +83,10 @@ func Compute(in Input) Record {
 		}
 	} else if in.Baseline != nil {
 		record.BaselineProvider, record.BaselineModelID = in.Baseline.Provider, in.Baseline.ID
+	}
+	if tool := in.ToolContext; tool.TokensSaved >= 0 && tool.TokensBefore >= tool.TokensSaved {
+		record.ToolTokensBefore, record.ToolTokensSaved = tool.TokensBefore, tool.TokensSaved
+		record.ToolSavings = finite(float64(tool.TokensSaved) / 1e6 * in.Served.Pricing.InputPerMillion)
 	}
 	if in.Compression.TokensSaved > 0 && in.Compression.TokensBefore >= in.Compression.TokensSaved {
 		record.CompressionTokensBefore = in.Compression.TokensBefore

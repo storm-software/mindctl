@@ -40,6 +40,27 @@ headroom:
   enabled: false
   mode: cache
 
+# Shorten large search, log and test results from Claude Code and Codex, and
+# keep the full text searchable outside the model prompt. On unless
+# enabled is false. disabled_clients lists authenticated client IDs that skip
+# indexing and replacement.
+# context_manager:
+#   enabled: true
+#   disabled_clients: []
+#   threshold_tokens: 2048
+#   replacement_tokens: 256
+#   search_tokens: 1024
+#   retention: 24h
+#   max_source_bytes: 8388608
+#   max_session_bytes: 67108864
+
+# Keep provider prompt caches warm with mindctl-cache-manager. On unless
+# enabled is false. disabled_clients lists harness IDs (claude, codex) that
+# skip install on the next `mindctl --claude` or `mindctl --codex`.
+# cache_manager:
+#   enabled: true
+#   disabled_clients: []
+
 # Token usage savings reported by `mindctl savings`. Automatically routed
 # requests are priced against baseline_model using the same observed tokens;
 # empty compares against the highest-tier model eligible for automatic routing.

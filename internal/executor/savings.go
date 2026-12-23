@@ -5,7 +5,6 @@ import (
 
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/domain"
-	"github.com/storm-software/mindctl/internal/headroom"
 	"github.com/storm-software/mindctl/internal/inference"
 	"github.com/storm-software/mindctl/internal/savings"
 )
@@ -18,13 +17,14 @@ func (s *Service) recordSavings(
 	attempt conversation.Attempt,
 	served domain.Model,
 	usage inference.Usage,
-	compression headroom.Metrics,
+	reduced reductions,
 ) {
 	record := savings.Compute(savings.Input{
 		Served:      served,
 		Baseline:    savings.Baseline(in.Models, in.Request.Model, in.SavingsBaseline),
 		Usage:       usage,
-		Compression: savings.Compression{TokensBefore: compression.TokensBefore, TokensSaved: compression.TokensSaved},
+		ToolContext: savings.Compression{TokensBefore: reduced.toolContext.TokensBefore, TokensSaved: reduced.toolContext.TokensSaved},
+		Compression: savings.Compression{TokensBefore: reduced.compression.TokensBefore, TokensSaved: reduced.compression.TokensSaved},
 	})
 	if err := s.conversations.RecordSavings(ctx, attempt, record); err != nil {
 		s.trace("route.savings.failed", "response_id", attempt.ResponseID, "attempt_id", attempt.ID, "error_kind", errorKind(err))
@@ -38,6 +38,8 @@ func (s *Service) recordSavings(
 		"actual_cost_usd", record.ActualCost,
 		"baseline_cost_usd", record.BaselineCost,
 		"routing_savings_usd", record.RoutingSavings(),
+		"tool_tokens_saved", record.ToolTokensSaved,
+		"tool_savings_usd", record.ToolSavings,
 		"compression_tokens_saved", record.CompressionTokensSaved,
 		"compression_savings_usd", record.CompressionSavings,
 	)

@@ -19,6 +19,7 @@ import (
 	"github.com/storm-software/mindctl/internal/classifier/laya"
 	"github.com/storm-software/mindctl/internal/config"
 	"github.com/storm-software/mindctl/internal/contentcrypto"
+	"github.com/storm-software/mindctl/internal/contextmode"
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/debugtrace"
 	"github.com/storm-software/mindctl/internal/domain"
@@ -205,7 +206,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		sessionIdleTTL = cfg.Routing.Session.IdleTTLValue()
 	}
 	a.maintenance = newRetentionMaintenance(cfg.SQLite.Retention, sessionIdleTTL, cfg.SQLite.RetentionMaintenanceInterval,
-		a.store.DeleteExpiredContent, a.store.DeleteExpiredSessions, maintenanceOptions)
+		a.store.DeleteExpiredContent, a.store.DeleteExpiredSessions, a.store.DeleteExpiredContextSources, maintenanceOptions)
 	classifierToken, _ := getenv(cfg.Classifier.TokenEnv)
 	a.classifier = laya.NewClient(cfg.Classifier, classifierToken, a.httpClient)
 	var debugLogger *slog.Logger
@@ -263,6 +264,8 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		compressor,
 		debugLogger,
 	)
+	contexts := contextmode.New(a.store, cfg.ContextManager)
+	a.executor.SetContextStore(contexts)
 	a.executor.SetAccountRouting(selector, aliases)
 	a.executor.SetProtocolClients(protocolFactory(a.httpClient))
 	gateway := api.Verifiers{}
@@ -308,6 +311,8 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	responses = api.CaptureClaudeOAuth(responses)
 	responses = api.CaptureChatGPTOAuth(responses)
 	responses = captureBodies(responses)
+	leases := contextmode.NewLeases()
+	bindContext := func(next http.Handler) http.Handler { return api.BindContext(next, leases, maxBodyBytes) }
 	mux := http.NewServeMux()
 	operations := api.Operations(a.ready)
 	mux.Handle("/healthz", operations)
@@ -320,17 +325,18 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		Config: responsesConfig, Aliases: aliases, Models: append([]domain.Model(nil), a.catalog...),
 		ClaudeBaseURL: claudeBaseURL, ClaudeToken: gatewayClaudeToken,
 	}
-	clientAuth := api.Authenticate(named.Responses(responses), cfg.ClientAuth.HeaderName(), gateway)
+	clientAuth := api.Authenticate(bindContext(named.Responses(responses)), cfg.ClientAuth.HeaderName(), gateway)
 	mux.Handle("/v1/responses", clientAuth)
 	// Cursor's OpenAI override can only send Authorization. Keep that check on
 	// this route so the configured header can stay a separate gateway token
 	// for Claude and Codex.
 	chat := captureBodies(api.NewChatHandler(a.executor, responsesConfig))
-	mux.Handle("/v1/chat/completions", api.Authenticate(chat, api.ChatAuthorizationHeader, gateway))
+	mux.Handle("/v1/chat/completions", api.Authenticate(bindContext(chat), api.ChatAuthorizationHeader, gateway))
 	wrapClient := func(handler http.Handler) http.Handler {
 		return api.Authenticate(handler, cfg.ClientAuth.HeaderName(), gateway)
 	}
-	named.Mount(mux, wrapClient)
+	named.Mount(mux, func(handler http.Handler) http.Handler { return wrapClient(bindContext(handler)) })
+	mux.Handle("POST /v1/mindctl/context/{operation}", wrapClient(api.NewContextHandler(contexts, leases, maxBodyBytes)))
 	mux.Handle("/auth/callback", oauth.Callbacks.Handler())
 	mux.Handle("/callback", oauth.Callbacks.Handler())
 	if cfg.Management.Enabled {
@@ -364,7 +370,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	if cfg.ClaudeMessages.Enabled {
 		messages := api.UseGatewayCredentials(api.NewMessagesHandler(a.executor, responsesConfig), gatewayClaudeToken, gatewayCodexAuthFile)
 		messages = captureBodies(api.CaptureNativeClaudeOAuth(messages))
-		mux.Handle("/v1/messages", api.AuthenticateWithError(messages, cfg.ClientAuth.HeaderName(), gateway, api.WriteMessagesError))
+		mux.Handle("/v1/messages", api.AuthenticateWithError(bindContext(messages), cfg.ClientAuth.HeaderName(), gateway, api.WriteMessagesError))
 	}
 	a.handler = mux
 	return a, nil

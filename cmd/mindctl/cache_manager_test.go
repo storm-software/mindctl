@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func TestSetupClaudeInstallsCacheKeeper(t *testing.T) {
+func TestSetupClaudeInstallsCacheManager(t *testing.T) {
 	home := setupHome(t)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	writeHomeFile(t, home, "config/mindctl/config.yaml", "models:\n  - id: small\n    provider: openai\n    tier: T2\n    available: true\n    input_price: 1.5\n    output_price: 4\n")
@@ -24,17 +24,17 @@ func TestSetupClaudeInstallsCacheKeeper(t *testing.T) {
 		}
 	}
 
-	dirs := "/mods/mine" + string(os.PathListSeparator) + claudeCacheKeeperPath(home)
+	dirs := "/mods/mine" + string(os.PathListSeparator) + claudeCacheManagerPath(home) + string(os.PathListSeparator) + claudeContextManagerPath(home)
 	if got := readHomeFile(t, home, ".claude/settings.json"); !strings.Contains(got, `"CLAUDE_CODE_PLUGIN_DIRS": "`+dirs+`"`) {
 		t.Fatalf("settings:\n%s", got)
 	}
 	for _, name := range []string{".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/register.tsx", "types/index.d.ts", "LICENSE"} {
-		readHomeFile(t, home, ".mindctl/cache-keeper/"+name)
+		readHomeFile(t, home, ".mindctl/cache-manager/"+name)
 	}
-	if got := readHomeFile(t, home, ".mindctl/cache-keeper/hooks/routed-prices.ts"); !strings.Contains(got, `{"small":1.5}`) {
+	if got := readHomeFile(t, home, ".mindctl/cache-manager/hooks/routed-prices.ts"); !strings.Contains(got, `{"small":1.5}`) {
 		t.Fatalf("routed prices:\n%s", got)
 	}
-	if got := readHomeFile(t, home, ".mindctl/cache-keeper/.claude-plugin/plugin.json"); !strings.Contains(got, `"name": "mindctl-cache-manager"`) {
+	if got := readHomeFile(t, home, ".mindctl/cache-manager/.claude-plugin/plugin.json"); !strings.Contains(got, `"name": "mindctl-cache-manager"`) {
 		t.Fatalf("plugin name:\n%s", got)
 	}
 
@@ -44,8 +44,64 @@ func TestSetupClaudeInstallsCacheKeeper(t *testing.T) {
 	if got := readHomeFile(t, home, ".claude/settings.json"); got != original {
 		t.Fatalf("settings after uninstall = %q", got)
 	}
-	if _, err := os.Stat(claudeCacheKeeperPath(home)); !os.IsNotExist(err) {
+	if _, err := os.Stat(claudeCacheManagerPath(home)); !os.IsNotExist(err) {
 		t.Fatalf("mindctl-cache-manager remains: %v", err)
+	}
+}
+
+func TestSetupClaudeMovesLegacyCacheKeeperDir(t *testing.T) {
+	home := setupHome(t)
+	legacy := claudeCacheManagerLegacyPath(home)
+	manifest := `{"name":"mindctl-cache-manager","keywords":["mindctl-managed"]}`
+	writeHomeFile(t, home, ".mindctl/cache-keeper/.claude-plugin/plugin.json", manifest)
+	settings := "{\n  \"env\": {\n    \"CLAUDE_CODE_PLUGIN_DIRS\": \"" + legacy + "\"\n  }\n}\n"
+	writeHomeFile(t, home, ".claude/settings.json", settings)
+
+	output, err := runSetupCommand(t, "", "--claude")
+	if err != nil || !strings.Contains(output, "added mindctl-cache-manager at") {
+		t.Fatalf("setup = %q, %v", output, err)
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Fatalf("legacy cache-keeper remains: %v", err)
+	}
+	got := readHomeFile(t, home, ".claude/settings.json")
+	if strings.Contains(got, legacy) || !strings.Contains(got, claudeCacheManagerPath(home)) {
+		t.Fatalf("settings:\n%s", got)
+	}
+}
+
+func TestSetupClaudeSkipsDisabledCacheManager(t *testing.T) {
+	home := setupHome(t)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	writeHomeFile(t, home, "config/mindctl/config.yaml", "cache_manager:\n  enabled: false\n")
+	writeHomeFile(t, home, ".claude/settings.json", "{}\n")
+
+	output, err := runSetupCommand(t, "", "--claude")
+	if err != nil || !strings.Contains(output, "skipped mindctl-cache-manager") {
+		t.Fatalf("setup = %q, %v", output, err)
+	}
+	if strings.Contains(readHomeFile(t, home, ".claude/settings.json"), claudeCacheManagerPath(home)) {
+		t.Fatal("disabled cache manager was registered")
+	}
+	if _, err := os.Stat(claudeCacheManagerPath(home)); !os.IsNotExist(err) {
+		t.Fatalf("disabled cache manager was installed: %v", err)
+	}
+}
+
+func TestSetupCodexSkipsDisabledCacheManager(t *testing.T) {
+	home := setupHome(t)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	writeHomeFile(t, home, "config/mindctl/config.yaml", "cache_manager:\n  disabled_clients: [codex]\n")
+
+	output, err := runSetupCommand(t, "", "--codex")
+	if err != nil || !strings.Contains(output, "skipped mindctl-cache-manager") {
+		t.Fatalf("setup = %q, %v", output, err)
+	}
+	if _, err := os.Stat(codexCachePath(home)); !os.IsNotExist(err) {
+		t.Fatalf("disabled cache hook was installed: %v", err)
+	}
+	if strings.Contains(readHomeFile(t, home, ".codex/config.toml"), "codex-cache.sh") {
+		t.Fatal("disabled cache hook was registered")
 	}
 }
 
@@ -53,7 +109,7 @@ func TestSetupClaudeKeepsUserCacheKeeper(t *testing.T) {
 	for name, test := range map[string]struct{ settings, file, want string }{
 		"marketplace plugin": {settings: `{"enabledPlugins":{"cache-keeper@someone":true}}`, want: "kept the existing cache-keeper plugin"},
 		"plugin directory":   {settings: `{"env":{"CLAUDE_CODE_PLUGIN_DIRS":"/mods/cache-keeper"}}`, want: "kept the existing cache-keeper plugin"},
-		"user files":         {settings: `{}`, file: ".mindctl/cache-keeper/mine.ts", want: "because mindctl did not write it"},
+		"user files":         {settings: `{}`, file: ".mindctl/cache-manager/mine.ts", want: "because mindctl did not write it"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := setupHome(t)
@@ -66,7 +122,7 @@ func TestSetupClaudeKeepsUserCacheKeeper(t *testing.T) {
 			if err != nil || !strings.Contains(output, test.want) {
 				t.Fatalf("setup = %q, %v", output, err)
 			}
-			if strings.Contains(readHomeFile(t, home, ".claude/settings.json"), claudeCacheKeeperPath(home)) {
+			if strings.Contains(readHomeFile(t, home, ".claude/settings.json"), claudeCacheManagerPath(home)) {
 				t.Fatal("mindctl's mindctl-cache-manager was registered")
 			}
 

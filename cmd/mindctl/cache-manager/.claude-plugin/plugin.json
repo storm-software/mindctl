@@ -2,7 +2,7 @@
   "name": "mindctl-cache-manager",
   "version": "0.1.0",
   "description": "Prompt-cache countdown, cost to re-warm, usage limits, cold-cache warnings and one-click handoff → clear & continue.",
-  "author": { "name": "etding", "url": "https://github.com/etding/cache-keeper" },
+  "author": { "name": "storm-software", "url": "https://github.com/storm-software/mindctl" },
   "license": "MIT",
   "keywords": ["mindctl-managed"],
   "types": "./types/index.d.ts",

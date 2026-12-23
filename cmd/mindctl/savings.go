@@ -18,11 +18,14 @@ func newSavingsCommand(settings *viper.Viper) *cobra.Command {
 	var since, until, selection string
 	command := &cobra.Command{
 		Use:   "savings",
-		Short: "Summarize token usage savings from routing and Headroom compression",
+		Short: "Summarize token usage savings from routing, tool context and Headroom compression",
 		Long: "Summarize token usage savings. Routing savings price each request's observed tokens at\n" +
 			"the baseline model's rates and subtract the served model's cost; the baseline is the\n" +
-			"requested model, or savings.baseline_model for automatically routed requests. Headroom\n" +
-			"savings price the tokens removed by compression at the served model's input rate.",
+			"requested model, or savings.baseline_model for automatically routed requests. Tool\n" +
+			"context savings price the tokens kept out of the prompt by replacing large tool results,\n" +
+			"and Headroom savings the tokens removed by compression, both at the served model's\n" +
+			"uncached input rate. They are gross estimates: cache hits and later retrieval of omitted\n" +
+			"results lower what an invoice shows.",
 		Args: noArgs("unexpected arguments for savings"),
 		RunE: func(command *cobra.Command, _ []string) error {
 			var err error
@@ -67,7 +70,7 @@ func newSavingsCommand(settings *viper.Viper) *cobra.Command {
 				return err
 			}
 
-			return writeSavings(command.OutOrStdout(), summary, cfg.Headroom.Enabled)
+			return writeSavings(command.OutOrStdout(), summary, cfg.ContextManager.EnabledByDefault(), cfg.Headroom.Enabled)
 		},
 	}
 
@@ -83,11 +86,17 @@ func newSavingsCommand(settings *viper.Viper) *cobra.Command {
 // writeSavings renders the overall savings followed by a per-model breakdown.
 // Negative routing savings mean requests were served by pricier models than
 // their baselines, and are shown as such rather than clamped.
-func writeSavings(output io.Writer, summary storage.SavingsSummary, headroomEnabled bool) error {
+func writeSavings(output io.Writer, summary storage.SavingsSummary, toolContextEnabled, headroomEnabled bool) error {
 	total := summary.Total
 	if total.Attempts == 0 {
 		_, err := io.WriteString(output, "No savings recorded.\n")
 		return err
+	}
+
+	toolContext := formatUSD(total.ToolSavings) + " · " + formatCount(total.ToolTokensSaved) + " tokens" +
+		percentOf(float64(total.ToolTokensSaved), float64(total.ToolTokensBefore), " of eligible")
+	if !toolContextEnabled && total.ToolTokensBefore == 0 {
+		toolContext = "disabled"
 	}
 
 	headroom := formatUSD(total.CompressionSavings) + " · " + formatCount(total.CompressionTokensSaved) + " tokens" +
@@ -103,8 +112,9 @@ func writeSavings(output io.Writer, summary storage.SavingsSummary, headroomEnab
 		{"Actual cost", formatUSD(total.ActualCost)},
 		{"Baseline cost", formatUSD(total.BaselineCost)},
 		{"Routing savings", formatUSD(total.RoutingSavings()) + percentOf(total.RoutingSavings(), total.BaselineCost, " of baseline")},
+		{"Tool context savings (est.)", toolContext},
 		{"Headroom savings", headroom},
-		{"Total savings", formatUSD(total.TotalSavings()) + percentOf(total.TotalSavings(), total.BaselineCost+total.CompressionSavings, "")},
+		{"Total savings", formatUSD(total.TotalSavings()) + percentOf(total.TotalSavings(), total.BaselineCost+total.ToolSavings+total.CompressionSavings, "")},
 	}
 	if err := writeBoxTable(output, []string{"SAVINGS", "VALUE"}, [][][]string{rows}); err != nil {
 		return err
@@ -118,6 +128,8 @@ func writeSavings(output io.Writer, summary storage.SavingsSummary, headroomEnab
 			formatUSD(model.ActualCost),
 			formatUSD(model.BaselineCost),
 			formatUSD(model.RoutingSavings()),
+			formatCount(model.ToolTokensSaved),
+			formatUSD(model.ToolSavings),
 			formatCount(model.CompressionTokensSaved),
 			formatUSD(model.CompressionSavings),
 			formatUSD(model.TotalSavings()),
@@ -125,7 +137,7 @@ func writeSavings(output io.Writer, summary storage.SavingsSummary, headroomEnab
 	}
 
 	return writeBoxTable(output, []string{
-		"MODEL", "REQUESTS", "ACTUAL", "BASELINE", "ROUTING SAVED", "HEADROOM TOKENS", "HEADROOM SAVED", "TOTAL SAVED",
+		"MODEL", "REQUESTS", "ACTUAL", "BASELINE", "ROUTING SAVED", "TOOL TOKENS", "TOOL SAVED", "HEADROOM TOKENS", "HEADROOM SAVED", "TOTAL SAVED",
 	}, models)
 }
 

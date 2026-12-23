@@ -101,9 +101,10 @@ test("usage filters, totals, chart and tables", async ({ page }) => {
     CacheWriteInputTokens: 0,
     OutputTokens: 300,
     TotalTokens: 1500,
-    ActualCost: 0.25,
-    BaselineCost: 0.5,
-    CompressionSavings: 0
+    ActualCost: 0.03,
+    BaselineCost: 0.04,
+    CompressionSavings: 0.001,
+    ToolSavings: 0.0196
   };
   const ranges: string[] = [];
   await page.route("**/v8/management/usage?**", route => {
@@ -121,7 +122,10 @@ test("usage filters, totals, chart and tables", async ({ page }) => {
             LatencyMillis: 0,
             TotalTokens: 0,
             ActualCost: 0,
-            BaselineCost: 0
+            BaselineCost: 0,
+            CompressionSavings: 0,
+            // Omitted from the JSON, as by a router without tool savings.
+            ToolSavings: undefined
           }
         ],
         Recent: [
@@ -147,7 +151,7 @@ test("usage filters, totals, chart and tables", async ({ page }) => {
   ).toContainText("75.0%");
   await expect(
     totals.getByRole("listitem").filter({ hasText: "Saved" })
-  ).toContainText("$0.2500");
+  ).toContainText("$0.030650.5% vs baseline");
   // Empty buckets draw nothing; the current hour has a bar.
   await expect(
     page.locator(".recharts-bar-rectangle path").first()
@@ -155,6 +159,7 @@ test("usage filters, totals, chart and tables", async ({ page }) => {
 
   const byModel = page.getByRole("table").first();
   await expect(byModel.getByRole("row").nth(1)).toContainText("openai/gpt-e2e");
+  await expect(byModel.getByRole("row").nth(1)).toContainText("$0.0306");
   await expect(
     page.getByRole("table").nth(2).getByRole("row").nth(1)
   ).toContainText("succeeded");

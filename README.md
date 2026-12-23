@@ -59,6 +59,7 @@
     - [Gateway-held subscription credentials (opt-in)](#gateway-held-subscription-credentials-opt-in)
 - [Configuration](#configuration)
   - [Managed Headroom compression](#managed-headroom-compression)
+  - [Context manager](#context-manager)
   - [External identity provider](#external-identity-provider)
   - [Session affinity](#session-affinity)
   - [Token usage savings](#token-usage-savings)
@@ -262,7 +263,7 @@ again. Setup adds the features of
 | Automatic compaction | 300k tokens on 1M models, 70% of smaller windows | 180k tokens |
 
 **Claude Code** needs v2.1.287 or later. Setup writes the mod to
-`~/.mindctl/cache-keeper` and adds it to `env.CLAUDE_CODE_PLUGIN_DIRS`. If you
+`~/.mindctl/cache-manager` and adds it to `env.CLAUDE_CODE_PLUGIN_DIRS`. If you
 already use a plugin named `cache-keeper`, setup keeps yours. Change the
 automatic compaction point for one session with
 `/mindctl-cache-manager autocompact <250k|off|auto>`. The countdown is 30 minutes when
@@ -510,6 +511,91 @@ turn. Disable compression by setting `headroom.enabled: false` and restarting.
 Do not enable this option when another Headroom proxy already fronts Mindctl,
 or the request may be compressed twice.
 
+### Context manager
+
+Agents resend every tool result on every request. Mindctl stores large search,
+log, and test results encrypted, and sends the model a short preview with an ID
+instead. The model reads the rest with `ctx_search`, a tool provided by a local
+bridge named `mindctl-context-manager`.
+
+It is **on by default**, including after an upgrade. `mindctl --claude` and
+`mindctl --codex` install the bridge, and `mindctl serve` on port 8080 adds it
+to clients that are already connected. Restart the client afterwards, and run
+`mindctl context doctor` to check the setup. To turn it off, edit the gateway
+configuration and restart Mindctl:
+
+```yaml
+context_manager:
+  enabled: false # for everyone
+  # or only for some authenticated client IDs:
+  # disabled_clients: [build-bot]
+```
+
+A result is shortened only when all of these are true:
+
+- The request comes from Claude Code or Codex with a live bridge. Cursor and
+  other clients always send full results.
+- It reaches `/v1/responses`, `/v1/chat/completions`, or `/v1/messages`. Named
+  protocol passthrough and realtime routes are never changed.
+- It is plain text of at least `threshold_tokens` (2,048 by default) from
+  `Grep`, `Glob`, `WebFetch`, `WebSearch`, or a shell command made up only of
+  known search, listing, log, or test programs, such as `rg`, `git log`, or
+  `go test`. Current Codex models run commands from a script. Its results
+  qualify when every command in it is one of these, written out in full, and
+  the script prints the whole result, including the exit code.
+- The call succeeded. Failed calls, file reads, diffs, images, and results from
+  other MCP servers are sent in full.
+
+If a result cannot be stored within two seconds, it is sent in full. With
+`debug: true`, the `route.context.reduced` trace gives counts and reasons but no
+content.
+
+#### Commands, web pages and notes
+
+Agents can also run a command, index a file or web page, and keep notes, with
+only a short part reaching the model. All of this is **off** until you approve
+it for a project. Run this in the project's directory, then restart the agent:
+
+```sh
+mindctl context allow --run --remember
+mindctl context deny # withdraw everything for this project
+```
+
+| Option | Allows |
+| --- | --- |
+| `--run` | `ctx_execute` and `ctx_batch` run sandboxed commands; `ctx_index` reads project files |
+| `--read DIR` | Commands can also read this directory, such as `~/go/pkg/mod` |
+| `--fetch HOST` | `ctx_index` downloads `https` pages from this host |
+| `--remember` | `ctx_note` saves decisions, open tasks, and changed files; `ctx_resume` lists them after a restart or compaction |
+| `--hooks` | Claude Code saves changed files and restores notes by itself; includes `--remember` |
+
+Each `allow` replaces the project's earlier approvals. Your agent still asks for
+its own permission to use each tool. In Codex, notes work only when the agent
+calls the tools.
+
+**The sandbox** needs Linux and
+[bubblewrap](https://github.com/containers/bubblewrap) 0.8 or later. Without
+them commands are refused, never run unprotected. Commands can read the project
+and system directories, but not the rest of your home directory. They can write
+only temporary files, and have no network, Unix sockets, or gateway credential.
+They **can** read secrets kept in the project, such as `.env`, and the output
+goes to the model. Fetching refuses private network addresses and checks every
+redirect.
+
+Output and notes stay in `~/.mindctl/context.db`, encrypted with a key kept
+beside it. Output is deleted when the agent exits, and notes after `retention`.
+`ctx_stats` shows the bytes this kept from the model. They never reached the
+router, so `mindctl savings` does not count them.
+
+**Privacy.** Stored results are encrypted with the gateway's content keys and
+deleted 24 hours after a request last included them (`retention`). Only the bridge session
+that produced a result can read it. The agent can delete results sooner with
+`ctx_purge`. Mindctl's own conversation history keeps the original text, under
+`sqlite.retention`.
+
+**Turning it off later.** New results stop being stored at once. Existing ones
+stay readable until they expire, and past savings stay in the reports.
+
 ## External identity provider
 
 Mindctl can hand authentication to an external identity provider (IdP), such
@@ -693,6 +779,12 @@ attempt, and `mindctl savings` summarizes it (filter with `--provider`,
   `cached_input_price_usd_per_million` and
   `cache_write_input_price_usd_per_million` rates. An omitted cache-write
   price defaults to 1.25 times `input_price`, Anthropic's five-minute rate.
+- **Tool context savings (est.)** price the tokens the
+  [context manager](#context-manager) kept out of each request at the served
+  model's uncached input rate: `tokens saved / 1,000,000 × input_price`. This is
+  a gross estimate. Cached tokens would have cost less, and a model that
+  retrieves omitted text makes an extra request, so a short session can cost
+  more than it would have with full results.
 - **Headroom savings** price the tokens removed by compression at the served
   model's uncached input rate, and are only recorded when Headroom is enabled.
 

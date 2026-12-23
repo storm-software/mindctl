@@ -44,7 +44,7 @@ func (p sessionProvider) Stream(_ context.Context, model domain.Model, _ inferen
 
 type recordingCompressor struct{ affinity []string }
 
-func (c *recordingCompressor) Compress(_ context.Context, _ domain.Model, affinityID, _ string, request inference.Request) (inference.Request, headroom.Metrics, error) {
+func (c *recordingCompressor) Compress(_ context.Context, _ domain.Model, affinityID, _ string, request inference.Request, _ []int) (inference.Request, headroom.Metrics, error) {
 	c.affinity = append(c.affinity, affinityID)
 	return request, headroom.Metrics{}, nil
 }

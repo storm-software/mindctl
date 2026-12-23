@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,7 +13,29 @@ import (
 
 func TestMain(m *testing.M) {
 	cursorProcessRunning = func() bool { return false }
-	os.Exit(m.Run())
+	os.Exit(runWithTemporaryHome(m))
+}
+
+// runWithTemporaryHome keeps tests that start the gateway, which updates
+// connected clients, away from the developer's own client settings. Go's own
+// directories stay put so tests can still build the binary.
+func runWithTemporaryHome(m *testing.M) int {
+	for _, name := range []string{"GOCACHE", "GOMODCACHE", "GOPATH"} {
+		value, err := exec.Command("go", "env", name).Output()
+		if err != nil {
+			panic(err)
+		}
+		os.Setenv(name, strings.TrimSpace(string(value)))
+	}
+	home, err := os.MkdirTemp("", "mindctl-home-")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(home)
+	os.Setenv("HOME", home)
+	os.Unsetenv("XDG_CONFIG_HOME")
+	os.Unsetenv("CLAUDE_PROJECT_DIR")
+	return m.Run()
 }
 
 func seedCursorState(t *testing.T, home string) {

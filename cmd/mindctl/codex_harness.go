@@ -228,10 +228,20 @@ func setupCodex(home string) (actionResult, error) {
 		codexSetting{key: "model", value: "mindctl-auto", replace: true},
 	)
 	document.addProvider()
+	contextManager := "skipped " + contextManagerName
+	if contextManagerEnabled() {
+		if contextManager, err = document.addContextManager(); err != nil {
+			return actionResult{}, err
+		}
+	} else {
+		document.removeContextManager()
+	}
+
 	notes, err := installCodexHelpers(home, document)
 	if err != nil {
 		return actionResult{}, err
 	}
+	notes = append(notes, contextManager)
 
 	if err := document.write(requireCodexRouted); err != nil {
 		return actionResult{}, err
@@ -342,6 +352,7 @@ func uninstallCodex(home string) (actionResult, error) {
 		return actionResult{}, err
 	}
 
+	helpersRemoved = document.removeContextManager() || helpersRemoved
 	if !document.removeProvider() && removed == 0 && !helpersRemoved {
 		return actionResult{Message: "not set up for the router; nothing to remove"}, nil
 	}

@@ -67,11 +67,11 @@ export const formatTokens = (tokens: number): string =>
 
 /** Countdown text with prime marks to save width: 59', then 1'30" and 45" in the last two minutes. */
 export function formatCountdown(ms: number): string {
-  if (ms <= 0) return '0"'
+  if (ms <= 0) return '0s'
   const minutes = Math.floor(ms / MINUTE_MS)
-  if (minutes >= 2) return `${minutes}'`
+  if (minutes >= 2) return `${minutes}m`
   const seconds = Math.ceil(ms / 1000)
-  return minutes > 0 ? `${minutes}'${String(seconds % 60).padStart(2, '0')}"` : `${seconds}"`
+  return minutes > 0 ? `${minutes}m${String(seconds % 60).padStart(2, '0')}s` : `${seconds}s`
 }
 
 /** Time until an ISO timestamp, as "2h 10'" / "3d 4h"; empty when unknown or past. */
@@ -84,6 +84,6 @@ export function formatUntil(iso: string | undefined, now: number): string {
   const hours = Math.floor((totalMinutes % 1440) / 60)
   const minutes = totalMinutes % 60
   if (days > 0) return `${days}d ${hours}h`
-  if (hours > 0) return `${hours}h ${minutes}'`
-  return `${minutes}'`
+  if (hours > 0) return `${hours}h ${minutes}m`
+  return `${minutes}m`
 }

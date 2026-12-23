@@ -174,14 +174,14 @@ func (m *Manager) watch(process Process, exited chan<- struct{}) {
 	}
 }
 
-func (m *Manager) Compress(ctx context.Context, model domain.Model, conversationID, providerID string, request inference.Request) (inference.Request, Metrics, error) {
+func (m *Manager) Compress(ctx context.Context, model domain.Model, conversationID, providerID string, request inference.Request, protected []int) (inference.Request, Metrics, error) {
 	m.mu.RLock()
 	client, failure, closed := m.client, m.failure, m.closed
 	m.mu.RUnlock()
 	if closed || failure != nil || client == nil {
 		return inference.Request{}, Metrics{}, unavailable(errors.New("managed runtime unavailable"))
 	}
-	return client.Compress(ctx, model, conversationID, providerID, request)
+	return client.Compress(ctx, model, conversationID, providerID, request, protected)
 }
 
 func (m *Manager) Close() error {

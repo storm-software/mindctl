@@ -86,6 +86,71 @@ func TestComputeKeepsNegativeRoutingSavingsAndHandlesMissingInputs(t *testing.T)
 	}
 }
 
+func TestComputeToolContextSavings(t *testing.T) {
+	served := domain.Pricing{InputPerMillion: 2}
+	priced := func(perMillion float64) domain.Pricing { return domain.Pricing{InputPerMillion: perMillion} }
+	for _, test := range []struct {
+		name                    string
+		pricing                 domain.Pricing
+		tool, compression       Compression
+		before, saved           int64
+		toolUSD, compressionUSD float64
+	}{
+		{"reduction alone", served, Compression{10_000, 9_800}, Compression{}, 10_000, 9_800, 0.0196, 0},
+		{"reduction then headroom", served, Compression{10_000, 9_800}, Compression{1_000, 500}, 10_000, 9_800, 0.0196, 0.001},
+		{"eligible but unchanged", served, Compression{10_000, 0}, Compression{}, 10_000, 0, 0, 0},
+		{"nothing eligible", served, Compression{}, Compression{}, 0, 0, 0, 0},
+		{"everything saved", served, Compression{10, 10}, Compression{}, 10, 10, 0.00002, 0},
+		{"saved above original", served, Compression{10, 20}, Compression{1_000, 500}, 0, 0, 0, 0.001},
+		{"negative saved", served, Compression{10, -1}, Compression{}, 0, 0, 0, 0},
+		{"negative original", served, Compression{-10, -20}, Compression{}, 0, 0, 0, 0},
+		{"missing price keeps counts", domain.Pricing{}, Compression{10_000, 9_800}, Compression{}, 10_000, 9_800, 0, 0},
+		{"negative price keeps counts", priced(-2), Compression{10_000, 9_800}, Compression{}, 10_000, 9_800, 0, 0},
+		{"NaN price keeps counts", priced(math.NaN()), Compression{10_000, 9_800}, Compression{}, 10_000, 9_800, 0, 0},
+		{"infinite price keeps counts", priced(math.Inf(1)), Compression{10_000, 9_800}, Compression{}, 10_000, 9_800, 0, 0},
+		// Tool savings are gross: cache rates never discount them.
+		{"cache rates are ignored", domain.Pricing{InputPerMillion: 2, CachedInputPerMillion: 0.2, CacheWriteInputPerMillion: 2.5}, Compression{10_000, 9_800}, Compression{}, 10_000, 9_800, 0.0196, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			// Usage is unknown, so only the measured reductions count.
+			record := Compute(Input{
+				Served: domain.Model{ID: "served", Provider: "openai", Pricing: test.pricing}, Baseline: &domain.Model{ID: "large", Pricing: priced(10)},
+				ToolContext: test.tool, Compression: test.compression,
+			})
+			if record.ToolTokensBefore != test.before || record.ToolTokensSaved != test.saved {
+				t.Errorf("tool tokens = %d/%d, want %d/%d", record.ToolTokensBefore, record.ToolTokensSaved, test.before, test.saved)
+			}
+			approx(t, "tool savings", record.ToolSavings, test.toolUSD)
+			approx(t, "compression savings", record.CompressionSavings, test.compressionUSD)
+			approx(t, "routing savings", record.RoutingSavings(), 0)
+			approx(t, "total savings", record.TotalSavings(), test.toolUSD+test.compressionUSD)
+		})
+	}
+}
+
+func TestToolContextSavingsAddToRoutingAcrossCacheClasses(t *testing.T) {
+	small := domain.Model{ID: "small", Provider: "openai", Pricing: domain.Pricing{InputPerMillion: 2, CachedInputPerMillion: 0.2, CacheWriteInputPerMillion: 2.5}}
+	large := domain.Model{ID: "large", Provider: "openai", Pricing: domain.Pricing{InputPerMillion: 4, CachedInputPerMillion: 0.4, CacheWriteInputPerMillion: 5}}
+	for _, test := range []struct {
+		name             string
+		served, baseline domain.Model
+		usage            inference.Usage
+		routing, tool    float64
+	}{
+		{"uncached", small, large, inference.Usage{Known: true, InputTokens: 100_000}, 0.2, 0.0196},
+		{"cache read", small, large, inference.Usage{Known: true, InputTokens: 100_000, CachedInputTokens: 100_000}, 0.02, 0.0196},
+		{"cache write", small, large, inference.Usage{Known: true, InputTokens: 100_000, CacheWriteInputTokens: 100_000}, 0.25, 0.0196},
+		{"negative routing is kept", large, small, inference.Usage{Known: true, InputTokens: 100_000}, -0.2, 0.0392},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			record := Compute(Input{Served: test.served, Baseline: &test.baseline, Usage: test.usage, ToolContext: Compression{10_000, 9_800}})
+			approx(t, "routing savings", record.RoutingSavings(), test.routing)
+			approx(t, "tool savings", record.ToolSavings, test.tool)
+			approx(t, "total savings", record.TotalSavings(), test.routing+test.tool)
+		})
+	}
+}
+
 func TestBaselineSelection(t *testing.T) {
 	models := []domain.Model{
 		{ID: "mid", Provider: "openai", Tier: domain.T3, Available: true, Order: 0},

@@ -1,12 +1,11 @@
 // The shape mindctl-cache-manager's pane, band and status line share, and the pure text built from it.
 import type { SessionRateLimit } from 'claude-code'
-
 import { describeCompactPoint } from './auto-compact-policy'
 import type { CompactPoint, CompactSetting } from './auto-compact-policy'
 import { formatCountdown, formatTokens, formatUsd } from './cache-math'
 import type { InputPrice } from './cache-math'
 
-export type KeeperConfig = {
+export type CacheManagerConfig = {
   cacheTtl: string
   warnMs: number
   inputPricePerMTok: number
@@ -19,7 +18,7 @@ export type CachePhase = 'empty' | 'running' | 'warm' | 'cooling' | 'cold'
 
 export type TtlSource = 'config' | 'observed' | 'served model' | 'assumed'
 
-export type KeeperView = {
+export type CacheManagerView = {
   phase: CachePhase
   now: number
   remainingMs: number
@@ -47,7 +46,7 @@ export const PHASE_COLOR: Record<CachePhase, string> = {
 export const LIMIT_LABEL: Record<string, string> = { five_hour: '5-hour limit', seven_day: 'Weekly limit' }
 
 /** The pane's first line. */
-export function headline(view: KeeperView): string {
+export function headline(view: CacheManagerView): string {
   switch (view.phase) {
     case 'empty':
       return 'No cache yet: it starts with the first reply'
@@ -93,15 +92,15 @@ const SHORT_LIMIT_LABEL: Record<string, string> = { five_hour: '5h', seven_day: 
 const limitTone = (left: number): ChipTone => (left > 50 ? 'good' : left >= 20 ? 'warn' : 'bad')
 
 /** The cache chip: countdown and re-warm cost. Kept terse; the pane has the long form. */
-function cacheChipText(view: KeeperView): string {
+function cacheChipText(view: CacheManagerView): string {
   const rewarm = formatUsd(view.rewarmUsd)
   switch (view.phase) {
     case 'empty':
-      return 'cache after reply'
+      return 'Cache after reply'
     case 'running':
-      return 'cache warm'
+      return 'Cache warm'
     case 'cold':
-      return `cold · ${rewarm}`
+      return `Cache cold · ${rewarm}`
     default:
       return `${formatCountdown(view.remainingMs)} · ${rewarm}`
   }
@@ -111,7 +110,7 @@ function cacheChipText(view: KeeperView): string {
 const COMPACT_NEAR_SHARE = 0.8
 
 /** "ctx 159k/300k" against the auto-compact point while it is on; "ctx 159k 16%" of the window while off. */
-function contextChip(view: KeeperView): BandChip {
+function contextChip(view: CacheManagerView): BandChip {
   const tokens = `ctx ${formatTokens(view.contextTokens)}`
   const at = view.compact.at
   if (at === null) {
@@ -121,14 +120,14 @@ function contextChip(view: KeeperView): BandChip {
 }
 
 /** The pane's auto-compact line: "Compacts at 300k (default for this model) · 84k to go", or why it won't. */
-export function autoCompactSummary(view: KeeperView): string {
+export function autoCompactSummary(view: CacheManagerView): string {
   if (view.compact.at === null) return `Off (${view.compact.source === 'session' ? 'this session' : 'mod setting'})`
   const toGo = view.compact.at - view.contextTokens
   return `Compacts at ${describeCompactPoint(view.compact)} · ${toGo > 0 ? `${formatTokens(toGo)} to go` : 'after the next reply'}`
 }
 
 /** The bar's chips, one per group: cache, context fill, then what is left of each rate-limit window. */
-export function bandChips(view: KeeperView): BandChip[] {
+export function bandChips(view: CacheManagerView): BandChip[] {
   const limits = view.rateLimits.map((limit): BandChip => {
     const left = percentLeft(limit)
     return { text: `${SHORT_LIMIT_LABEL[limit.kind] ?? limit.kind} ${left}%`, tone: limitTone(left) }

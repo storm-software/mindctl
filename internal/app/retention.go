@@ -41,12 +41,13 @@ type retentionMaintenanceOptions struct {
 	Clock                 retentionClock
 	DeleteExpiredContent  func(context.Context, time.Duration, time.Time) (int64, error)
 	DeleteExpiredSessions func(context.Context, time.Duration, time.Time) (int64, error)
+	DeleteExpiredContexts func(context.Context, time.Time) (int64, error)
 	OperationTimeout      time.Duration
 	OnCycleComplete       func(error)
 }
 
-// retentionMaintenance deletes only encrypted content and idle routing
-// sessions through the repository. It holds no raw content and stores only a
+// retentionMaintenance deletes only encrypted content, idle routing sessions
+// and expired context sources through the repository. It holds no raw content and stores only a
 // failure bit, so readiness cannot accidentally retain or expose a storage
 // error that might contain data.
 type retentionMaintenance struct {
@@ -56,6 +57,7 @@ type retentionMaintenance struct {
 	ticker           retentionTicker
 	deleteExpired    func(context.Context, time.Duration, time.Time) (int64, error)
 	deleteSessions   func(context.Context, time.Duration, time.Time) (int64, error)
+	deleteContexts   func(context.Context, time.Time) (int64, error)
 	operationTimeout time.Duration
 	onCycleComplete  func(error)
 	cancel           context.CancelFunc
@@ -65,16 +67,15 @@ type retentionMaintenance struct {
 	failed bool
 }
 
-// newRetentionMaintenance returns nil when neither content retention nor
-// session expiry is finite.
+// newRetentionMaintenance always runs, because context sources expire even when
+// content retention and session expiry are unlimited or context manager was
+// turned off after storing them.
 func newRetentionMaintenance(
 	retention, sessionIdleTTL, interval time.Duration,
 	deleteExpired, deleteSessions func(context.Context, time.Duration, time.Time) (int64, error),
+	deleteContexts func(context.Context, time.Time) (int64, error),
 	options retentionMaintenanceOptions,
 ) *retentionMaintenance {
-	if retention <= 0 && sessionIdleTTL <= 0 {
-		return nil
-	}
 	clock := options.Clock
 	if clock == nil {
 		clock = wallRetentionClock{}
@@ -92,10 +93,13 @@ func newRetentionMaintenance(
 	if options.DeleteExpiredSessions != nil {
 		deleteSessions = options.DeleteExpiredSessions
 	}
+	if options.DeleteExpiredContexts != nil {
+		deleteContexts = options.DeleteExpiredContexts
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &retentionMaintenance{
 		retention: retention, sessionIdleTTL: sessionIdleTTL, clock: clock, ticker: clock.NewTicker(interval),
-		deleteExpired: deleteExpired, deleteSessions: deleteSessions,
+		deleteExpired: deleteExpired, deleteSessions: deleteSessions, deleteContexts: deleteContexts,
 		operationTimeout: operationTimeout, onCycleComplete: options.OnCycleComplete, cancel: cancel, done: make(chan struct{}),
 	}
 	go m.run(ctx)
@@ -126,7 +130,8 @@ func (m *retentionMaintenance) runOnce(parent context.Context) {
 		_, err := m.deleteSessions(ctx, m.sessionIdleTTL, now)
 		errs = append(errs, err)
 	}
-	err := errors.Join(errs...)
+	_, contextErr := m.deleteContexts(ctx, now)
+	err := errors.Join(append(errs, contextErr)...)
 	cancel()
 	m.mu.Lock()
 	m.failed = err != nil

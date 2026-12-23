@@ -2,10 +2,14 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"io/fs"
 	"math"
 	"path/filepath"
+	"slices"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/storm-software/mindctl/internal/conversation"
@@ -14,6 +18,7 @@ import (
 	"github.com/storm-software/mindctl/internal/router"
 	"github.com/storm-software/mindctl/internal/savings"
 	"github.com/storm-software/mindctl/internal/storage"
+	"github.com/storm-software/mindctl/migrations"
 )
 
 func succeededAttempt(t *testing.T, svc conversation.Service, model string, decision router.Decision) (conversation.Turn, conversation.Attempt) {
@@ -216,5 +221,136 @@ func TestUsageReportGroupsAttemptsByBucketModelAndStatus(t *testing.T) {
 	}
 	if len(future.Rows) != 0 || len(future.Recent) != 0 {
 		t.Fatalf("future report = %+v", future)
+	}
+}
+
+func TestToolContextSavingsPersistAndRankModels(t *testing.T) {
+	db := openTestDB(t, filepath.Join(t.TempDir(), "savings.db"))
+	svc := conversation.New(db)
+	ctx := context.Background()
+	small := router.Decision{Provider: "openai", ModelID: "gpt-small", Tier: domain.T2}
+	large := router.Decision{Provider: "anthropic", ModelID: "claude-large", Tier: domain.T5}
+	// Routing alone ranks small first; tool savings put large ahead.
+	_, first := succeededAttempt(t, svc, inference.AutomaticModel, small)
+	_, second := succeededAttempt(t, svc, "claude-large", large)
+	tool := savings.Record{ActualCost: 3, BaselineCost: 3, ToolTokensBefore: 10_000, ToolTokensSaved: 9_800, ToolSavings: 2}
+	for range 2 { // A retried write must not double count.
+		if err := svc.RecordSavings(ctx, first, savings.Record{ActualCost: 1, BaselineCost: 2, ToolTokensBefore: 500}); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.RecordSavings(ctx, second, tool); err != nil {
+			t.Fatal(err)
+		}
+	}
+	explicit, auto := true, false
+	past, future := time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+	var at int64
+	if err := db.SQL().QueryRow("SELECT created_at FROM attempt_savings WHERE attempt_id = ?", second.ID).Scan(&at); err != nil {
+		t.Fatal(err)
+	}
+	exact := time.Unix(0, at)
+	for _, test := range []struct {
+		name          string
+		filter        storage.SavingsFilter
+		models        []string
+		before, saved int64
+		total         float64
+	}{
+		{"all", storage.SavingsFilter{}, []string{"claude-large", "gpt-small"}, 10_500, 9_800, 3},
+		{"provider", storage.SavingsFilter{Provider: "openai"}, []string{"gpt-small"}, 500, 0, 1},
+		{"model", storage.SavingsFilter{ModelID: "claude-large"}, []string{"claude-large"}, 10_000, 9_800, 2},
+		{"explicit", storage.SavingsFilter{ExplicitModel: &explicit}, []string{"claude-large"}, 10_000, 9_800, 2},
+		{"auto", storage.SavingsFilter{ExplicitModel: &auto}, []string{"gpt-small"}, 500, 0, 1},
+		{"range", storage.SavingsFilter{Since: past, Until: future}, []string{"claude-large", "gpt-small"}, 10_500, 9_800, 3},
+		{"inclusive bounds", storage.SavingsFilter{ModelID: "claude-large", Since: exact, Until: exact}, []string{"claude-large"}, 10_000, 9_800, 2},
+		{"after", storage.SavingsFilter{Since: future}, nil, 0, 0, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			summary, err := db.SummarizeSavings(ctx, test.filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var models []string
+			for _, model := range summary.Models {
+				models = append(models, model.ModelID)
+			}
+			if !slices.Equal(models, test.models) {
+				t.Errorf("models = %v, want %v", models, test.models)
+			}
+			total := summary.Total
+			if total.ToolTokensBefore != test.before || total.ToolTokensSaved != test.saved || math.Abs(total.TotalSavings()-test.total) > 1e-9 {
+				t.Errorf("total = %+v (%v), want %d/%d and %v", total, total.TotalSavings(), test.before, test.saved, test.total)
+			}
+		})
+	}
+
+	report, err := db.UsageReport(ctx, storage.UsageFilter{Since: past, Bucket: time.Hour, Recent: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows, recent float64
+	for _, row := range report.Rows {
+		rows += row.ToolSavings
+	}
+	for _, attempt := range report.Recent {
+		recent += attempt.ToolSavings
+	}
+	if rows != 2 || recent != 2 {
+		t.Errorf("usage tool savings = %v rows, %v recent, want 2", rows, recent)
+	}
+
+	for _, invalid := range []savings.Record{{ToolTokensBefore: 1, ToolTokensSaved: 2}, {ToolTokensBefore: -1}, {ToolSavings: -1}} {
+		_, attempt := succeededAttempt(t, svc, inference.AutomaticModel, small)
+		if err := svc.RecordSavings(ctx, attempt, invalid); err == nil {
+			t.Errorf("stored invalid record %+v", invalid)
+		}
+	}
+}
+
+func TestSavingsRecordedBeforeToolContextCountZero(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "savings.db")
+	old := fstest.MapFS{}
+	names, err := fs.Glob(migrations.Files, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if name < "014" {
+			body, err := migrations.Files.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			old[name] = &fstest.MapFile{Data: body}
+		}
+	}
+	legacy, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(context.Background(), legacy, old); err != nil {
+		t.Fatal(err)
+	}
+	// Foreign keys are off on this connection; the row gets its attempt below.
+	if _, err := legacy.Exec(`INSERT INTO attempt_savings (attempt_id, created_at, input_tokens, cached_input_tokens, output_tokens, actual_cost,
+		baseline_provider, baseline_model_id, baseline_cost, compression_tokens_before, compression_tokens_saved, compression_savings)
+		VALUES ('legacy', 1, 10, 0, 1, 1, '', '', 3, 20, 10, 0.5)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	db := openTestDB(t, path)
+	_, attempt := succeededAttempt(t, conversation.New(db), inference.AutomaticModel, router.Decision{Provider: "openai", ModelID: "gpt-small", Tier: domain.T2})
+	if _, err := db.SQL().Exec("UPDATE attempt_savings SET attempt_id = ?", attempt.ID); err != nil {
+		t.Fatal(err)
+	}
+	summary, err := db.SummarizeSavings(context.Background(), storage.SavingsFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := summary.Total
+	if total.Attempts != 1 || total.ToolTokensBefore != 0 || total.ToolTokensSaved != 0 || total.ToolSavings != 0 || total.TotalSavings() != 2.5 {
+		t.Fatalf("legacy total = %+v", total)
 	}
 }

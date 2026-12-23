@@ -3,6 +3,7 @@ package headroom
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/storm-software/mindctl/internal/inference"
@@ -27,8 +28,8 @@ type messageTarget struct {
 	output    bool
 }
 
-func eligibleMessages(request inference.Request) ([]compressionMessage, bool) {
-	targets := messageTargets(request)
+func eligibleMessages(request inference.Request, protected []int) ([]compressionMessage, bool) {
+	targets := messageTargets(request, protected)
 	messages := make([]compressionMessage, 0, len(targets))
 	for _, target := range targets {
 		messages = append(messages, target.message)
@@ -36,10 +37,10 @@ func eligibleMessages(request inference.Request) ([]compressionMessage, bool) {
 	return messages, len(messages) > 0
 }
 
-func messageTargets(request inference.Request) []messageTarget {
+func messageTargets(request inference.Request, protected []int) []messageTarget {
 	var targets []messageTarget
 	for index, item := range request.Input {
-		if rawJSONPresent(item.ProviderData) || rawJSONPresent(item.EncryptedContent) || rawJSONPresent(item.ImageURL) || rawJSONPresent(item.Summary) {
+		if slices.Contains(protected, index) || rawJSONPresent(item.ProviderData) || rawJSONPresent(item.EncryptedContent) || rawJSONPresent(item.ImageURL) || rawJSONPresent(item.Summary) {
 			continue
 		}
 		if item.Type == "message" && (item.Role == "user" || item.Role == "assistant") && !rawJSONPresent(item.Output) {
@@ -75,8 +76,8 @@ func messageTargets(request inference.Request) []messageTarget {
 	return targets
 }
 
-func applyMessages(request *inference.Request, messages []compressionMessage) error {
-	targets := messageTargets(*request)
+func applyMessages(request *inference.Request, messages []compressionMessage, protected []int) error {
+	targets := messageTargets(*request, protected)
 	if len(messages) != len(targets) {
 		return fmt.Errorf("%w: compressed message count changed from %d to %d", ErrRejected, len(targets), len(messages))
 	}

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/storm-software/mindctl/internal/config"
 )
 
 // routerOrigin is the local gateway origin that harness setup writes and
@@ -56,7 +57,7 @@ var harnesses = []harness{
 	{
 		ID:          "claude",
 		Name:        "Claude Code",
-		Description: "patches ~/.claude/settings.json and adds a statusline and mindctl-cache-manager",
+		Description: "patches ~/.claude/settings.json and adds a statusline, mindctl-cache-manager, and mindctl-context-manager",
 		State:       claudeState,
 		Setup:       setupClaude,
 		Off:         offClaude,
@@ -66,7 +67,7 @@ var harnesses = []harness{
 	{
 		ID:          "codex",
 		Name:        "Codex",
-		Description: "patches ~/.codex/config.toml and adds status, toggle, and cache hooks",
+		Description: "patches ~/.codex/config.toml and adds status, toggle, and cache hooks and mindctl-context-manager",
 		State:       codexState,
 		Setup:       setupCodex,
 		Off:         offCodex,
@@ -316,6 +317,22 @@ func writeSetupNextSteps(output io.Writer, selected []string) error {
 
 	_, err := io.WriteString(output, strings.Join(lines, "\n")+"\n")
 	return err
+}
+
+// cacheManagerEnabled reports whether setup should install cache manager for
+// the named harness. A missing or unreadable config leaves the default on.
+func cacheManagerEnabled(clientID string) bool {
+	path, err := userConfigPath()
+	if err != nil {
+		return true
+	}
+
+	cfg, err := config.Read(path)
+	if err != nil {
+		return true
+	}
+
+	return cfg.CacheManager.EnabledFor(clientID)
 }
 
 func userHome() (string, error) {

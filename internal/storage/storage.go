@@ -14,6 +14,9 @@ import (
 
 var ErrNotFound = errors.New("storage: request not found")
 
+// ErrContextQuota reports that a source does not fit its scope's live bytes.
+var ErrContextQuota = errors.New("storage: context quota exceeded")
+
 // Error adds a safe operation name without formatting its potentially sensitive
 // cause. errors.Is/As can still inspect the original error.
 type Error struct {
@@ -197,13 +200,17 @@ type SavingsTotals struct {
 	ActualCost, BaselineCost                        float64
 	CompressionTokensBefore, CompressionTokensSaved int64
 	CompressionSavings                              float64
+	ToolTokensBefore, ToolTokensSaved               int64
+	ToolSavings                                     float64
 }
 
 // RoutingSavings is negative when served models cost more than baselines.
 func (t SavingsTotals) RoutingSavings() float64 { return t.BaselineCost - t.ActualCost }
 
-// TotalSavings adds routing and compression savings.
-func (t SavingsTotals) TotalSavings() float64 { return t.RoutingSavings() + t.CompressionSavings }
+// TotalSavings adds routing, tool context and compression savings.
+func (t SavingsTotals) TotalSavings() float64 {
+	return t.RoutingSavings() + t.ToolSavings + t.CompressionSavings
+}
 
 // Add accumulates other into t.
 func (t *SavingsTotals) Add(other SavingsTotals) {
@@ -218,6 +225,9 @@ func (t *SavingsTotals) Add(other SavingsTotals) {
 	t.CompressionTokensBefore += other.CompressionTokensBefore
 	t.CompressionTokensSaved += other.CompressionTokensSaved
 	t.CompressionSavings += other.CompressionSavings
+	t.ToolTokensBefore += other.ToolTokensBefore
+	t.ToolTokensSaved += other.ToolTokensSaved
+	t.ToolSavings += other.ToolSavings
 }
 
 // ModelSavings is the savings total for one serving model.
@@ -247,7 +257,7 @@ type UsageFilter struct {
 // tokens. Costs are USD.
 type UsageTokens struct {
 	InputTokens, CachedInputTokens, CacheWriteInputTokens, OutputTokens, TotalTokens int64
-	ActualCost, BaselineCost, CompressionSavings                                     float64
+	ActualCost, BaselineCost, CompressionSavings, ToolSavings                        float64
 }
 
 // UsageRow aggregates one bucket's attempts that share a serving model,
@@ -273,6 +283,29 @@ type UsageAttempt struct {
 type UsageReport struct {
 	Rows   []UsageRow
 	Recent []UsageAttempt
+}
+
+// ContextScope owns stored tool results. Every field must match to read,
+// replace or delete one; a handle alone grants nothing.
+type ContextScope struct{ ClientID, Workspace, Session string }
+
+// ContextChunk is a contiguous piece of a source and the 1-based lines it
+// covers. A line too long for one chunk spans several with the same number.
+type ContextChunk struct {
+	StartLine, EndLine int
+	Text               string
+}
+
+// ContextSource is one tool result to store. Chunks concatenate to Text.
+type ContextSource struct {
+	CallID, Text string
+	Chunks       []ContextChunk
+}
+
+// StoredContextSource is a decrypted source and its handle.
+type StoredContextSource struct {
+	Handle string
+	Chunks []ContextChunk
 }
 
 // ConversationRepository adds the transactional persistence needed by the

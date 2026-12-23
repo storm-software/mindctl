@@ -317,7 +317,7 @@ func (data providerData) content(ok bool, kind string, portable map[string]any) 
 }
 
 func (data providerData) message(role string, content messageContent) messagesMessage {
-	blocks := make([]messageContent, 0, len(data.Prefix)+1+len(data.Suffix))
+	blocks := []messageContent{}
 	for _, raw := range data.Prefix {
 		if block, ok := rawContent(raw); ok {
 			blocks = append(blocks, block)

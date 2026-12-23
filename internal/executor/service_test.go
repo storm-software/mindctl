@@ -473,7 +473,7 @@ type fakeCompressor struct {
 	err     error
 }
 
-func (f fakeCompressor) Compress(_ context.Context, _ domain.Model, _, _ string, request inference.Request) (inference.Request, headroom.Metrics, error) {
+func (f fakeCompressor) Compress(_ context.Context, _ domain.Model, _, _ string, request inference.Request, _ []int) (inference.Request, headroom.Metrics, error) {
 	if f.err != nil {
 		return inference.Request{}, headroom.Metrics{}, f.err
 	}

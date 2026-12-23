@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/storm-software/mindctl/internal/classifier"
+	"github.com/storm-software/mindctl/internal/api"
 	"github.com/storm-software/mindctl/internal/config"
 	"github.com/storm-software/mindctl/internal/contentcrypto"
 	"github.com/storm-software/mindctl/internal/domain"
@@ -296,7 +298,7 @@ func TestNewInitializesStorageKeyringAndStableHandler(t *testing.T) {
 		t.Fatal("web_search capability was not mapped")
 	}
 	var migrations int
-	if err := a.store.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 12 {
+	if err := a.store.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 14 {
 		t.Fatalf("migrations=%d err=%v", migrations, err)
 	}
 	old, err := contentcrypto.New("old", map[string][]byte{"old": bytes.Repeat([]byte{2}, 32)})
@@ -896,18 +898,30 @@ func TestFiniteRetentionMaintenanceDeletesOnlyEncryptedContent(t *testing.T) {
 	}
 }
 
-func TestZeroRetentionDoesNotStartMaintenance(t *testing.T) {
+func TestZeroRetentionOnlyExpiresContextSources(t *testing.T) {
 	cfg, env := fixture(t)
 	disabled := false
 	cfg.Routing.Session.Enabled = &disabled
+	// Sources stored before an opt-out must still expire.
+	cfg.ContextManager.Enabled = &disabled
 	clock := newManualRetentionClock(time.Date(2026, 9, 21, 15, 0, 0, 0, time.UTC))
-	a, err := newWithLookupWithMaintenance(context.Background(), cfg, lookup(env), retentionMaintenanceOptions{Clock: clock})
+	completed := make(chan error, 1)
+	unexpected := func(context.Context, time.Duration, time.Time) (int64, error) {
+		return 0, errors.New("unlimited retention deleted content or sessions")
+	}
+	contexts := 0
+	a, err := newWithLookupWithMaintenance(context.Background(), cfg, lookup(env), retentionMaintenanceOptions{
+		Clock: clock, DeleteExpiredContent: unexpected, DeleteExpiredSessions: unexpected,
+		DeleteExpiredContexts: func(context.Context, time.Time) (int64, error) { contexts++; return 0, nil },
+		OnCycleComplete:       func(err error) { completed <- err },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = a.Close() })
-	if a.maintenance != nil || clock.newTickerCalls != 0 {
-		t.Fatalf("unlimited retention started maintenance: maintenance=%v ticks=%d", a.maintenance, clock.newTickerCalls)
+	clock.Tick()
+	if err := <-completed; err != nil || contexts != 1 {
+		t.Fatalf("cycle error=%v context expirations=%d", err, contexts)
 	}
 }
 
@@ -1492,5 +1506,141 @@ func TestManagementAllowsListedDashboardOrigins(t *testing.T) {
 	// The inference API never gains a CORS grant.
 	if got := send(http.MethodOptions, "/v1/chat/completions", "https://dashboard.example.test", ""); got.Header().Get("Access-Control-Allow-Origin") != "" {
 		t.Fatal("inference route was granted")
+	}
+}
+
+// The bridge token must bind at the gateway and never reach a provider.
+func TestContextBridgeTokenIsStrippedBeforeProviders(t *testing.T) {
+	const token = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
+	upstream := make(chan string, 4)
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		upstream <- string(body)
+		http.Error(w, `{"error":{"message":"stop"}}`, http.StatusBadRequest)
+	}))
+	defer provider.Close()
+	cfg, env := fixture(t)
+	cfg.Providers[0].BaseURL = provider.URL
+	a, err := newWithLookup(context.Background(), cfg, lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.Close() })
+	post := func(path, body string) int {
+		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		request.Header.Set("Authorization", "Bearer private-gateway-token")
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set(api.ContextTokenHeader, token)
+		recorder := httptest.NewRecorder()
+		a.Handler().ServeHTTP(recorder, request)
+		return recorder.Code
+	}
+	if status := post("/v1/mindctl/context/bind", `{"workspace":"w"}`); status != http.StatusOK {
+		t.Fatalf("bind = %d", status)
+	}
+	description := `"description":"Retrieve` + api.ContextMarker(token) + `","parameters":{"type":"object","properties":{}}`
+	for path, body := range map[string]string{
+		"/v1/responses":         `{"model":"first","input":"hi","tools":[{"type":"function","name":"ctx_search",` + description + `}]}`,
+		"/v1/chat/completions":  `{"model":"first","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"ctx_search",` + description + `}}]}`,
+		"/v1/responses/compact": `{"model":"first","input":"hi","tools":[{"type":"function","name":"ctx_search",` + description + `}]}`,
+	} {
+		post(path, body)
+		select {
+		case got := <-upstream:
+			if !strings.Contains(got, "ctx_search") || !strings.Contains(got, "Retrieve") || strings.Contains(got, token) || strings.Contains(got, "mindctl-context") {
+				t.Fatalf("%s sent upstream: %s", path, got)
+			}
+		default:
+			t.Fatalf("%s did not reach the provider", path)
+		}
+		for len(upstream) > 0 {
+			<-upstream
+		}
+	}
+}
+
+// Existing configuration reduces tool results without any setup, on every
+// route that reaches the executor, and either opt-out sends them in full.
+func TestToolResultsAreReducedAcrossProtocolsUnlessOptedOut(t *testing.T) {
+	const token = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
+	off := false
+	for name, manager := range map[string]config.ContextManagerConfig{
+		"default": {}, "disabled": {Enabled: &off}, "client disabled": {DisabledClients: []string{"configured-client"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var upstream string
+			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body)
+				upstream = string(body)
+				http.Error(w, `{"error":{"message":"stop"}}`, http.StatusBadRequest)
+			}))
+			defer provider.Close()
+			cfg, env := fixture(t)
+			cfg.ContextManager = manager
+			cfg.ClaudeMessages.Enabled = true
+			cfg.ClientAuth.Header = "X-Mindctl-Token"
+			cfg.Providers[0].BaseURL = provider.URL
+			cfg.Providers = append(cfg.Providers, config.ProviderConfig{ID: "anthropic", BaseURL: provider.URL, Auth: string(config.ProviderAuthClaudeOAuthPassthrough), CredentialEnv: "TEST_PROVIDER_KEY"})
+			cfg.Models[0].MaxOutputTokens = 4096
+			claude := cfg.Models[0]
+			claude.ID, claude.Provider = "claude", "anthropic"
+			cfg.Models = append(cfg.Models, claude)
+			a, err := newWithLookup(context.Background(), cfg, lookup(env))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer a.Close()
+			post := func(path, body string) *httptest.ResponseRecorder {
+				request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+				request.Header.Set("Authorization", "Bearer private-gateway-token")
+				request.Header.Set("X-Mindctl-Token", "private-gateway-token")
+				request.Header.Set("Content-Type", "application/json")
+				request.Header.Set(api.ContextTokenHeader, token)
+				recorder := httptest.NewRecorder()
+				a.Handler().ServeHTTP(recorder, request)
+				return recorder
+			}
+			if recorder := post("/v1/mindctl/context/bind", `{"workspace":"w"}`); recorder.Code != http.StatusOK {
+				t.Fatalf("bind = %d", recorder.Code)
+			}
+			encode := func(value string) string { encoded, _ := json.Marshal(value); return string(encoded) }
+			output := encode(strings.Repeat("a matching line\n", 400) + "SENTINEL-middle\n" + strings.Repeat("a matching line\n", 400))
+			tool := `"description":` + encode("Retrieve"+api.ContextMarker(token))
+			schema := `{"type":"object","properties":{}}`
+			messages := `"max_tokens":100,"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"tool_use","id":"c","name":"Bash","input":{"command":"rg x"}}]},` +
+				`{"role":"user","content":[{"type":"tool_result","tool_use_id":"c","is_error":false,"cache_control":{"type":"ephemeral"},"content":` + output + `}]}],"tools":[{"name":"ctx_search",` + tool + `,"input_schema":` + schema + `}]}`
+			for _, test := range []struct{ name, path, body string }{
+				{"responses", "/v1/responses", `{"model":"first","input":[{"type":"message","role":"user","content":"hi"},{"type":"function_call","call_id":"c","name":"exec_command","arguments":"{\"cmd\":\"rg x\"}"},` +
+					`{"type":"function_call_output","call_id":"c","output":` + output + `}],"tools":[{"type":"function","name":"ctx_search",` + tool + `,"parameters":` + schema + `}]}`},
+				{"chat", "/v1/chat/completions", `{"model":"first","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"c","type":"function","function":{"name":"Grep","arguments":"{\"pattern\":\"x\"}"}}]},` +
+					`{"role":"tool","tool_call_id":"c","content":` + output + `}],"tools":[{"type":"function","function":{"name":"ctx_search",` + tool + `,"parameters":` + schema + `}}]}`},
+				{"messages to anthropic", "/v1/messages", `{"model":"claude",` + messages},
+				{"messages to openai", "/v1/messages", `{"model":"first",` + messages},
+			} {
+				upstream = ""
+				recorder := post(test.path, test.body)
+				if upstream == "" {
+					t.Fatalf("%s did not reach the provider: %d %s", test.name, recorder.Code, recorder.Body)
+				}
+				handle := regexp.MustCompile(`ctx_[A-Z2-7]{26}`).FindString(upstream)
+				if name != "default" {
+					if handle != "" || !strings.Contains(upstream, "SENTINEL-middle") {
+						t.Errorf("%s was reduced after opting out", test.name)
+					}
+					continue
+				}
+				if handle == "" || strings.Contains(upstream, "SENTINEL-middle") {
+					t.Errorf("%s was not reduced", test.name)
+					continue
+				}
+				if got := post("/v1/mindctl/context/search", `{"source":"`+handle+`","queries":["SENTINEL-middle"]}`).Body.String(); !strings.Contains(got, "SENTINEL-middle") {
+					t.Errorf("%s: sentinel not recovered: %s", test.name, got)
+				}
+			}
+			var sources int
+			if err := a.store.SQL().QueryRow("SELECT count(*) FROM context_sources").Scan(&sources); err != nil || (sources > 0) != (name == "default") {
+				t.Errorf("sources = %d err = %v", sources, err)
+			}
+		})
 	}
 }

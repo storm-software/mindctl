@@ -131,11 +131,7 @@ func (s *Service) Stream(ctx context.Context, in Input, writer EventWriter) erro
 			"tier", candidate.Tier.String(),
 			"stream", true,
 		)
-		request := in.Request
-		request.ID, request.Model, request.PreviousResponseID = turn.ResponseID, candidate.ModelID, ""
-		request.Input = turn.TranscriptFor(candidate.Provider)
-		request = providerScopedRequest(request, candidate.Provider)
-		request, compression, err := s.compress(ctx, model, turn, candidate.Provider, attempt.ID, request)
+		request, reduced, err := s.prepare(ctx, in, turn, candidate, model, attempt.ID)
 		if err != nil {
 			if failErr := s.failStreamAttempt(ctx, attempt, "", err); failErr != nil {
 				return errors.Join(err, failErr)
@@ -161,7 +157,7 @@ func (s *Service) Stream(ctx context.Context, in Input, writer EventWriter) erro
 				persistCtx, cancel := persistenceContext(ctx)
 				err = s.conversations.CommitResult(persistCtx, turn, pin, result)
 				if err == nil {
-					s.recordSavings(persistCtx, in, attempt, model, result.Usage, compression)
+					s.recordSavings(persistCtx, in, attempt, model, result.Usage, reduced)
 				}
 				cancel()
 				if err == nil {
