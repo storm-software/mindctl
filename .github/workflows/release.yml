@@ -269,7 +269,7 @@ jobs:
           test -f Dockerfile.laya
           docker build --file Dockerfile.laya --tag mindctl-laya:test .
           docker compose -f compose.laya.yaml config --quiet
-          rg -n 'classifier:|LAYA_CLASSIFIER_TOKEN|compose.laya.yaml|mindctl-laya' README.md config.example.yaml
+          grep -nE 'classifier:|LAYA_CLASSIFIER_TOKEN|compose.laya.yaml|mindctl-laya' README.md config.example.yaml
       - uses: docker/build-push-action@v6
         with:
           context: .
