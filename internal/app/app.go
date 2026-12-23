@@ -269,6 +269,9 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	if clientToken, _ := getenv(cfg.ClientAuth.TokenEnv); clientToken != "" {
 		gateway = append(gateway, api.StaticTokens{{ID: "configured-client", Value: clientToken}})
 	}
+	if file := cfg.ClientAuth.TokenFile; file != "" {
+		gateway = append(gateway, api.NewFileToken("configured-client", file))
+	}
 	if introspection := cfg.ClientAuth.Introspection; introspection.Enabled() {
 		secret, _ := getenv(introspection.ClientSecretEnv)
 		gateway = append(gateway, &api.Introspector{

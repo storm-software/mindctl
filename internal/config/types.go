@@ -79,9 +79,13 @@ type SavingsConfig struct {
 }
 
 // ClientAuthConfig configures gateway authentication using a referenced secret,
-// an external introspection endpoint, or both.
+// a rotating token file, an external introspection endpoint, or any combination.
 type ClientAuthConfig struct {
-	TokenEnv      string              `yaml:"token_env"`
+	TokenEnv string `yaml:"token_env"`
+	// TokenFile names a file holding a gateway token. It is read on every
+	// request, so a token rotated in place is used without a restart; the token
+	// it replaced keeps working for an hour.
+	TokenFile     string              `yaml:"token_file"`
 	Header        string              `yaml:"header"`
 	MaxBodyBytes  int64               `yaml:"max_body_bytes"`
 	Introspection IntrospectionConfig `yaml:"introspection"`
@@ -493,12 +497,17 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 		}
 	}
 
-	// An external verifier makes the static token optional; one that is still
-	// named must resolve.
-	if introspection := cfg.ClientAuth.Introspection; introspection.Enabled() {
-		if cfg.ClientAuth.TokenEnv != "" {
-			requireEnv("client authentication", cfg.ClientAuth.TokenEnv)
+	// A token file or an external verifier makes the static token optional; one
+	// that is still named must resolve.
+	if cfg.ClientAuth.TokenEnv != "" || (cfg.ClientAuth.TokenFile == "" && !cfg.ClientAuth.Introspection.Enabled()) {
+		requireEnv("client authentication", cfg.ClientAuth.TokenEnv)
+	}
+	if file := cfg.ClientAuth.TokenFile; file != "" {
+		if token, err := os.ReadFile(file); err != nil || strings.TrimSpace(string(token)) == "" {
+			errs = append(errs, fmt.Errorf("unreadable or empty client authentication token_file: %s", file))
 		}
+	}
+	if introspection := cfg.ClientAuth.Introspection; introspection.Enabled() {
 		if !validServiceURL(introspection.URL) {
 			errs = append(errs, errors.New("invalid client authentication introspection url"))
 		}
@@ -518,8 +527,6 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 		if introspection.CacheTTL < 0 {
 			errs = append(errs, errors.New("client authentication introspection cache_ttl must not be negative"))
 		}
-	} else {
-		requireEnv("client authentication", cfg.ClientAuth.TokenEnv)
 	}
 	clientAuthHeader := cfg.ClientAuth.HeaderName()
 	if !validHeaderFieldName(clientAuthHeader) {

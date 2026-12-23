@@ -396,6 +396,12 @@ export ANTHROPIC_CUSTOM_HEADERS="X-Mindctl-Token: ${MINDCTL_GATEWAY_TOKEN}"
 exec claude "$@"
 ```
 
+To rotate the gateway token without restarting Mindctl, set
+`client_auth.token_file` to a file holding it, instead of or alongside
+`token_env`. Mindctl reads the file on every request, and accepts the token it
+replaced for another hour. Replace the file with an atomic rename. Clients read
+their token at launch, so restart any that have run past that hour.
+
 `mindctl-auto` can choose any eligible configured provider. A subscription
 credential is sent only to the Anthropic OAuth provider; other providers
 require their own API credentials and may incur separate billing. A specific

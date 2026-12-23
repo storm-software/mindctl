@@ -6,7 +6,10 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/storm-software/mindctl/internal/upstreamauth"
 )
@@ -41,6 +44,62 @@ func (tokens StaticTokens) Verify(_ context.Context, presented string) (string, 
 		return "", ErrUnauthorized
 	}
 	return matchedID, nil
+}
+
+// rotatedTokenGrace keeps a replaced file token working for clients that loaded
+// it before the rotation.
+const rotatedTokenGrace = time.Hour
+
+// FileToken accepts the token held in a file. The file is read on every
+// request, so a token rotated in place needs no restart, and the token it
+// replaced is accepted for another hour.
+type FileToken struct {
+	id, path string
+
+	mu                sync.Mutex
+	current, previous string
+	previousUntil     time.Time
+	now               func() time.Time
+}
+
+// NewFileToken reads path once so that a later rotation can recognize the
+// token being replaced. An unreadable file is reported by Verify.
+func NewFileToken(id, path string) *FileToken {
+	token := &FileToken{id: id, path: path, now: time.Now}
+	_, _ = token.accepted()
+	return token
+}
+
+// accepted returns the current token and any previous one still in its grace
+// period. An empty previous token never matches.
+func (f *FileToken) accepted() (StaticTokens, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	contents, err := os.ReadFile(f.path)
+	if err != nil {
+		return nil, err
+	}
+	value := strings.TrimSpace(string(contents))
+	if value == "" {
+		return nil, errors.New("gateway token file is empty")
+	}
+	now := f.now()
+	if value != f.current {
+		f.previous, f.previousUntil = f.current, now.Add(rotatedTokenGrace)
+		f.current = value
+	}
+	if !now.Before(f.previousUntil) {
+		f.previous = ""
+	}
+	return StaticTokens{{ID: f.id, Value: f.current}, {ID: f.id, Value: f.previous}}, nil
+}
+
+func (f *FileToken) Verify(ctx context.Context, presented string) (string, error) {
+	tokens, err := f.accepted()
+	if err != nil {
+		return "", ErrAuthUnavailable
+	}
+	return tokens.Verify(ctx, presented)
 }
 
 // Verifiers accepts a credential that any member accepts, trying them in

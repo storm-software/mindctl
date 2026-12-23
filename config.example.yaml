@@ -6,6 +6,9 @@ listen: ":8080"
 
 client_auth:
   token_env: MINDCTL_GATEWAY_TOKEN
+  # Optional: a token a timer rotates in place, instead of or alongside
+  # token_env. Read on every request; the replaced token works for another hour.
+  # token_file: /home/me/.config/mindctl/gateway.key
   header: X-Mindctl-Token
   max_body_bytes: 16777216
   # Optional: accept per-user keys issued by an external identity provider,

@@ -1069,3 +1069,23 @@ func TestParseOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateTokenFileMakesTokenEnvOptional(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "gateway.key")
+	if err := os.WriteFile(file, []byte("svc_key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := validConfig()
+	cfg.ClientAuth.TokenEnv = ""
+	if err := cfg.Validate(testEnv); err == nil {
+		t.Fatal("no gateway credential was accepted")
+	}
+	cfg.ClientAuth.TokenFile = file
+	if err := cfg.Validate(testEnv); err != nil {
+		t.Fatalf("token file: %v", err)
+	}
+	cfg.ClientAuth.TokenFile = file + ".missing"
+	if err := cfg.Validate(testEnv); err == nil || !strings.Contains(err.Error(), "token_file") {
+		t.Errorf("missing file: %v", err)
+	}
+}
