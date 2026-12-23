@@ -1,6 +1,5 @@
-// Pure helpers for cache-keeper: TTLs, Anthropic prompt-cache price multiples, and formatting.
+// Pure helpers for mindctl-cache-manager: TTLs, Anthropic prompt-cache price multiples, and formatting.
 import type { ModelUsage } from 'claude-code'
-
 import type { CacheCalibration } from '../types'
 import { ROUTED_INPUT_PRICES } from './routed-prices'
 

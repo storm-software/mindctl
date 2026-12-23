@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// claudeCacheKeeperFiles is the cache-keeper mod for Claude Code, adapted from
+// claudeCacheKeeperFiles is the mindctl-cache-manager mod for Claude Code, adapted from
 // https://github.com/etding/cache-keeper (MIT; see cache-keeper/LICENSE).
 //
 //go:embed all:cache-keeper
@@ -67,7 +67,7 @@ func hasOtherCacheKeeper(home string, settings, env *orderedObject) bool {
 	})
 }
 
-// installClaudeCacheKeeper writes the cache-keeper mod and adds it to the
+// installClaudeCacheKeeper writes the mindctl-cache-manager mod and adds it to the
 // plugin directories Claude Code loads in every session, unless the user has a
 // cache-keeper plugin of their own. It reports what it did for the setup
 // message.
@@ -90,7 +90,7 @@ func installClaudeCacheKeeper(home string, settings, env *orderedObject) (string
 	}
 
 	if err := writeClaudeCacheKeeperFiles(path); err != nil {
-		return "", fmt.Errorf("write cache-keeper: %w", err)
+		return "", fmt.Errorf("write mindctl-cache-manager: %w", err)
 	}
 
 	if dirs := claudePluginDirList(env); !slices.Contains(dirs, path) {
@@ -98,10 +98,10 @@ func installClaudeCacheKeeper(home string, settings, env *orderedObject) (string
 	}
 
 	if removed {
-		return "refreshed cache-keeper at " + path, nil
+		return "refreshed mindctl-cache-manager at " + path, nil
 	}
 
-	return "added cache-keeper at " + path, nil
+	return "added mindctl-cache-manager at " + path, nil
 }
 
 func writeClaudeCacheKeeperFiles(path string) error {

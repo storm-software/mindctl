@@ -9,7 +9,7 @@ export type CacheCalibration = { costStart: number; units: number }
 
 declare module 'claude-code' {
   interface PluginState {
-    'cache-keeper': {
+    'mindctl-cache-manager': {
       touch: CacheTouch | null
       isRunning: boolean
       turnStartedAt: number | null

@@ -56,7 +56,7 @@ var harnesses = []harness{
 	{
 		ID:          "claude",
 		Name:        "Claude Code",
-		Description: "patches ~/.claude/settings.json and adds a statusline and cache-keeper",
+		Description: "patches ~/.claude/settings.json and adds a statusline and mindctl-cache-manager",
 		State:       claudeState,
 		Setup:       setupClaude,
 		Off:         offClaude,

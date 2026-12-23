@@ -154,7 +154,7 @@ func setClaudeRouterURL(env *orderedObject) {
 }
 
 // setupClaude points Claude Code's global settings at the router and adds
-// the Mindctl statusline and the cache-keeper mod unless the user has their own.
+// the Mindctl statusline and the mindctl-cache-manager mod unless the user has their own.
 func setupClaude(home string) (actionResult, error) {
 	previous, statusline, cacheKeeper := "", "", ""
 	err := editClaudeSettings(home, func(settings *orderedObject) (bool, error) {

@@ -1,9 +1,8 @@
-// cache-keeper: watches the prompt cache's TTL, prices a re-warm, warns before it goes cold,
+// mindctl-cache-manager: watches the prompt cache's TTL, prices a re-warm, warns before it goes cold,
 // and turns "handoff → /clear → paste → send" into two button presses.
 // Every function that takes $ lives at the top of this file: the engine follows $ only there.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
-
 import {
   COMPACT_FLOOR_TOKENS,
   COMPACT_REGROW_TOKENS,
@@ -33,31 +32,31 @@ import { LIMIT_LABEL, PHASE_COLOR, TONE_DOT_COLOR, autoCompactSummary, bandChips
 import type { CachePhase, KeeperConfig, KeeperView, TtlSource } from './cache-view-model'
 
 // Session state, held by the host in $.state so it survives hot reloads.
-const touchAtom = atom({ plugin: 'cache-keeper', key: 'touch' } as const, null)
-const isRunningAtom = atom({ plugin: 'cache-keeper', key: 'isRunning' } as const, false)
-const turnStartedAtAtom = atom({ plugin: 'cache-keeper', key: 'turnStartedAt' } as const, null)
+const touchAtom = atom({ plugin: 'mindctl-cache-manager', key: 'touch' } as const, null)
+const isRunningAtom = atom({ plugin: 'mindctl-cache-manager', key: 'isRunning' } as const, false)
+const turnStartedAtAtom = atom({ plugin: 'mindctl-cache-manager', key: 'turnStartedAt' } as const, null)
 // Written by the ticker so drawings that read it redraw as the countdown moves.
-const nowAtom = atom({ plugin: 'cache-keeper', key: 'now' } as const, 0)
-const observedTtlAtom = atom({ plugin: 'cache-keeper', key: 'observedTtlMs' } as const, null)
+const nowAtom = atom({ plugin: 'mindctl-cache-manager', key: 'now' } as const, 0)
+const observedTtlAtom = atom({ plugin: 'mindctl-cache-manager', key: 'observedTtlMs' } as const, null)
 // The touch timestamp already warned about, so each cache cycle warns once.
-const warnedForAtom = atom({ plugin: 'cache-keeper', key: 'warnedFor' } as const, null)
-const autoOpenedAtom = atom({ plugin: 'cache-keeper', key: 'autoOpened' } as const, false)
-const handoffAtom = atom({ plugin: 'cache-keeper', key: 'handoff' } as const, {
+const warnedForAtom = atom({ plugin: 'mindctl-cache-manager', key: 'warnedFor' } as const, null)
+const autoOpenedAtom = atom({ plugin: 'mindctl-cache-manager', key: 'autoOpened' } as const, false)
+const handoffAtom = atom({ plugin: 'mindctl-cache-manager', key: 'handoff' } as const, {
   status: 'idle',
   text: '',
 })
-const calibrationAtom = atom({ plugin: 'cache-keeper', key: 'calibration' } as const, null)
-const compactAtAtom = atom({ plugin: 'cache-keeper', key: 'compactAt' } as const, null)
-const compactRefusedAtAtom = atom({ plugin: 'cache-keeper', key: 'compactRefusedAt' } as const, null)
+const calibrationAtom = atom({ plugin: 'mindctl-cache-manager', key: 'calibration' } as const, null)
+const compactAtAtom = atom({ plugin: 'mindctl-cache-manager', key: 'compactAt' } as const, null)
+const compactRefusedAtAtom = atom({ plugin: 'mindctl-cache-manager', key: 'compactRefusedAt' } as const, null)
 
-const PANE_ID = 'cache-keeper'
-const PANE_TITLE = 'Cache keeper'
+const PANE_ID = 'mindctl-cache-manager'
+const PANE_TITLE = 'Cache manager'
 const TICK_MS = 15_000
 // Lets the finished turn settle before an auto-compaction starts.
 const AUTO_COMPACT_DELAY_MS = 1_000
 
 const KEEP_ALIVE_PROMPT =
-  'Prompt-cache keep-alive from the cache-keeper mod. No action needed: reply with just "ok".'
+  'Prompt-cache keep-alive via the Mindctl Cache-Manager plugin. No action needed: reply with just "ok".'
 
 const HANDOFF_ARGS =
   'Put the complete handoff in your final reply, ready to paste as the first message of a fresh session.'
@@ -150,7 +149,7 @@ async function tick($: EngineInterface, config: KeeperConfig): Promise<void> {
 /** Runs an action without letting a failure escape the press or command that started it. */
 function runAction($: EngineInterface, label: string, action: () => Promise<unknown>): void {
   void action().catch((error: unknown) => {
-    $.ui.toast(`cache-keeper: ${label} failed: ${error instanceof Error ? error.message : String(error)}`)
+    $.ui.toast(`mindctl-cache-manager: ${label} failed: ${error instanceof Error ? error.message : String(error)}`)
   })
 }
 
@@ -185,7 +184,7 @@ async function clearAndContinue($: EngineInterface): Promise<void> {
   const handoff = await read($, handoffAtom)
   const text = handoff.text.trim()
   if (handoff.status !== 'ready' || text === '') {
-    $.ui.toast('cache-keeper: no handoff ready yet. Press Handoff first.')
+    $.ui.toast('mindctl-cache-manager: no handoff ready yet. Press Handoff first.')
     return
   }
   await update($, handoffAtom, () => ({ status: 'idle', text: '' }))
@@ -223,7 +222,7 @@ async function autoCompact($: EngineInterface, config: KeeperConfig): Promise<vo
   }
   await update($, compactRefusedAtAtom, () => view.contextTokens)
   $.ui.toast(
-    `cache-keeper: auto-compact did not run (${reason}). Next try after ${formatTokens(COMPACT_REGROW_TOKENS)} more context.`,
+    `mindctl-cache-manager: auto-compact did not run (${reason}). Next try after ${formatTokens(COMPACT_REGROW_TOKENS)} more context.`,
   )
 }
 
@@ -240,7 +239,7 @@ async function discardHandoff($: EngineInterface): Promise<void> {
 /** Opens the details pane; pressed or typed, so the surface places it at any width. */
 async function openPane($: EngineInterface): Promise<void> {
   const opened = await $.ui.open({ id: PANE_ID, title: PANE_TITLE })
-  if (!opened.isPlaced) $.ui.toast(`cache-keeper: the details pane could not open (${opened.reason}).`)
+  if (!opened.isPlaced) $.ui.toast(`mindctl-cache-manager: the details pane could not open (${opened.reason}).`)
 }
 
 // ---------------------------------------------------------------- hooks
@@ -256,7 +255,7 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
-      name: 'cache-keeper',
+      name: 'mindctl-cache-manager',
       description: 'Prompt-cache countdown and handoff: open, warm, compact, handoff, continue',
       argumentHint: '[open|warm|compact|handoff|continue|autocompact <250k|off|auto>]',
     })
@@ -272,16 +271,16 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('command.run', { command: 'cache-keeper' }, async ($, e) => {
+  on('command.run', { command: 'mindctl-cache-manager' }, async ($, e) => {
     const [first = '', ...rest] = e.args.trim().toLowerCase().split(/\s+/)
     const verb = first || 'open'
     if (verb === 'autocompact') {
       const setting = parseCompactSetting(rest.join(''))
-      if (setting === undefined) return { text: 'Usage: /cache-keeper autocompact <250k|off|auto>' }
+      if (setting === undefined) return { text: 'Usage: /mindctl-cache-manager autocompact <250k|off|auto>' }
       const sessionValue = setting === 'auto' ? null : setting
       await setSessionCompact($, sessionValue)
       const window = (await $.session.usage()).context.window
-      return { text: `cache-keeper: auto-compact for this session at ${describeCompactPoint(resolveCompactPoint(sessionValue, config.autoCompact, window))}` }
+      return { text: `mindctl-cache-manager: auto-compact for this session at ${describeCompactPoint(resolveCompactPoint(sessionValue, config.autoCompact, window))}` }
     }
     // Fire-and-forget: these queue a command or prompt that runs once this one finishes.
     if (verb === 'warm') runAction($, 'keep warm', () => keepWarm($))
@@ -289,9 +288,9 @@ export const register: Register = (on, options) => {
     else if (verb === 'handoff') runAction($, 'handoff', () => startHandoff($, config))
     else if (verb === 'continue') runAction($, 'clear & continue', () => clearAndContinue($))
     else if (verb === 'open') await openPane($)
-    else return { text: 'Usage: /cache-keeper [open|warm|compact|handoff|continue|autocompact <250k|off|auto>]' }
+    else return { text: 'Usage: /mindctl-cache-manager [open|warm|compact|handoff|continue|autocompact <250k|off|auto>]' }
 
-    return { text: `cache-keeper: ${verb}` }
+    return { text: `mindctl-cache-manager: ${verb}` }
   })
 
   on('turn.start', async ($, e, next) => {
@@ -535,22 +534,22 @@ export const register: Register = (on, options) => {
             ),
           )}
         </Box>
-        {/* One-glyph buttons to save width; the Details pane carries the same actions with word labels. */}
+        {/* Shortened buttons to save width; the Details pane carries the same actions with word labels. */}
         <Box flexDirection="row" flexShrink={0} gap={1}>
           {hasActions && view.phase !== 'cold' && (
-            <Button key="band-warm" label="🔥" onPress={() => runAction($, 'keep warm', () => keepWarm($))} />
+            <Button key="band-warm" label="🔥 Warm" onPress={() => runAction($, 'keep warm', () => keepWarm($))} />
           )}
           {hasActions && (
-            <Button key="band-compact" label="📦" onPress={() => runAction($, 'compact', () => compactNow($))} />
+            <Button key="band-compact" label="📦 Compact" onPress={() => runAction($, 'compact', () => compactNow($))} />
           )}
           {hasActions && (
             <Button
               key="band-handoff"
-              label="🤝"
+              label="🤝 Handoff"
               onPress={() => runAction($, 'handoff', () => startHandoff($, config))}
             />
           )}
-          <Button key="band-details" label="📊" onPress={() => runAction($, 'details', () => openPane($))} />
+          <Button key="band-details" label="📊 Details" onPress={() => runAction($, 'details', () => openPane($))} />
         </Box>
       </Box>
     )

@@ -1,4 +1,4 @@
-// The shape cache-keeper's pane, band and status line share, and the pure text built from it.
+// The shape mindctl-cache-manager's pane, band and status line share, and the pure text built from it.
 import type { SessionRateLimit } from 'claude-code'
 
 import { describeCompactPoint } from './auto-compact-policy'

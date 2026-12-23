@@ -1,4 +1,4 @@
-// When cache-keeper compacts by itself: the research-backed default point per context window,
+// When mindctl-cache-manager compacts by itself: the research-backed default point per context window,
 // the per-session and global overrides, and the guard that keeps a refused compaction from retrying every turn.
 import { formatTokens } from './cache-math'
 

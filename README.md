@@ -182,14 +182,14 @@ statusline is already configured. The statusline shows the served model, your
 Claude Code model selection, session savings priced from
 your user gateway config (`mindctl/config.yaml` in the user config directory),
 and token totals; rerun setup after changing
-model prices. It also adds [cache-keeper](#cache-keeper). `--uninstall` removes
+model prices. It also adds [cache-manager](#cache-manager). `--uninstall` removes
 all of these. Codex setup sets `model_provider = "mindctl"` and
 `model = "mindctl-auto"` in `~/.codex/config.toml` and adds a
 `[model_providers.mindctl]` table unless one already exists. It also writes three
 Codex hooks to `~/.mindctl/` and registers them in `config.toml`:
 `codex-status.sh` runs on SessionStart and Stop and shows in the terminal title
 whether Codex routes through Mindctl, `codex-cache.sh` provides
-[cache-keeper](#cache-keeper), and `codex-directive.sh` runs on
+[cache-manager](#cache-manager), and `codex-directive.sh` runs on
 UserPromptSubmit and answers `$mindctl-on`, `$mindctl-off`, and
 `$mindctl-status` locally, without a model turn. Skills of the same names in
 `~/.codex/skills/` are the fallback. Files mindctl did not write are left alone.
@@ -243,7 +243,7 @@ trailing slash). Cursor checks `openAIBaseUrl` and `useOpenAIKey` in
 `state.vscdb`. None of the commands check project-level or shell overrides or
 test whether the gateway is running or reachable.
 
-### Cache keeper
+### Cache manager
 
 A provider keeps a conversation in its prompt cache for a limited time after the
 last response. After that, the next prompt pays to read the whole conversation
@@ -256,8 +256,8 @@ again. Setup adds the features of
 | Cost of a cold cache | USD, priced from your gateway config | Tokens |
 | Context and usage limits | Above the prompt | Codex status line and `$mindctl-cache` |
 | Warning 5 minutes before | Toast | Desktop notification (`notify-send` or macOS) |
-| Keep warm | 🔥 or `/cache-keeper warm` | Send any short message |
-| Compact now | 📦 or `/cache-keeper compact` | `/compact` |
+| Keep warm | 🔥 or `/mindctl-cache-manager warm` | Send any short message |
+| Compact now | 📦 or `/mindctl-cache-manager compact` | `/compact` |
 | Hand off to a fresh session | 🤝, then **Clear & continue** | `$mindctl-handoff`, then `/new` and paste |
 | Automatic compaction | 300k tokens on 1M models, 70% of smaller windows | 180k tokens |
 
@@ -265,7 +265,7 @@ again. Setup adds the features of
 `~/.mindctl/cache-keeper` and adds it to `env.CLAUDE_CODE_PLUGIN_DIRS`. If you
 already use a plugin named `cache-keeper`, setup keeps yours. Change the
 automatic compaction point for one session with
-`/cache-keeper autocompact <250k|off|auto>`. The countdown is 30 minutes when
+`/mindctl-cache-manager autocompact <250k|off|auto>`. The countdown is 30 minutes when
 Mindctl served an OpenAI model; otherwise it is 1 hour on a Claude subscription
 and 5 minutes off one.
 
@@ -276,7 +276,7 @@ them. The hook needs `jq` and assumes a 30-minute lifetime, OpenAI's default
 minimum. Export `MINDCTL_CACHE_TTL_MINUTES` (for example `5` when Mindctl routes
 Codex to Claude) or `MINDCTL_CACHE_WARN_MINUTES` to change the timing.
 
-`mindctl off` leaves cache-keeper in place; `mindctl uninstall` removes it.
+`mindctl off` leaves cache-manager in place; `mindctl uninstall` removes it.
 
 <div align="right">[ <a href="#table-of-contents">Back to top ▲</a> ]</div>
 <br />

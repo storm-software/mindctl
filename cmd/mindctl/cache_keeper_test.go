@@ -18,7 +18,7 @@ func TestSetupClaudeInstallsCacheKeeper(t *testing.T) {
 	original := "{\n  \"env\": {\n    \"CLAUDE_CODE_PLUGIN_DIRS\": \"/mods/mine\"\n  }\n}\n"
 	writeHomeFile(t, home, ".claude/settings.json", original)
 
-	for _, want := range []string{"added cache-keeper at", "refreshed cache-keeper at"} {
+	for _, want := range []string{"added mindctl-cache-manager at", "refreshed mindctl-cache-manager at"} {
 		if output, err := runSetupCommand(t, "", "--claude"); err != nil || !strings.Contains(output, want) {
 			t.Fatalf("setup = %q, %v; want %q", output, err, want)
 		}
@@ -34,6 +34,9 @@ func TestSetupClaudeInstallsCacheKeeper(t *testing.T) {
 	if got := readHomeFile(t, home, ".mindctl/cache-keeper/hooks/routed-prices.ts"); !strings.Contains(got, `{"small":1.5}`) {
 		t.Fatalf("routed prices:\n%s", got)
 	}
+	if got := readHomeFile(t, home, ".mindctl/cache-keeper/.claude-plugin/plugin.json"); !strings.Contains(got, `"name": "mindctl-cache-manager"`) {
+		t.Fatalf("plugin name:\n%s", got)
+	}
 
 	if _, err := runSetupCommand(t, "", "uninstall", "--claude"); err != nil {
 		t.Fatalf("uninstall: %v", err)
@@ -42,7 +45,7 @@ func TestSetupClaudeInstallsCacheKeeper(t *testing.T) {
 		t.Fatalf("settings after uninstall = %q", got)
 	}
 	if _, err := os.Stat(claudeCacheKeeperPath(home)); !os.IsNotExist(err) {
-		t.Fatalf("cache-keeper remains: %v", err)
+		t.Fatalf("mindctl-cache-manager remains: %v", err)
 	}
 }
 
@@ -64,7 +67,7 @@ func TestSetupClaudeKeepsUserCacheKeeper(t *testing.T) {
 				t.Fatalf("setup = %q, %v", output, err)
 			}
 			if strings.Contains(readHomeFile(t, home, ".claude/settings.json"), claudeCacheKeeperPath(home)) {
-				t.Fatal("mindctl's cache-keeper was registered")
+				t.Fatal("mindctl's mindctl-cache-manager was registered")
 			}
 
 			if _, err := runSetupCommand(t, "", "uninstall", "--claude"); err != nil {

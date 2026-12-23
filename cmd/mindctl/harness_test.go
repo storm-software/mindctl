@@ -368,7 +368,7 @@ func TestActionMenuAndConflictingFlags(t *testing.T) {
 	if err != nil {
 		t.Fatalf("off menu: %v", err)
 	}
-	if !strings.Contains(output, "Select the harnesses to turn off:") || !strings.Contains(output, "Claude Code  — patches ~/.claude/settings.json and adds a statusline and cache-keeper (connected)") {
+	if !strings.Contains(output, "Select the harnesses to turn off:") || !strings.Contains(output, "Claude Code  — patches ~/.claude/settings.json and adds a statusline and mindctl-cache-manager (connected)") {
 		t.Fatalf("off menu output:\n%s", output)
 	}
 	if claude, _ := harnessStates(t, home); claude != harnessOff {

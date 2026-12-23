@@ -1,5 +1,5 @@
 {
-  "name": "cache-keeper",
+  "name": "mindctl-cache-manager",
   "version": "0.1.0",
   "description": "Prompt-cache countdown, cost to re-warm, usage limits, cold-cache warnings and one-click handoff → clear & continue.",
   "author": { "name": "etding", "url": "https://github.com/etding/cache-keeper" },
@@ -29,7 +29,7 @@
     "autoCompact": {
       "type": "string",
       "title": "Auto-compact point for every session",
-      "description": "auto: 300k tokens on 1M-context models, 70% of smaller windows (never below 100k). Or off, or a token count like 250k. A session can override it from the details pane or with /cache-keeper autocompact <250k|off|auto>",
+      "description": "auto: 300k tokens on 1M-context models, 70% of smaller windows (never below 100k). Or off, or a token count like 250k. A session can override it from the details pane or with /mindctl-cache-manager autocompact <250k|off|auto>",
       "default": "auto"
     },
     "handoffCommand": {
