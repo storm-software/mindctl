@@ -518,15 +518,21 @@ log, and test results encrypted, and sends the model a short preview with an ID
 instead. The model reads the rest with `ctx_search`, a tool provided by a local
 bridge named `mindctl-context-manager`.
 
-It is **on by default**, including after an upgrade. `mindctl --claude` and
-`mindctl --codex` install the bridge, and `mindctl serve` on port 8080 adds it
-to clients that are already connected. Restart the client afterwards, and run
-`mindctl context doctor` to check the setup. To turn it off, edit the gateway
-configuration and restart Mindctl:
+It is **on by default for Claude Code**, including after an upgrade.
+`mindctl --claude` installs the bridge, and `mindctl serve` on port 8080 adds it
+if Claude Code is already connected. Restart the client afterwards, and run
+`mindctl context doctor` to check the setup.
+
+It is **off by default for Codex**, which reads files through its shell, so few
+of its results qualify. Version 0.1.70 had it on; `mindctl serve` removes that
+bridge at its next start. To turn it on, set `codex: true` and restart Mindctl
+and Codex. This also gives Codex the [other bridge tools](#commands-web-pages-and-notes).
 
 ```yaml
 context_manager:
-  enabled: false # for everyone
+  codex: true # also for Codex
+  # To turn it off instead:
+  # enabled: false # for everyone
   # or only for some authenticated client IDs:
   # disabled_clients: [build-bot]
 ```
@@ -554,7 +560,8 @@ content.
 
 Agents can also run a command, index a file or web page, and keep notes, with
 only a short part reaching the model. All of this is **off** until you approve
-it for a project. Run this in the project's directory, then restart the agent:
+it for a project, and in Codex also needs `codex: true` as above. Run this in the
+project's directory, then restart the agent:
 
 ```sh
 mindctl context allow --run --remember

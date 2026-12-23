@@ -505,7 +505,7 @@ func runContextHook(ctx context.Context, input io.Reader, output io.Writer) erro
 			NotebookPath string `json:"notebook_path"`
 		} `json:"tool_input"`
 	}
-	if json.NewDecoder(io.LimitReader(input, 64<<20)).Decode(&event) != nil || !contextManagerEnabled() {
+	if json.NewDecoder(io.LimitReader(input, 64<<20)).Decode(&event) != nil || !contextManagerSettings().EnabledByDefault() {
 		return nil
 	}
 	home, directory, approval, err := contextApproval()

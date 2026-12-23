@@ -40,12 +40,13 @@ headroom:
   enabled: false
   mode: cache
 
-# Shorten large search, log and test results from Claude Code and Codex, and
-# keep the full text searchable outside the model prompt. On unless
-# enabled is false. disabled_clients lists authenticated client IDs that skip
-# indexing and replacement.
+# Shorten large search, log and test results from Claude Code, and keep the full
+# text searchable outside the model prompt. On unless enabled is false. codex
+# does the same for Codex, where few results qualify. disabled_clients lists
+# authenticated client IDs that skip indexing and replacement.
 # context_manager:
 #   enabled: true
+#   codex: false
 #   disabled_clients: []
 #   threshold_tokens: 2048
 #   replacement_tokens: 256

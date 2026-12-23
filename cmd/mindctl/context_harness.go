@@ -22,16 +22,19 @@ const (
 	contextManagerServer = "ctx"
 )
 
-// contextManagerEnabled reports whether setup should install the bridge. A
-// missing or unreadable config leaves the default on.
-func contextManagerEnabled() bool {
+// contextManagerSettings returns the settings that decide which clients setup
+// gives the bridge. A missing or unreadable config means the defaults.
+func contextManagerSettings() config.ContextManagerConfig {
 	path, err := userConfigPath()
 	if err != nil {
-		return true
+		return config.ContextManagerConfig{}
 	}
 
 	cfg, err := config.Read(path)
-	return err != nil || cfg.ContextManager.EnabledByDefault()
+	if err != nil {
+		return config.ContextManagerConfig{}
+	}
+	return cfg.ContextManager
 }
 
 func claudeContextManagerPath(home string) string {
@@ -232,9 +235,9 @@ func servesHarnesses(address string) bool {
 // date when the gateway starts, so an upgrade needs no second setup. It changes
 // only the bridge registration. It returns one content-free line per client it
 // changed or could not change.
-func reconcileContextManager(home string, enabled bool) []string {
+func reconcileContextManager(home string, settings config.ContextManagerConfig) []string {
 	var lines []string
-	report := func(name string, changed bool, err error) {
+	report := func(name string, enabled, changed bool, err error) {
 		switch {
 		case err != nil:
 			lines = append(lines, fmt.Sprintf("%s could not be updated for %s; run `mindctl --%s`", contextManagerName, name, name))
@@ -247,6 +250,7 @@ func reconcileContextManager(home string, enabled bool) []string {
 
 	if state, err := claudeState(home); err == nil && state == harnessConnected {
 		changed := false
+		enabled := settings.EnabledByDefault()
 		err := editClaudeSettings(home, func(settings *orderedObject) (bool, error) {
 			var installErr error
 			_, err := editClaudeEnvObject(settings, func(env *orderedObject) bool {
@@ -259,12 +263,12 @@ func reconcileContextManager(home string, enabled bool) []string {
 			})
 			return changed, errors.Join(err, installErr)
 		})
-		report("claude", changed, err)
+		report("claude", enabled, changed, err)
 	}
 
 	if state, err := codexState(home); err == nil && state == harnessConnected {
 		document, err := readCodexDocument(home)
-		changed := false
+		changed, enabled := false, settings.EnabledForCodex()
 		if err == nil {
 			before := strings.Join(document.lines, "\n")
 			if enabled {
@@ -276,7 +280,7 @@ func reconcileContextManager(home string, enabled bool) []string {
 				err = document.write(requireCodexRouted)
 			}
 		}
-		report("codex", changed, err)
+		report("codex", enabled, changed, err)
 	}
 
 	return lines
@@ -288,7 +292,7 @@ func contextManagerStatus(home string) []string {
 		if ok {
 			return fmt.Sprintf("✓ %s: %s is registered", name, contextManagerName)
 		}
-		return fmt.Sprintf("• %s: not registered; run `mindctl --%s`", name, setup)
+		return fmt.Sprintf("• %s: not registered; %s", name, setup)
 	}
 
 	claude := false
@@ -311,8 +315,8 @@ func contextManagerStatus(home string) []string {
 	}
 
 	return []string{
-		registered("Claude Code", claude, "claude"),
-		registered("Codex", codex, "codex"),
+		registered("Claude Code", claude, "run `mindctl --claude`"),
+		registered("Codex", codex, "optional: set `codex: true` under `context_manager` and run `mindctl --codex`"),
 		"• Cursor: unsupported; tool results are always sent in full because Mindctl cannot verify which session a Cursor request belongs to",
 	}
 }

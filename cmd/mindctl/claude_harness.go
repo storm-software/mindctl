@@ -169,7 +169,7 @@ func setupClaude(home string) (actionResult, error) {
 				cacheManager = "skipped mindctl-cache-manager"
 			}
 			var contextErr error
-			if contextManagerEnabled() {
+			if contextManagerSettings().EnabledByDefault() {
 				contextManager, _, contextErr = installClaudeContextManager(home, env)
 			} else {
 				_, contextErr = uninstallClaudeContextManager(home, env)

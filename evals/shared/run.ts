@@ -71,7 +71,7 @@ const runCase = async (entry: Case, mode: Mode, sample: number, model: string, p
     ".codex/config.toml": [
       `model = "${model}"`, `model_provider = "mindctl"`, `model_reasoning_effort = "${effort}"`, `approval_policy = "never"`, `sandbox_mode = "workspace-write"`,
       `[model_providers.mindctl]`, `name = "Mindctl"`, `base_url = "http://127.0.0.1:${port}/v1"`, `wire_api = "responses"`, `env_http_headers = { "X-Mindctl-Token" = "MINDCTL_GATEWAY_TOKEN" }`,
-      // What setup installs, except for the port. Without the feature there is no bridge.
+      // What setup installs with `context_manager.codex` set, except for the port. Without the feature there is no bridge.
       ...(shortening
         ? [`[mcp_servers.mindctl-context-manager]`, `command = "${binary}"`, `args = ["context", "serve", "--url", "http://127.0.0.1:${port}"]`, `env_vars = ["MINDCTL_GATEWAY_TOKEN"]`, `default_tools_approval_mode = "approve"`]
         : []),

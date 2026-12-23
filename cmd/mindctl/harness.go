@@ -67,7 +67,7 @@ var harnesses = []harness{
 	{
 		ID:          "codex",
 		Name:        "Codex",
-		Description: "patches ~/.codex/config.toml and adds status, toggle, and cache hooks and mindctl-context-manager",
+		Description: "patches ~/.codex/config.toml and adds status, toggle, and cache hooks",
 		State:       codexState,
 		Setup:       setupCodex,
 		Off:         offCodex,
