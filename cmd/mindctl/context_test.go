@@ -248,6 +248,7 @@ func TestContextDoctor(t *testing.T) {
 	if _, err := runSetupCommand(t, "", "--claude", "--codex"); err != nil {
 		t.Fatal(err)
 	}
+	reconcileContextManager(home, config.ContextManagerConfig{Codex: true})
 	if status := strings.Join(contextManagerStatus(home), "\n"); !strings.Contains(status, "✓ Claude Code") || !strings.Contains(status, "✓ Codex") {
 		t.Fatalf("status = %s", status)
 	}
@@ -258,15 +259,46 @@ func TestContextDoctor(t *testing.T) {
 	}
 }
 
+// optInCodex writes a user config that gives Codex the bridge.
+func optInCodex(t *testing.T, home string) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	writeHomeFile(t, home, "config/mindctl/config.yaml", "context_manager:\n  codex: true\n")
+}
+
+func TestContextManagerIsOptInForCodex(t *testing.T) {
+	home := setupHome(t)
+	output, err := runSetupCommand(t, "", "--claude", "--codex")
+	if err != nil || strings.Count(output, "skipped mindctl-context-manager") != 1 {
+		t.Fatalf("setup = %q, %v", output, err)
+	}
+	before := readHomeFile(t, home, ".codex/config.toml")
+	if strings.Contains(before, "context-manager") || !strings.Contains(readHomeFile(t, home, ".claude/settings.json"), claudeContextManagerPath(home)) {
+		t.Fatalf("default setup: codex config = %s", before)
+	}
+
+	// 0.1.70 registered it for Codex by default; a gateway start undoes that.
+	if lines := reconcileContextManager(home, config.ContextManagerConfig{Codex: true}); len(lines) != 1 || !strings.Contains(lines[0], "registered for codex") {
+		t.Fatalf("opt-in = %v", lines)
+	}
+	if lines := reconcileContextManager(home, config.ContextManagerConfig{}); len(lines) != 1 || !strings.Contains(lines[0], "removed from codex") {
+		t.Fatalf("upgrade = %v", lines)
+	}
+	if after := readHomeFile(t, home, ".codex/config.toml"); strings.TrimSpace(after) != strings.TrimSpace(before) {
+		t.Fatalf("codex config = %s\nwant %s", after, before)
+	}
+}
+
 func TestContextManagerSetupUpgradeAndTeardown(t *testing.T) {
 	home := setupHome(t)
+	optInCodex(t, home)
 	const claudeBefore = `{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:8080","CLAUDE_CODE_PLUGIN_DIRS":"/user/plugin"},"model":"opus"}`
 	const codexBefore = "model_provider = \"mindctl\"\n\n[model_providers.mindctl]\nbase_url = \"http://127.0.0.1:8080/v1\"\n\n[mcp_servers.mine]\ncommand = \"mine\"\n"
 	writeHomeFile(t, home, ".claude/settings.json", claudeBefore)
 	writeHomeFile(t, home, ".codex/config.toml", codexBefore)
 
 	// Upgrade: a gateway start registers the bridge once, and only that.
-	if lines := reconcileContextManager(home, true); len(lines) != 2 {
+	if lines := reconcileContextManager(home, config.ContextManagerConfig{Codex: true}); len(lines) != 2 {
 		t.Fatalf("reconcile = %v", lines)
 	}
 	claude, codex := readHomeFile(t, home, ".claude/settings.json"), readHomeFile(t, home, ".codex/config.toml")
@@ -276,7 +308,7 @@ func TestContextManagerSetupUpgradeAndTeardown(t *testing.T) {
 	if !strings.HasPrefix(codex, codexBefore) || strings.Count(codex, "[mcp_servers.mindctl-context-manager]") != 1 || strings.Contains(codex, "hooks") {
 		t.Fatalf("codex config = %s", codex)
 	}
-	if lines := reconcileContextManager(home, true); len(lines) != 0 {
+	if lines := reconcileContextManager(home, config.ContextManagerConfig{Codex: true}); len(lines) != 0 {
 		t.Fatalf("second reconcile = %v", lines)
 	}
 
@@ -312,21 +344,22 @@ func TestContextManagerSetupUpgradeAndTeardown(t *testing.T) {
 		t.Fatalf("plugin directory remains: %v", err)
 	}
 	// Disconnected clients are never touched at startup.
-	if lines := reconcileContextManager(home, true); len(lines) != 0 || readHomeFile(t, home, ".codex/config.toml") != codex {
+	if lines := reconcileContextManager(home, config.ContextManagerConfig{Codex: true}); len(lines) != 0 || readHomeFile(t, home, ".codex/config.toml") != codex {
 		t.Fatalf("reconcile changed a disconnected client: %v", lines)
 	}
 }
 
 func TestContextManagerOptOutAndUserEntries(t *testing.T) {
 	home := setupHome(t)
+	optInCodex(t, home)
 	if _, err := runSetupCommand(t, "", "--claude", "--codex"); err != nil {
 		t.Fatal(err)
 	}
-	if lines := reconcileContextManager(home, false); len(lines) != 2 {
+	disabled := false
+	if lines := reconcileContextManager(home, config.ContextManagerConfig{Enabled: &disabled, Codex: true}); len(lines) != 2 {
 		t.Fatalf("opt-out reconcile = %v", lines)
 	}
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
-	writeHomeFile(t, home, "config/mindctl/config.yaml", "context_manager:\n  enabled: false\n")
+	writeHomeFile(t, home, "config/mindctl/config.yaml", "context_manager:\n  enabled: false\n  codex: true\n")
 	output, err := runSetupCommand(t, "", "--claude", "--codex")
 	if err != nil || strings.Count(output, "skipped mindctl-context-manager") != 2 {
 		t.Fatalf("setup = %q, %v", output, err)

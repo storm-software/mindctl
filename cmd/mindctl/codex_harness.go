@@ -229,7 +229,7 @@ func setupCodex(home string) (actionResult, error) {
 	)
 	document.addProvider()
 	contextManager := "skipped " + contextManagerName
-	if contextManagerEnabled() {
+	if contextManagerSettings().EnabledForCodex() {
 		if contextManager, err = document.addContextManager(); err != nil {
 			return actionResult{}, err
 		}

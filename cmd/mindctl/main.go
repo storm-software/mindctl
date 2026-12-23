@@ -1323,7 +1323,7 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 	}
 
 	if home, err := userHome(); err == nil && servesHarnesses(listener.Addr().String()) {
-		for _, line := range reconcileContextManager(home, cfg.ContextManager.EnabledByDefault()) {
+		for _, line := range reconcileContextManager(home, cfg.ContextManager) {
 			logger.Print(line)
 		}
 	}

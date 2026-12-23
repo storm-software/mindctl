@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "name": "evals",
+  "projectType": "library",
+  "sourceRoot": "evals",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "inputs": ["default"],
+      "options": { "command": "node --test \"evals/**/*.test.ts\"" }
+    }
+  }
+}

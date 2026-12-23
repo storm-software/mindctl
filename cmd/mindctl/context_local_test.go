@@ -199,7 +199,7 @@ func TestContextHooksAreOptInAndSilentElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A gateway start rewrites the plugin and must keep them.
-	reconcileContextManager(home, true)
+	reconcileContextManager(home, config.ContextManagerConfig{})
 	if got := readHomeFile(t, home, manifest); !strings.Contains(got, "PostToolUse") || !strings.Contains(got, "context hook") {
 		t.Fatalf("manifest = %s", got)
 	}

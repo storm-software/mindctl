@@ -75,10 +75,13 @@ func (c HeadroomConfig) ModeValue() string {
 }
 
 // ContextManagerConfig controls keeping large tool results searchable outside the
-// model prompt. It is on unless Enabled is explicitly false. Limits are
-// pointers so an explicit zero is rejected instead of read as unset.
+// model prompt. It is on for Claude Code unless Enabled is explicitly false, and
+// for Codex only when Codex is also set. Limits are pointers so an explicit zero is rejected instead of read as unset.
 type ContextManagerConfig struct {
 	Enabled *bool `yaml:"enabled"`
+	// Codex installs the bridge for Codex. It is off by default because Codex
+	// reads files through its shell, so few of its results can be shortened.
+	Codex bool `yaml:"codex"`
 	// DisabledClients lists authenticated client IDs that are exempt.
 	DisabledClients   []string       `yaml:"disabled_clients"`
 	ThresholdTokens   *int64         `yaml:"threshold_tokens"`
@@ -99,6 +102,10 @@ type ContextManagerLimits struct {
 
 // EnabledByDefault reports the global setting.
 func (c ContextManagerConfig) EnabledByDefault() bool { return c.Enabled == nil || *c.Enabled }
+
+// EnabledForCodex reports whether Codex gets the bridge. Without one its tool
+// results are always sent in full.
+func (c ContextManagerConfig) EnabledForCodex() bool { return c.EnabledByDefault() && c.Codex }
 
 // EnabledFor reports whether results from the authenticated client may be stored.
 func (c ContextManagerConfig) EnabledFor(clientID string) bool {

@@ -1112,14 +1112,17 @@ func TestContextManagerDefaultsAndOptOut(t *testing.T) {
 		enabled   bool
 		build     bool
 		threshold int64
+		codex     bool
 	}{
-		"omitted":     {"", true, true, 2048},
-		"empty":       {"context_manager:\n", true, true, 2048},
-		"empty map":   {"context_manager: {}\n", true, true, 2048},
-		"limits only": {"context_manager:\n  threshold_tokens: 4096\n", true, true, 4096},
-		"true":        {"context_manager:\n  enabled: true\n", true, true, 2048},
-		"false":       {"context_manager:\n  enabled: false\n", false, false, 2048},
-		"client":      {"context_manager:\n  disabled_clients: [build-bot]\n", true, false, 2048},
+		"codex":       {"context_manager:\n  codex: true\n", true, true, 2048, true},
+		"codex only":  {"context_manager:\n  enabled: false\n  codex: true\n", false, false, 2048, false},
+		"omitted":     {"", true, true, 2048, false},
+		"empty":       {"context_manager:\n", true, true, 2048, false},
+		"empty map":   {"context_manager: {}\n", true, true, 2048, false},
+		"limits only": {"context_manager:\n  threshold_tokens: 4096\n", true, true, 4096, false},
+		"true":        {"context_manager:\n  enabled: true\n", true, true, 2048, false},
+		"false":       {"context_manager:\n  enabled: false\n", false, false, 2048, false},
+		"client":      {"context_manager:\n  disabled_clients: [build-bot]\n", true, false, 2048, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg, err := load(tt.section)
@@ -1127,7 +1130,7 @@ func TestContextManagerDefaultsAndOptOut(t *testing.T) {
 				t.Fatal(err)
 			}
 			mode := cfg.ContextManager
-			if mode.EnabledByDefault() != tt.enabled || mode.EnabledFor("build-bot") != tt.build || mode.EnabledFor("Build-Bot") != tt.enabled {
+			if mode.EnabledByDefault() != tt.enabled || mode.EnabledForCodex() != tt.codex || mode.EnabledFor("build-bot") != tt.build || mode.EnabledFor("Build-Bot") != tt.enabled {
 				t.Fatalf("policy = %+v", mode)
 			}
 			want := ContextManagerLimits{

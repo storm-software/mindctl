@@ -15,9 +15,9 @@ on:
           - router-package
   push:
     branches:
-      - main
-      - next
-      - experimental
+      - "main"
+      - "next"
+      - "experimental"
     tags:
       - "v*"
   pull_request:
@@ -37,6 +37,10 @@ on:
       - "pnpm-lock.yaml"
       - ".github/workflows/release.yml"
       - "README.md"
+    branches:
+      - "main"
+      - "next"
+      - "experimental"
 
 env:
   CI: true
