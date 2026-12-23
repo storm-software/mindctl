@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.71](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.71) (12/23/2026)
+
+### Features
+
+- **mindctl:** Make the context manager opt-in for Codex ([768db56](https://github.com/storm-software/mindctl/commit/768db56))
+
 ## [0.1.70](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.70) (12/23/2026)
 
 ### Miscellaneous
