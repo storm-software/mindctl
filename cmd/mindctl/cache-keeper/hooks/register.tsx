@@ -2,7 +2,24 @@
 // and turns "handoff → /clear → paste → send" into two button presses.
 // Every function that takes $ lives at the top of this file: the engine follows $ only there.
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
+import type {
+  CommandInfo,
+  CommandRunInput,
+  EngineInterface,
+  Frozen,
+  Next,
+  On,
+  PluginOptions,
+  Register,
+  RenderInput,
+  SessionCompactInput,
+  SessionEndInput,
+  SessionRateLimit,
+  SessionStartInput,
+  TurnCompleteInput,
+  TurnStartInput,
+} from 'claude-code'
+import type { CacheCalibration } from '../types'
 import {
   COMPACT_FLOOR_TOKENS,
   COMPACT_REGROW_TOKENS,
@@ -29,7 +46,7 @@ import {
   weightedUnits,
 } from './cache-math'
 import { LIMIT_LABEL, PHASE_COLOR, TONE_DOT_COLOR, autoCompactSummary, bandChips, headline, percentLeft } from './cache-view-model'
-import type { CachePhase, KeeperConfig, KeeperView, TtlSource } from './cache-view-model'
+import type { BandChip, CachePhase, CacheManagerConfig, CacheManagerView, TtlSource } from './cache-view-model'
 
 // Session state, held by the host in $.state so it survives hot reloads.
 const touchAtom = atom({ plugin: 'mindctl-cache-manager', key: 'touch' } as const, null)
@@ -73,7 +90,7 @@ const HANDOFF_PROMPT = [
 /** The TTL in force: the configured one, else what a gap proved, else 1h on a subscription and 5m off one. */
 async function resolveTtl(
   $: EngineInterface,
-  config: KeeperConfig,
+  config: CacheManagerConfig,
   rateLimits: SessionRateLimit[],
 ): Promise<{ ms: number; source: TtlSource }> {
   if (config.cacheTtl === '1h') return { ms: TTL_1H_MS, source: 'config' }
@@ -86,7 +103,7 @@ async function resolveTtl(
 }
 
 /** Reads state and the session's usage figures into one view; reading from a render subscribes it. */
-async function computeView($: EngineInterface, config: KeeperConfig): Promise<KeeperView> {
+async function computeView($: EngineInterface, config: CacheManagerConfig): Promise<CacheManagerView> {
   const ticked = await read($, nowAtom)
   const now = ticked > 0 ? ticked : await $.clock.now()
   const usage = await $.session.usage()
@@ -129,7 +146,7 @@ async function computeView($: EngineInterface, config: KeeperConfig): Promise<Ke
 }
 
 /** Moves the countdown, refreshes the status line, and warns once per cache cycle. */
-async function tick($: EngineInterface, config: KeeperConfig): Promise<void> {
+async function tick($: EngineInterface, config: CacheManagerConfig): Promise<void> {
   const now = await $.clock.now()
   await update($, nowAtom, () => now)
   const view = await computeView($, config)
@@ -162,12 +179,12 @@ async function compactNow($: EngineInterface): Promise<void> {
 }
 
 /** Starts the handoff turn; turn.complete captures its answer as the handoff text. */
-async function startHandoff($: EngineInterface, config: KeeperConfig): Promise<void> {
-  const names = (await $.command.list()).map(command => command.name)
+async function startHandoff($: EngineInterface, config: CacheManagerConfig): Promise<void> {
+  const names = (await $.command.list()).map((command: CommandInfo) => command.name)
   const wanted = config.handoffCommand.replace(/^\//, '')
   const command =
-    names.find(name => name === wanted) ??
-    names.find(name => name === 'context-handoff' || name.endsWith(':context-handoff'))
+    names.find((name: string) => name === wanted) ??
+    names.find((name: string) => name === 'context-handoff' || name.endsWith(':context-handoff'))
 
   await update($, handoffAtom, () => ({ status: 'pending', text: '' }))
   try {
@@ -196,7 +213,7 @@ async function clearAndContinue($: EngineInterface): Promise<void> {
  * Compacts between turns once the context reaches the point in force. A refusal or failure
  * waits for more context before trying again, so it never repeats every turn.
  */
-async function autoCompact($: EngineInterface, config: KeeperConfig): Promise<void> {
+async function autoCompact($: EngineInterface, config: CacheManagerConfig): Promise<void> {
   if (await read($, isRunningAtom)) return
   if ((await read($, handoffAtom)).status !== 'idle') return
   const view = await computeView($, config)
@@ -244,8 +261,8 @@ async function openPane($: EngineInterface): Promise<void> {
 
 // ---------------------------------------------------------------- hooks
 
-export const register: Register = (on, options) => {
-  const config: KeeperConfig = {
+export const register: Register = (on: On, options: PluginOptions) => {
+  const config: CacheManagerConfig = {
     cacheTtl: String(options.cacheTtl ?? 'auto'),
     warnMs: Math.max(1, Number(options.warnMinutes ?? 5)) * MINUTE_MS,
     inputPricePerMTok: Number(options.inputPricePerMTok ?? 0),
@@ -253,7 +270,7 @@ export const register: Register = (on, options) => {
     autoCompact: parseCompactSetting(String(options.autoCompact ?? 'auto')) ?? 'auto',
   }
 
-  on('session.start', async ($, e, next) => {
+  on('session.start', async ($: EngineInterface, e: Frozen<SessionStartInput>, next: Next<'session.start'>) => {
     await $.command.register({
       name: 'mindctl-cache-manager',
       description: 'Prompt-cache countdown and handoff: open, warm, compact, handoff, continue',
@@ -271,7 +288,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('command.run', { command: 'mindctl-cache-manager' }, async ($, e) => {
+  on('command.run', { command: 'mindctl-cache-manager' }, async ($: EngineInterface, e: Frozen<CommandRunInput>) => {
     const [first = '', ...rest] = e.args.trim().toLowerCase().split(/\s+/)
     const verb = first || 'open'
     if (verb === 'autocompact') {
@@ -293,7 +310,7 @@ export const register: Register = (on, options) => {
     return { text: `mindctl-cache-manager: ${verb}` }
   })
 
-  on('turn.start', async ($, e, next) => {
+  on('turn.start', async ($: EngineInterface, e: Frozen<TurnStartInput>, next: Next<'turn.start'>) => {
     const now = await $.clock.now()
     await update($, isRunningAtom, () => true)
     await update($, turnStartedAtAtom, () => now)
@@ -302,7 +319,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('turn.complete', async ($, e, next) => {
+  on('turn.complete', async ($: EngineInterface, e: Frozen<TurnCompleteInput>, next: Next<'turn.complete'>) => {
     const result = await next(e)
     const usage = await $.session.usage()
     const ttl = await resolveTtl($, config, usage.rateLimits)
@@ -311,7 +328,7 @@ export const register: Register = (on, options) => {
     // Every loop's requests feed the price calibration against the cost ledger.
     if (e.usage && costUsd !== undefined) {
       const units = weightedUnits(e.usage, ttl.ms)
-      await update($, calibrationAtom, prev => ({
+      await update($, calibrationAtom, (prev: CacheCalibration | null) => ({
         costStart: prev?.costStart ?? costUsd,
         units: (prev?.units ?? 0) + units,
       }))
@@ -360,13 +377,13 @@ export const register: Register = (on, options) => {
     return result
   })
 
-  on('session.compact', async ($, e, next) => {
+  on('session.compact', async ($: EngineInterface, e: Frozen<SessionCompactInput>, next: Next<'session.compact'>) => {
     const result = await next(e)
     if (result.skip !== undefined) return result
     if (result.usage) {
       const ttl = await resolveTtl($, config, (await $.session.usage()).rateLimits)
       const units = weightedUnits(result.usage, ttl.ms)
-      await update($, calibrationAtom, prev => (prev ? { ...prev, units: prev.units + units } : prev))
+      await update($, calibrationAtom, (prev: CacheCalibration | null) => (prev ? { ...prev, units: prev.units + units } : prev))
     }
     // The summarized conversation is a new prefix: nothing of it is cached until the next request.
     await update($, touchAtom, () => null)
@@ -376,7 +393,7 @@ export const register: Register = (on, options) => {
     return result
   })
 
-  on('session.end', async ($, e, next) => {
+  on('session.end', async ($: EngineInterface, e: Frozen<SessionEndInput>, next: Next<'session.end'>) => {
     if (e.reason === 'clear') {
       await update($, touchAtom, () => null)
       await update($, isRunningAtom, () => false)
@@ -388,7 +405,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($, e) => {
+  on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($: EngineInterface, e: RenderInput<'Pane'>) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const view = await computeView($, config)
     const handoff = await read($, handoffAtom)
@@ -411,7 +428,7 @@ export const register: Register = (on, options) => {
           Context {formatTokens(view.contextTokens)} / {formatTokens(view.contextWindow)}
           {view.contextPercent !== undefined ? ` (${view.contextPercent}%)` : ''}
         </Text>
-        {view.rateLimits.map(limit => (
+        {view.rateLimits.map((limit: SessionRateLimit) => (
           <Text>
             {LIMIT_LABEL[limit.kind] ?? limit.kind} {percentLeft(limit)}% left
             {formatUntil(limit.resetsAt, view.now) ? ` · resets in ${formatUntil(limit.resetsAt, view.now)}` : ''}
@@ -491,7 +508,7 @@ export const register: Register = (on, options) => {
     )
   })
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+  on('ui.render', { component: 'AbovePrompt' }, async ($: EngineInterface, e: RenderInput<'AbovePrompt'>, next: Next<'ui.render', RenderInput<'AbovePrompt'>>) => {
     if (e.props.hasSurvey) return next(e)
     const view = await computeView($, config)
     const handoff = await read($, handoffAtom)
@@ -526,7 +543,7 @@ export const register: Register = (on, options) => {
         */}
         <Box flexDirection="row" flexGrow={1} flexShrink={1} gap={2}>
           {[...bandChips(view), ...(handoff.status === 'pending' ? [{ text: 'handoff running…', tone: 'warn' as const }] : [])].map(
-            chip => (
+            (chip: BandChip) => (
               <Box flexDirection="row" flexShrink={0}>
                 {TONE_DOT_COLOR[chip.tone] && <Text color={TONE_DOT_COLOR[chip.tone]}>● </Text>}
                 <Text dimColor>{chip.text}</Text>
