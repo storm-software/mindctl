@@ -89,9 +89,9 @@ Implementation notes:
 
 ### 3. Define what counts as savings
 
-- [ ] Add table tests in `internal/savings/savings_test.go` for combined reductions, unknown usage, missing or invalid prices, malformed counts, zero reduction, negative routing and differing cache classes. Run `devenv shell -- go test ./internal/savings`.
-- [ ] In `internal/savings/savings.go` add `Input.ToolContext` using the existing `Compression` count shape. Add `ToolTokensBefore`, `ToolTokensSaved` and `ToolSavings` to `Record`. Preserve existing baseline selection, observed usage, cache pricing and per-request charges. Retain valid counts even when the served price is missing. Unknown usage allows a measured reduction estimate but contributes zero routing savings.
-- [ ] Apply the following contract in `Compute` and both `TotalSavings()` methods (record and storage totals). Rerun the focused tests.
+- [x] Add table tests in `internal/savings/savings_test.go` for combined reductions, unknown usage, missing or invalid prices, malformed counts, zero reduction, negative routing and differing cache classes. Run `devenv shell -- go test ./internal/savings`.
+- [x] In `internal/savings/savings.go` add `Input.ToolContext` using the existing `Compression` count shape. Add `ToolTokensBefore`, `ToolTokensSaved` and `ToolSavings` to `Record`. Preserve existing baseline selection, observed usage, cache pricing and per-request charges. Retain valid counts even when the served price is missing. Unknown usage allows a measured reduction estimate but contributes zero routing savings.
+- [x] Apply the following contract in `Compute` and both `TotalSavings()` methods (record and storage totals). Rerun the focused tests.
 
 | Quantity | Definition |
 | --- | --- |

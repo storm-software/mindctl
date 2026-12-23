@@ -200,13 +200,17 @@ type SavingsTotals struct {
 	ActualCost, BaselineCost                        float64
 	CompressionTokensBefore, CompressionTokensSaved int64
 	CompressionSavings                              float64
+	ToolTokensBefore, ToolTokensSaved               int64
+	ToolSavings                                     float64
 }
 
 // RoutingSavings is negative when served models cost more than baselines.
 func (t SavingsTotals) RoutingSavings() float64 { return t.BaselineCost - t.ActualCost }
 
-// TotalSavings adds routing and compression savings.
-func (t SavingsTotals) TotalSavings() float64 { return t.RoutingSavings() + t.CompressionSavings }
+// TotalSavings adds routing, tool context and compression savings.
+func (t SavingsTotals) TotalSavings() float64 {
+	return t.RoutingSavings() + t.ToolSavings + t.CompressionSavings
+}
 
 // Add accumulates other into t.
 func (t *SavingsTotals) Add(other SavingsTotals) {
@@ -221,6 +225,9 @@ func (t *SavingsTotals) Add(other SavingsTotals) {
 	t.CompressionTokensBefore += other.CompressionTokensBefore
 	t.CompressionTokensSaved += other.CompressionTokensSaved
 	t.CompressionSavings += other.CompressionSavings
+	t.ToolTokensBefore += other.ToolTokensBefore
+	t.ToolTokensSaved += other.ToolTokensSaved
+	t.ToolSavings += other.ToolSavings
 }
 
 // ModelSavings is the savings total for one serving model.
