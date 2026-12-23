@@ -24,7 +24,7 @@ func TestSetupClaudeInstallsCacheKeeper(t *testing.T) {
 		}
 	}
 
-	dirs := "/mods/mine" + string(os.PathListSeparator) + claudeCacheKeeperPath(home)
+	dirs := "/mods/mine" + string(os.PathListSeparator) + claudeCacheKeeperPath(home) + string(os.PathListSeparator) + claudeContextManagerPath(home)
 	if got := readHomeFile(t, home, ".claude/settings.json"); !strings.Contains(got, `"CLAUDE_CODE_PLUGIN_DIRS": "`+dirs+`"`) {
 		t.Fatalf("settings:\n%s", got)
 	}
@@ -46,6 +46,41 @@ func TestSetupClaudeInstallsCacheKeeper(t *testing.T) {
 	}
 	if _, err := os.Stat(claudeCacheKeeperPath(home)); !os.IsNotExist(err) {
 		t.Fatalf("mindctl-cache-manager remains: %v", err)
+	}
+}
+
+func TestSetupClaudeSkipsDisabledCacheManager(t *testing.T) {
+	home := setupHome(t)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	writeHomeFile(t, home, "config/mindctl/config.yaml", "cache_manager:\n  enabled: false\n")
+	writeHomeFile(t, home, ".claude/settings.json", "{}\n")
+
+	output, err := runSetupCommand(t, "", "--claude")
+	if err != nil || !strings.Contains(output, "skipped mindctl-cache-manager") {
+		t.Fatalf("setup = %q, %v", output, err)
+	}
+	if strings.Contains(readHomeFile(t, home, ".claude/settings.json"), claudeCacheKeeperPath(home)) {
+		t.Fatal("disabled cache manager was registered")
+	}
+	if _, err := os.Stat(claudeCacheKeeperPath(home)); !os.IsNotExist(err) {
+		t.Fatalf("disabled cache manager was installed: %v", err)
+	}
+}
+
+func TestSetupCodexSkipsDisabledCacheManager(t *testing.T) {
+	home := setupHome(t)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	writeHomeFile(t, home, "config/mindctl/config.yaml", "cache_manager:\n  disabled_clients: [codex]\n")
+
+	output, err := runSetupCommand(t, "", "--codex")
+	if err != nil || !strings.Contains(output, "skipped mindctl-cache-manager") {
+		t.Fatalf("setup = %q, %v", output, err)
+	}
+	if _, err := os.Stat(codexCachePath(home)); !os.IsNotExist(err) {
+		t.Fatalf("disabled cache hook was installed: %v", err)
+	}
+	if strings.Contains(readHomeFile(t, home, ".codex/config.toml"), "codex-cache.sh") {
+		t.Fatal("disabled cache hook was registered")
 	}
 }
 

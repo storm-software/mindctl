@@ -140,6 +140,23 @@ func (db *DB) DeleteContextSources(ctx context.Context, scope storage.ContextSco
 	return err
 }
 
+// DeleteContextWorkspace deletes the client's sources in the scope's workspace,
+// whatever session stored them.
+func (db *DB) DeleteContextWorkspace(ctx context.Context, scope storage.ContextScope) error {
+	_, err := db.deleteContextSources(ctx, "DELETE FROM context_sources WHERE client_id = ? AND workspace_key = ?", contextScopeArgs(scope)[:2]...)
+	return err
+}
+
+// ContextSourceStats counts the scope's live sources and their text bytes.
+func (db *DB) ContextSourceStats(ctx context.Context, scope storage.ContextScope, now time.Time) (sources, bytes int64, err error) {
+	err = db.db.QueryRowContext(ctx, "SELECT COUNT(*), COALESCE(SUM(bytes), 0) FROM context_sources WHERE"+contextScopeWhere+" AND expires_at > ?",
+		append(contextScopeArgs(scope), now.UnixNano())...).Scan(&sources, &bytes)
+	if err != nil {
+		return 0, 0, failure("measure context sources", err)
+	}
+	return sources, bytes, nil
+}
+
 // DeleteExpiredContextSources deletes sources that expired at or before now and
 // returns the count.
 func (db *DB) DeleteExpiredContextSources(ctx context.Context, now time.Time) (int64, error) {

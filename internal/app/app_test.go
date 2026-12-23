@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/storm-software/mindctl/internal/classifier"
+	"github.com/storm-software/mindctl/internal/api"
 	"github.com/storm-software/mindctl/internal/config"
 	"github.com/storm-software/mindctl/internal/contentcrypto"
 	"github.com/storm-software/mindctl/internal/domain"
@@ -896,18 +897,30 @@ func TestFiniteRetentionMaintenanceDeletesOnlyEncryptedContent(t *testing.T) {
 	}
 }
 
-func TestZeroRetentionDoesNotStartMaintenance(t *testing.T) {
+func TestZeroRetentionOnlyExpiresContextSources(t *testing.T) {
 	cfg, env := fixture(t)
 	disabled := false
 	cfg.Routing.Session.Enabled = &disabled
+	// Sources stored before an opt-out must still expire.
+	cfg.ContextManager.Enabled = &disabled
 	clock := newManualRetentionClock(time.Date(2026, 9, 21, 15, 0, 0, 0, time.UTC))
-	a, err := newWithLookupWithMaintenance(context.Background(), cfg, lookup(env), retentionMaintenanceOptions{Clock: clock})
+	completed := make(chan error, 1)
+	unexpected := func(context.Context, time.Duration, time.Time) (int64, error) {
+		return 0, errors.New("unlimited retention deleted content or sessions")
+	}
+	contexts := 0
+	a, err := newWithLookupWithMaintenance(context.Background(), cfg, lookup(env), retentionMaintenanceOptions{
+		Clock: clock, DeleteExpiredContent: unexpected, DeleteExpiredSessions: unexpected,
+		DeleteExpiredContexts: func(context.Context, time.Time) (int64, error) { contexts++; return 0, nil },
+		OnCycleComplete:       func(err error) { completed <- err },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = a.Close() })
-	if a.maintenance != nil || clock.newTickerCalls != 0 {
-		t.Fatalf("unlimited retention started maintenance: maintenance=%v ticks=%d", a.maintenance, clock.newTickerCalls)
+	clock.Tick()
+	if err := <-completed; err != nil || contexts != 1 {
+		t.Fatalf("cycle error=%v context expirations=%d", err, contexts)
 	}
 }
 
@@ -1492,5 +1505,55 @@ func TestManagementAllowsListedDashboardOrigins(t *testing.T) {
 	// The inference API never gains a CORS grant.
 	if got := send(http.MethodOptions, "/v1/chat/completions", "https://dashboard.example.test", ""); got.Header().Get("Access-Control-Allow-Origin") != "" {
 		t.Fatal("inference route was granted")
+	}
+}
+
+// The bridge token must bind at the gateway and never reach a provider.
+func TestContextBridgeTokenIsStrippedBeforeProviders(t *testing.T) {
+	const token = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
+	upstream := make(chan string, 4)
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		upstream <- string(body)
+		http.Error(w, `{"error":{"message":"stop"}}`, http.StatusBadRequest)
+	}))
+	defer provider.Close()
+	cfg, env := fixture(t)
+	cfg.Providers[0].BaseURL = provider.URL
+	a, err := newWithLookup(context.Background(), cfg, lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.Close() })
+	post := func(path, body string) int {
+		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		request.Header.Set("Authorization", "Bearer private-gateway-token")
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set(api.ContextTokenHeader, token)
+		recorder := httptest.NewRecorder()
+		a.Handler().ServeHTTP(recorder, request)
+		return recorder.Code
+	}
+	if status := post("/v1/mindctl/context/bind", `{"workspace":"w"}`); status != http.StatusOK {
+		t.Fatalf("bind = %d", status)
+	}
+	description := `"description":"Retrieve` + api.ContextMarker(token) + `","parameters":{"type":"object","properties":{}}`
+	for path, body := range map[string]string{
+		"/v1/responses":         `{"model":"first","input":"hi","tools":[{"type":"function","name":"ctx_search",` + description + `}]}`,
+		"/v1/chat/completions":  `{"model":"first","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"ctx_search",` + description + `}}]}`,
+		"/v1/responses/compact": `{"model":"first","input":"hi","tools":[{"type":"function","name":"ctx_search",` + description + `}]}`,
+	} {
+		post(path, body)
+		select {
+		case got := <-upstream:
+			if !strings.Contains(got, "ctx_search") || !strings.Contains(got, "Retrieve") || strings.Contains(got, token) || strings.Contains(got, "mindctl-context") {
+				t.Fatalf("%s sent upstream: %s", path, got)
+			}
+		default:
+			t.Fatalf("%s did not reach the provider", path)
+		}
+		for len(upstream) > 0 {
+			<-upstream
+		}
 	}
 }

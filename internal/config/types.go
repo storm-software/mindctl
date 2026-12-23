@@ -42,7 +42,8 @@ type Config struct {
 	ClientAuth     ClientAuthConfig     `yaml:"client_auth"`
 	ClaudeMessages ClaudeMessagesConfig `yaml:"claude_messages"`
 	Headroom       HeadroomConfig       `yaml:"headroom"`
-	ContextMode    ContextModeConfig    `yaml:"context_mode"`
+	ContextManager ContextManagerConfig `yaml:"context_manager"`
+	CacheManager   CacheManagerConfig   `yaml:"cache_manager"`
 	Savings        SavingsConfig        `yaml:"savings"`
 	Classifier     ClassifierConfig     `yaml:"classifier"`
 	SQLite         SQLiteConfig         `yaml:"sqlite"`
@@ -73,10 +74,10 @@ func (c HeadroomConfig) ModeValue() string {
 	return c.Mode
 }
 
-// ContextModeConfig controls keeping large tool results searchable outside the
+// ContextManagerConfig controls keeping large tool results searchable outside the
 // model prompt. It is on unless Enabled is explicitly false. Limits are
 // pointers so an explicit zero is rejected instead of read as unset.
-type ContextModeConfig struct {
+type ContextManagerConfig struct {
 	Enabled *bool `yaml:"enabled"`
 	// DisabledClients lists authenticated client IDs that are exempt.
 	DisabledClients   []string       `yaml:"disabled_clients"`
@@ -89,24 +90,24 @@ type ContextModeConfig struct {
 	MaxSessionBytes *int64 `yaml:"max_session_bytes"`
 }
 
-// ContextModeLimits are the configured context mode limits with defaults applied.
-type ContextModeLimits struct {
+// ContextManagerLimits are the configured context manager limits with defaults applied.
+type ContextManagerLimits struct {
 	ThresholdTokens, ReplacementTokens, SearchTokens int64
 	Retention                                        time.Duration
 	MaxSourceBytes, MaxSessionBytes                  int64
 }
 
 // EnabledByDefault reports the global setting.
-func (c ContextModeConfig) EnabledByDefault() bool { return c.Enabled == nil || *c.Enabled }
+func (c ContextManagerConfig) EnabledByDefault() bool { return c.Enabled == nil || *c.Enabled }
 
 // EnabledFor reports whether results from the authenticated client may be stored.
-func (c ContextModeConfig) EnabledFor(clientID string) bool {
+func (c ContextManagerConfig) EnabledFor(clientID string) bool {
 	return c.EnabledByDefault() && !slices.Contains(c.DisabledClients, clientID)
 }
 
 // Limits returns the configured limits, using the default for each omitted one.
-func (c ContextModeConfig) Limits() ContextModeLimits {
-	return ContextModeLimits{
+func (c ContextManagerConfig) Limits() ContextManagerLimits {
+	return ContextManagerLimits{
 		ThresholdTokens:   valueOr(c.ThresholdTokens, 2048),
 		ReplacementTokens: valueOr(c.ReplacementTokens, 256),
 		SearchTokens:      valueOr(c.SearchTokens, 1024),
@@ -123,19 +124,42 @@ func valueOr[T any](value *T, fallback T) T {
 	return *value
 }
 
-func (c ContextModeConfig) validate() error {
+func (c ContextManagerConfig) validate() error {
 	limits := c.Limits()
 	var errs []error
 	if min(limits.ThresholdTokens, limits.ReplacementTokens, limits.SearchTokens, int64(limits.Retention), limits.MaxSourceBytes, limits.MaxSessionBytes) <= 0 {
-		errs = append(errs, errors.New("context_mode limits must be positive"))
+		errs = append(errs, errors.New("context_manager limits must be positive"))
 	}
 	if limits.ReplacementTokens >= limits.ThresholdTokens {
-		errs = append(errs, errors.New("context_mode replacement_tokens must be below threshold_tokens"))
+		errs = append(errs, errors.New("context_manager replacement_tokens must be below threshold_tokens"))
 	}
 	if slices.Contains(c.DisabledClients, "") {
-		errs = append(errs, errors.New("context_mode disabled_clients must not contain an empty client ID"))
+		errs = append(errs, errors.New("context_manager disabled_clients must not contain an empty client ID"))
 	}
 	return errors.Join(errs...)
+}
+
+// CacheManagerConfig controls the mindctl-cache-manager plugin and hooks that
+// keep provider prompt caches warm. It is on unless Enabled is explicitly false.
+type CacheManagerConfig struct {
+	Enabled *bool `yaml:"enabled"`
+	// DisabledClients lists harness IDs (claude, codex) that are exempt.
+	DisabledClients []string `yaml:"disabled_clients"`
+}
+
+// EnabledByDefault reports the global setting.
+func (c CacheManagerConfig) EnabledByDefault() bool { return c.Enabled == nil || *c.Enabled }
+
+// EnabledFor reports whether cache manager may run for the named client.
+func (c CacheManagerConfig) EnabledFor(clientID string) bool {
+	return c.EnabledByDefault() && !slices.Contains(c.DisabledClients, clientID)
+}
+
+func (c CacheManagerConfig) validate() error {
+	if slices.Contains(c.DisabledClients, "") {
+		return errors.New("cache_manager disabled_clients must not contain an empty client ID")
+	}
+	return nil
 }
 
 // SavingsConfig controls how token usage savings are estimated. BaselineModel
@@ -557,7 +581,8 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 		errs = append(errs, fmt.Errorf("headroom mode must be cache or token: %s", cfg.Headroom.Mode))
 	}
 
-	errs = append(errs, cfg.ContextMode.validate())
+	errs = append(errs, cfg.ContextManager.validate())
+	errs = append(errs, cfg.CacheManager.validate())
 
 	requireEnv := func(label, name string) {
 		value, ok := getenv(name)

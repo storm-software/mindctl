@@ -154,14 +154,28 @@ func setClaudeRouterURL(env *orderedObject) {
 }
 
 // setupClaude points Claude Code's global settings at the router and adds
-// the Mindctl statusline and the mindctl-cache-manager mod unless the user has their own.
+// the Mindctl statusline and the mindctl-cache-manager and
+// mindctl-context-manager plugins unless the user has their own.
 func setupClaude(home string) (actionResult, error) {
-	previous, statusline, cacheKeeper := "", "", ""
+	previous, statusline, cacheKeeper, contextManager := "", "", "", ""
 	err := editClaudeSettings(home, func(settings *orderedObject) (bool, error) {
 		var installErr error
 		if _, err := editClaudeEnvObject(settings, func(env *orderedObject) bool {
 			previous = claudeBaseURL(env)
-			cacheKeeper, installErr = installClaudeCacheKeeper(home, settings, env)
+			if cacheManagerEnabled("claude") {
+				cacheKeeper, installErr = installClaudeCacheKeeper(home, settings, env)
+			} else {
+				_, installErr = uninstallClaudeCacheKeeper(home, env)
+				cacheKeeper = "skipped mindctl-cache-manager"
+			}
+			var contextErr error
+			if contextManagerEnabled() {
+				contextManager, _, contextErr = installClaudeContextManager(home, env)
+			} else {
+				_, contextErr = uninstallClaudeContextManager(home, env)
+				contextManager = "skipped " + contextManagerName
+			}
+			installErr = errors.Join(installErr, contextErr)
 			setClaudeRouterURL(env)
 			return true
 		}); err != nil || installErr != nil {
@@ -185,7 +199,7 @@ func setupClaude(home string) (actionResult, error) {
 		message += fmt.Sprintf(" (was %s)", previous)
 	}
 
-	return actionResult{Changed: true, Message: message + "; " + statusline + "; " + cacheKeeper}, nil
+	return actionResult{Changed: true, Message: message + "; " + statusline + "; " + cacheKeeper + "; " + contextManager}, nil
 }
 
 // offClaude removes the router base URL so Claude Code talks to Anthropic
@@ -265,6 +279,8 @@ func uninstallClaude(home string) (actionResult, error) {
 		envChanged, err := editClaudeEnvObject(settings, func(env *orderedObject) bool {
 			var removed bool
 			removed, removeErr = uninstallClaudeCacheKeeper(home, env)
+			contextRemoved, contextErr := uninstallClaudeContextManager(home, env)
+			removed, removeErr = removed || contextRemoved, errors.Join(removeErr, contextErr)
 			if strings.TrimSuffix(claudeBaseURL(env), "/") != routerOrigin {
 				return removed
 			}

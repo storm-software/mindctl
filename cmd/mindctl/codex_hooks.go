@@ -183,11 +183,6 @@ func installCodexHelpers(home string, document *codexDocument) ([]string, error)
 				return nil, fmt.Errorf("write Codex directive hook: %w", err)
 			}
 
-			cache, err := writeManagedFile(cachePath, codexCacheMarker, []byte(codexCacheScript), 0700)
-			if err != nil {
-				return nil, fmt.Errorf("write Codex cache hook: %w", err)
-			}
-
 			registered := []string{statusPath}
 			hooks := []codexHook{{"SessionStart", statusPath}, {"Stop", statusPath}}
 			if directive == "" {
@@ -197,11 +192,23 @@ func installCodexHelpers(home string, document *codexDocument) ([]string, error)
 				hooks = append(hooks, codexHook{"UserPromptSubmit", directivePath})
 			}
 
-			if cache == "" {
-				notes = append(notes, fmt.Sprintf("left %s alone because mindctl did not write it", cachePath))
+			if !cacheManagerEnabled("codex") {
+				if _, err := removeManagedFile(cachePath, codexCacheMarker); err != nil {
+					return nil, fmt.Errorf("remove Codex cache hook: %w", err)
+				}
+				notes = append(notes, "skipped mindctl-cache-manager")
 			} else {
-				registered = append(registered, cachePath)
-				hooks = append(hooks, codexHook{"Stop", cachePath}, codexHook{"UserPromptSubmit", cachePath})
+				cache, err := writeManagedFile(cachePath, codexCacheMarker, []byte(codexCacheScript), 0700)
+				if err != nil {
+					return nil, fmt.Errorf("write Codex cache hook: %w", err)
+				}
+
+				if cache == "" {
+					notes = append(notes, fmt.Sprintf("left %s alone because mindctl did not write it", cachePath))
+				} else {
+					registered = append(registered, cachePath)
+					hooks = append(hooks, codexHook{"Stop", cachePath}, codexHook{"UserPromptSubmit", cachePath})
+				}
 			}
 
 			document.setTableKey("features", "hooks", "hooks = true", codexHooksFeatureMarker)

@@ -168,7 +168,7 @@ func newRootCommand(ctx context.Context, stdout, stderr io.Writer) *cobra.Comman
 		},
 	})
 
-	root.AddCommand(newConfigCommand())
+	root.AddCommand(newConfigCommand(), newContextCommand(ctx))
 	root.AddCommand(
 		newStatusCommand(settings),
 		newModelCommand(settings),
@@ -1313,6 +1313,12 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 		logger.Print("raw-content retention=unlimited; disk usage can grow without bound; review storage and governance requirements")
 	} else {
 		logger.Printf("raw-content retention=%s", cfg.SQLite.Retention)
+	}
+
+	if home, err := userHome(); err == nil {
+		for _, line := range reconcileContextManager(home, cfg.ContextManager.EnabledByDefault()) {
+			logger.Print(line)
+		}
 	}
 
 	logger.Printf("listening on %s", listener.Addr())

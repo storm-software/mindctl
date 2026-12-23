@@ -14,9 +14,10 @@ import (
 )
 
 var (
-	ErrDisabled = errors.New("contextmode: disabled for this client")
-	ErrInvalid  = errors.New("contextmode: invalid request")
-	ErrTooLarge = errors.New("contextmode: source is too large")
+	ErrDisabled      = errors.New("contextmode: disabled for this client")
+	ErrInvalid       = errors.New("contextmode: invalid request")
+	ErrTooLarge      = errors.New("contextmode: source is too large")
+	ErrTooManyLeases = errors.New("contextmode: too many live bridges")
 	// ErrCursor reports a malformed cursor, or one from another query or from
 	// before the searched sources changed. Search again without it.
 	ErrCursor = errors.New("contextmode: cursor is no longer valid")
@@ -51,15 +52,15 @@ type Page struct {
 	Next     string
 }
 
-// Store applies the context mode policy and limits to encrypted storage.
+// Store applies the context manager policy and limits to encrypted storage.
 type Store struct {
 	db     *sqlite.DB
-	cfg    config.ContextModeConfig
-	limits config.ContextModeLimits
+	cfg    config.ContextManagerConfig
+	limits config.ContextManagerLimits
 	now    func() time.Time
 }
 
-func New(db *sqlite.DB, cfg config.ContextModeConfig) *Store {
+func New(db *sqlite.DB, cfg config.ContextManagerConfig) *Store {
 	return &Store{db: db, cfg: cfg, limits: cfg.Limits(), now: time.Now}
 }
 
@@ -99,4 +100,21 @@ func (s *Store) Purge(ctx context.Context, scope Scope, handle string) error {
 		return err
 	}
 	return s.db.DeleteContextSources(ctx, scope, handle)
+}
+
+// PurgeWorkspace deletes the client's sources from every session in the
+// scope's workspace.
+func (s *Store) PurgeWorkspace(ctx context.Context, scope Scope) error {
+	if err := validScope(scope); err != nil {
+		return err
+	}
+	return s.db.DeleteContextWorkspace(ctx, scope)
+}
+
+// Stats counts the session's live sources and their text bytes.
+func (s *Store) Stats(ctx context.Context, scope Scope) (sources, bytes int64, err error) {
+	if err := validScope(scope); err != nil {
+		return 0, 0, err
+	}
+	return s.db.ContextSourceStats(ctx, scope, s.now())
 }

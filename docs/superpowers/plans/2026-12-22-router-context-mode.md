@@ -6,7 +6,7 @@
 
 **Architecture** The router owns result storage, retrieval, prompt reduction and accounting. A client-side MCP bridge gives agents access to stored results and optional local execution. Ship retrieval and accounting before enabling automatic replacement so the model can always recover omitted details.
 
-**Name** The client-side piece that `mindctl` installs (the MCP bridge registration and any Claude Code mod) is `mindctl-context-manager`, alongside `mindctl-cache-manager`. The YAML section stays `context_mode`.
+**Name** The client-side piece that `mindctl` installs (the MCP bridge registration and any Claude Code mod) is `mindctl-context-manager`, alongside `mindctl-cache-manager`. The YAML section is `context_manager`; read `context_mode` below as that name.
 
 **Tech stack** Go, existing SQLite migrations and content encryption, agent-side MCP, React dashboard.
 
@@ -73,11 +73,19 @@ Implementation notes: searches rebuild the index per call, so no plaintext index
 
 ### 2. Make recovery available to the agent
 
-- [ ] Add `internal/api/context_mode_test.go` and `cmd/mindctl/context_test.go`. Test authenticated round-trip, wrong workspace, forged session, expired handle, revoked bridge and an unrelated tool named `ctx_search`. No error should reveal another owner's source.
-- [ ] Wire `internal/api/context_mode.go` through `internal/app/app.go` using gateway authentication. Add scoped POST operations under `/v1/mindctl/context/` for binding, indexing supplied text, search, stats and purge. Bind a short-lived capability to the authenticated client, workspace and routing session via the trusted launcher. Carry it in private request metadata, strip it before forwarding or logging and require a live bridge lease plus an advertised retrieval tool. Disable rewriting for clients that cannot transport the binding.
-- [ ] Add `mindctl context serve` in `cmd/mindctl/context.go` as a local stdio MCP bridge. Expose `ctx_index`, `ctx_search`, `ctx_stats` and `ctx_purge`. Return snippets as untrusted tool data. Support source, session and authorized workspace purge with explicit scope. Keep stats for stored bytes, retrieval bytes and hits separate from priced attempt metrics. Include a doctor check that indexes, reads and deletes a synthetic source. Use Mindctl's normal release/update process for bridge upgrades.
-- [ ] In `cmd/mindctl/{harness,claude_harness,codex_harness,cursor_harness}.go` inventory each client's managed setup and startup capabilities. Automatically register and start the retrieval bridge for supported clients during normal managed setup and upgrade reconciliation. Use existing ownership and backup rules, avoid duplicate registrations, preserve user-managed entries and remove only Mindctl-owned changes on teardown. Test fresh setup, upgrade from a pre-feature configuration, repeated launch and teardown in `cmd/mindctl/harness_test.go`. Report clients lacking safe binding as unsupported in doctor output. Automatic retrieval grants no new permission to execute commands or install hooks.
-- [ ] Run `devenv shell -- go test ./internal/api ./cmd/mindctl` and exercise the bridge over stdio with a temporary database. Verify a second session cannot read the first session's handle even with identical search terms.
+- [x] Add `internal/api/context_mode_test.go` and `cmd/mindctl/context_test.go`. Test authenticated round-trip, wrong workspace, forged session, expired handle, revoked bridge and an unrelated tool named `ctx_search`. No error should reveal another owner's source.
+- [x] Wire `internal/api/context_mode.go` through `internal/app/app.go` using gateway authentication. Add scoped POST operations under `/v1/mindctl/context/` for binding, indexing supplied text, search, stats and purge. Bind a short-lived capability to the authenticated client, workspace and routing session via the trusted launcher. Carry it in private request metadata, strip it before forwarding or logging and require a live bridge lease plus an advertised retrieval tool. Disable rewriting for clients that cannot transport the binding.
+- [x] Add `mindctl context serve` in `cmd/mindctl/context.go` as a local stdio MCP bridge. Expose `ctx_index`, `ctx_search`, `ctx_stats` and `ctx_purge`. Return snippets as untrusted tool data. Support source, session and authorized workspace purge with explicit scope. Keep stats for stored bytes, retrieval bytes and hits separate from priced attempt metrics. Include a doctor check that indexes, reads and deletes a synthetic source. Use Mindctl's normal release/update process for bridge upgrades.
+- [x] In `cmd/mindctl/{harness,claude_harness,codex_harness,cursor_harness}.go` inventory each client's managed setup and startup capabilities. Automatically register and start the retrieval bridge for supported clients during normal managed setup and upgrade reconciliation. Use existing ownership and backup rules, avoid duplicate registrations, preserve user-managed entries and remove only Mindctl-owned changes on teardown. Test fresh setup, upgrade from a pre-feature configuration, repeated launch and teardown in `cmd/mindctl/harness_test.go`. Report clients lacking safe binding as unsupported in doctor output. Automatic retrieval grants no new permission to execute commands or install hooks.
+- [x] Run `devenv shell -- go test ./internal/api ./cmd/mindctl` and exercise the bridge over stdio with a temporary database. Verify a second session cannot read the first session's handle even with identical search terms.
+
+Implementation notes:
+
+- Binding does not use client session IDs, which are also sent to providers. Each bridge puts a random token in its `ctx_search` description. `api.BindContext` strips it from every authenticated JSON request and binds the request only when the tool definition names exactly one live bridge of that client. Task 5 reads the result with `contextmode.BindingFrom`.
+- A session is one bridge process, so resuming a conversation starts a new one. Clients resend full results, which are then stored again under new handles.
+- `mindctl serve` registers the bridge for clients already connected to the router, and removes it when `context_manager.enabled` is false.
+- Cursor is unsupported and always receives full results.
+- Checked against Claude Code 2.1.356 and Codex 0.177.4. Claude Code starts plugin servers only in trusted folders, and a one-shot `claude -p` can send its first request before the bridge connects. Both cases must pass through in task 5.
 
 ### 3. Define what counts as savings
 

@@ -20,7 +20,7 @@ import (
 
 var owner = Scope{ClientID: "client", Workspace: "/work/private-workspace", Session: "private-session"}
 
-func openStore(t *testing.T, cfg config.ContextModeConfig) (*Store, *time.Time, string) {
+func openStore(t *testing.T, cfg config.ContextManagerConfig) (*Store, *time.Time, string) {
 	t.Helper()
 	keyring, err := contentcrypto.New("active", map[string][]byte{"active": bytes.Repeat([]byte{4}, 32)})
 	if err != nil {
@@ -49,7 +49,7 @@ func put(t *testing.T, store *Store, scope Scope, callID, text string) string {
 
 func TestSourceScopeReplayAndExpiry(t *testing.T) {
 	ctx := context.Background()
-	store, now, path := openStore(t, config.ContextModeConfig{DisabledClients: []string{"build-bot"}})
+	store, now, path := openStore(t, config.ContextManagerConfig{DisabledClients: []string{"build-bot"}})
 	const text = "first line\nplaintext_sentinel_7731\nlast line\n"
 
 	handle := put(t, store, owner, "call-1", text)
@@ -133,7 +133,7 @@ func TestSourceScopeReplayAndExpiry(t *testing.T) {
 
 func TestSourceLimits(t *testing.T) {
 	source, session := int64(100), int64(150)
-	store, _, _ := openStore(t, config.ContextModeConfig{MaxSourceBytes: &source, MaxSessionBytes: &session})
+	store, _, _ := openStore(t, config.ContextManagerConfig{MaxSourceBytes: &source, MaxSessionBytes: &session})
 	first := put(t, store, owner, "1", strings.Repeat("a", 100))
 	for _, tt := range []struct {
 		text string
@@ -181,7 +181,7 @@ func TestSearchMiddleAndPage(t *testing.T) {
 	ctx := context.Background()
 	for _, budget := range []int64{1024, 50} {
 		t.Run(fmt.Sprint(budget), func(t *testing.T) {
-			store, _, _ := openStore(t, config.ContextModeConfig{SearchTokens: &budget})
+			store, _, _ := openStore(t, config.ContextManagerConfig{SearchTokens: &budget})
 			var b strings.Builder
 			for line := 1; line <= 3000; line++ {
 				switch line {
@@ -234,7 +234,7 @@ func TestSearchMiddleAndPage(t *testing.T) {
 
 func TestSearchMultipleQueriesAndCursors(t *testing.T) {
 	ctx := context.Background()
-	store, _, _ := openStore(t, config.ContextModeConfig{})
+	store, _, _ := openStore(t, config.ContextManagerConfig{})
 	put(t, store, owner, "a", strings.Repeat("alpha filler\n", 600))
 	beta := put(t, store, owner, "b", "beta result\n")
 
