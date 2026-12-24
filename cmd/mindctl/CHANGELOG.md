@@ -2,6 +2,13 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.72](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.72) (12/24/2026)
+
+### Bug Fixes
+
+- **mindctl:** Clean up project structure and names ([d2a864c](https://github.com/storm-software/mindctl/commit/d2a864c))
+- **monorepo:** Update config so that model routing can be disabled ([4c96138](https://github.com/storm-software/mindctl/commit/4c96138))
+
 ## [0.1.71](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.71) (12/23/2026)
 
 ### Features
