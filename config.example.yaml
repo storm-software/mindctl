@@ -34,10 +34,11 @@ client_auth:
 # claude_messages:
 #   enabled: true
 
-# Optional local Headroom compression. Failures are returned before any
-# provider request; disable this option and restart to recover from an outage.
+# Local Headroom compression. On unless enabled is false. The first start
+# downloads its runtime. If Headroom fails, requests are sent uncompressed with
+# a warning; set enabled to true to reject them with HTTP 503 instead.
 headroom:
-  enabled: false
+  # enabled: true
   mode: cache
 
 # Shorten large search, log and test results from Claude Code, and keep the full
@@ -68,6 +69,7 @@ headroom:
 savings:
   baseline_model: ""
 
+# Not needed when routing.enabled is false.
 classifier:
   # Points to either the optional local Laya sidecar or an operator-managed
   # compatible endpoint. The sidecar pins convaiinnovations/laya internally.
@@ -91,6 +93,10 @@ encryption:
     primary: MINDCTL_ENCRYPTION_KEY
 
 routing:
+  # Set to false to never choose a model: each request keeps the model it names,
+  # mindctl-auto is not offered, and no classifier or Laya sidecar is needed.
+  # Compression, context and cache management, and usage reports still apply.
+  enabled: true
   min_tier: T0
   max_tier: T6
   safe_fallback_tier: T4

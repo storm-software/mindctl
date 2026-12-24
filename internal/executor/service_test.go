@@ -495,6 +495,30 @@ func TestExecuteDoesNotForwardUncompressedRequestWhenHeadroomFails(t *testing.T)
 	}
 }
 
+func TestExecuteForwardsUncompressedRequestWhenHeadroomIsOptional(t *testing.T) {
+	deps := fakeDeps()
+	compressor := &fakeCompressor{err: headroom.ErrUnavailable}
+	deps.Executor = NewWithCompressor(deps.Classifier, router.NewPolicy(router.PolicyConfig{}),
+		provider.NewRegistry(map[string]provider.Provider{"openai": deps.OpenAI, "anthropic": deps.Anthropic}), deps.Conversations,
+		compressor, nil)
+	deps.Executor.SetCompressionOptional(true)
+
+	if _, err := deps.Executor.Execute(context.Background(), deps.input(newAutomaticInput())); err != nil {
+		t.Fatalf("error = %v, want uncompressed request forwarded", err)
+	}
+	if deps.OpenAI.Calls != 1 || !deps.Executor.CompressionBypassed() {
+		t.Fatalf("provider calls=%d bypassed=%t", deps.OpenAI.Calls, deps.Executor.CompressionBypassed())
+	}
+
+	compressor.err = nil
+	if _, err := deps.Executor.Execute(context.Background(), deps.input(newAutomaticInput())); err != nil {
+		t.Fatal(err)
+	}
+	if deps.Executor.CompressionBypassed() {
+		t.Fatal("bypass still reported after compression recovered")
+	}
+}
+
 func TestExecuteForwardsOriginalRequestWhenHeadroomRejectsRewrite(t *testing.T) {
 	deps := fakeDeps()
 	deps.Executor = NewWithCompressor(deps.Classifier, router.NewPolicy(router.PolicyConfig{}),

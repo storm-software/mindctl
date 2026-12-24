@@ -305,10 +305,14 @@ func writeSetupNextSteps(output io.Writer, selected []string) error {
 		)
 	}
 	if slices.Contains(selected, "cursor") {
+		choose := "  and choose the mindctl-auto model. Restart Cursor after setup."
+		if !routingEnabled() {
+			choose = "  and add a model ID from the gateway config. Restart Cursor after setup."
+		}
 		lines = append(lines,
 			"  Cursor: quit Cursor first. Paste the gateway token into Settings → Models → OpenAI API key",
-			"  and choose the mindctl-auto model. Restart Cursor after setup.",
-			"  To compress routed requests, set headroom.enabled: true in the gateway config and restart Mindctl.",
+			choose,
+			"  Requests are compressed unless headroom.enabled is false in the gateway config.",
 			"  Cursor's built-in models, Auto, Tab, Cloud Agents, and CLI do not use this OpenAI override.",
 			"  POST /v1/chat/completions checks Authorization: Bearer against the gateway token,",
 			"  including when Claude and Codex use X-Mindctl-Token.",
@@ -333,6 +337,18 @@ func cacheManagerEnabled(clientID string) bool {
 	}
 
 	return cfg.CacheManager.EnabledFor(clientID)
+}
+
+// routingEnabled reports whether the user's gateway config lets Mindctl choose
+// models. A missing or unreadable config leaves the default on.
+func routingEnabled() bool {
+	path, err := userConfigPath()
+	if err != nil {
+		return true
+	}
+
+	cfg, err := config.Read(path)
+	return err != nil || cfg.Routing.EnabledValue()
 }
 
 func userHome() (string, error) {

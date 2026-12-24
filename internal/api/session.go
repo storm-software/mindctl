@@ -108,7 +108,8 @@ func contentTexts(parts []inference.ContentPart) []string {
 // requestSessionKey returns the session key for a routed request that carries
 // no gateway-owned continuation, or "" when sessions do not apply.
 func requestSessionKey(cfg ResponsesConfig, r *http.Request, clientID string, request inference.Request, metadataUserID string) string {
-	if !cfg.SessionEnabled || request.Model != inference.AutomaticModel || request.PreviousResponseID != "" {
+	if !cfg.SessionEnabled || request.PreviousResponseID != "" ||
+		(request.Model != inference.AutomaticModel && !cfg.RoutingDisabled) {
 		return ""
 	}
 	return sessionKey(clientID, clientSessionID(r, metadataUserID), request.Input)

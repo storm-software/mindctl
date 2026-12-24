@@ -77,8 +77,10 @@ func NewManager(cfg config.HeadroomConfig, provisioner Provisioning, client *htt
 	return &Manager{cfg: cfg, provisioner: provisioner, httpClient: client, runner: runner}
 }
 
+// Start provisions and runs Headroom. Callers create a Manager only when
+// HeadroomConfig.EnabledValue reports true.
 func (m *Manager) Start(ctx context.Context) error {
-	if m == nil || !m.cfg.Enabled {
+	if m == nil {
 		return nil
 	}
 	m.mu.Lock()

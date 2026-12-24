@@ -59,11 +59,20 @@ type Config struct {
 	Path string `yaml:"-"`
 }
 
-// HeadroomConfig controls the optional locally managed compression sidecar.
+// HeadroomConfig controls the locally managed compression sidecar. It is on
+// unless Enabled is explicitly false.
 type HeadroomConfig struct {
-	Enabled bool   `yaml:"enabled"`
+	Enabled *bool  `yaml:"enabled"`
 	Mode    string `yaml:"mode"`
 }
+
+// EnabledValue reports whether requests are compressed; it defaults to true.
+func (c HeadroomConfig) EnabledValue() bool { return c.Enabled == nil || *c.Enabled }
+
+// Required reports whether requests must fail when they cannot be compressed.
+// Only an explicit enabled: true asks for that; by default they are sent
+// uncompressed.
+func (c HeadroomConfig) Required() bool { return c.Enabled != nil && *c.Enabled }
 
 // ModeValue returns the configured proxy mode while keeping the empty mode
 // backward-compatible with the default cache strategy.
@@ -262,6 +271,10 @@ type EncryptionConfig struct {
 // disable the corresponding budget or penalty; zero MinClassifierConfidence retains
 // the policy's safe default.
 type RoutingConfig struct {
+	// Enabled turns automatic model selection on; it defaults to true. When
+	// false every request keeps the model it names, mindctl-auto is neither
+	// listed nor accepted, and the classifier and tier bounds are unused.
+	Enabled                    *bool               `yaml:"enabled"`
 	MinTier                    string              `yaml:"min_tier"`
 	MaxTier                    string              `yaml:"max_tier"`
 	SafeFallbackTier           string              `yaml:"safe_fallback_tier"`
@@ -283,6 +296,9 @@ type RoutingConfig struct {
 	Accounts             AccountRoutingConfig `yaml:"accounts"`
 	Aliases              []AliasConfig        `yaml:"aliases"`
 }
+
+// EnabledValue reports whether Mindctl may choose models; it defaults to true.
+func (c RoutingConfig) EnabledValue() bool { return c.Enabled == nil || *c.Enabled }
 
 // OAuthConfig points at the local directory of account auth files.
 // An empty AuthDir means the caller has not chosen one; the serve command
@@ -636,9 +652,11 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 	if cfg.ClientAuth.MaxBodyBytes < 0 {
 		errs = append(errs, errors.New("maximum body bytes must not be negative"))
 	}
-	requireEnv("classifier", cfg.Classifier.TokenEnv)
-	if !validServiceURL(cfg.Classifier.Endpoint) {
-		errs = append(errs, errors.New("invalid classifier endpoint"))
+	if cfg.Routing.EnabledValue() {
+		requireEnv("classifier", cfg.Classifier.TokenEnv)
+		if !validServiceURL(cfg.Classifier.Endpoint) {
+			errs = append(errs, errors.New("invalid classifier endpoint"))
+		}
 	}
 
 	chatGPTOAuthConfigured := false
@@ -751,12 +769,14 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 		errs = append(errs, fmt.Errorf("missing encryption key reference for active key %s", cfg.Encryption.ActiveKeyID))
 	}
 
+	// Tier bounds may be omitted when nothing is routed.
+	tierRequired := func(tier string) bool { return tier != "" || cfg.Routing.EnabledValue() }
 	minRank, minOK := tierRank(cfg.Routing.MinTier)
-	if !minOK {
+	if !minOK && tierRequired(cfg.Routing.MinTier) {
 		errs = append(errs, fmt.Errorf("unknown tier for min_tier: %s", cfg.Routing.MinTier))
 	}
 	maxRank, maxOK := tierRank(cfg.Routing.MaxTier)
-	if !maxOK {
+	if !maxOK && tierRequired(cfg.Routing.MaxTier) {
 		errs = append(errs, fmt.Errorf("unknown tier for max_tier: %s", cfg.Routing.MaxTier))
 	}
 	safeFallback := cfg.Routing.SafeFallbackTier

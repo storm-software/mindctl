@@ -766,11 +766,11 @@ func (db *DB) BeginProviderAttempt(ctx context.Context, attempt storage.Provider
 			if !pinProvider.Valid || !pinModel.Valid || !pinTier.Valid {
 				return failure("read conversation pin", errors.New("incomplete stored pin"))
 			}
-			if attempt.Decision.Tier < domain.Tier(pinTier.Int64) || attempt.Decision.Tier < floor {
+			if !db.allowLowerTier && (attempt.Decision.Tier < domain.Tier(pinTier.Int64) || attempt.Decision.Tier < floor) {
 				return failure("validate provider decision", errors.New("decision tier would lower the conversation pin or floor"))
 			}
 		} else {
-			if attempt.Decision.Tier < floor {
+			if !db.allowLowerTier && attempt.Decision.Tier < floor {
 				return failure("validate provider decision", errors.New("decision tier would lower the conversation floor"))
 			}
 			if attempt.Decision.Tier > floor {
@@ -845,7 +845,7 @@ func (db *DB) CommitConversationResult(ctx context.Context, clientID, responseID
 		if !currentProvider.Valid || !currentModel.Valid || !currentTier.Valid {
 			return failure("read conversation pin", errors.New("missing stored pin"))
 		}
-		if tier < domain.Tier(currentTier.Int64) || tier < floor {
+		if !db.allowLowerTier && (tier < domain.Tier(currentTier.Int64) || tier < floor) {
 			return failure("validate result pin", errors.New("result tier would lower the conversation pin or floor"))
 		}
 		if tier > floor {

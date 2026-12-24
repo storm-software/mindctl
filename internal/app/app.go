@@ -55,6 +55,7 @@ type App struct {
 	closeErr             error
 	debugTrace           *debugtrace.Trace
 	headroomManager      *headroom.Manager
+	headroomErr          error
 }
 
 // New validates secret references again so callers need not use config.Load.
@@ -106,14 +107,23 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	}
 
 	a := &App{
-		keyring: keyring, policy: router.NewPolicy(policyConfig(cfg.Routing)),
+		keyring:             keyring,
 		providerCredentials: make(map[string]bool), providerAvailability: make(map[string]bool),
 		httpClient: &http.Client{Transport: &http.Transport{
 			Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true, IdleConnTimeout: 90 * time.Second,
 		}},
 	}
-	a.minTier, _ = domain.ParseTier(cfg.Routing.MinTier)
-	a.maxTier, _ = domain.ParseTier(cfg.Routing.MaxTier)
+	routing := cfg.Routing.EnabledValue()
+	if routing {
+		a.policy = router.NewPolicy(policyConfig(cfg.Routing))
+		a.minTier, _ = domain.ParseTier(cfg.Routing.MinTier)
+		a.maxTier, _ = domain.ParseTier(cfg.Routing.MaxTier)
+	} else {
+		// Tier bounds and budgets choose between models, so they must not
+		// reject the one a request names.
+		a.policy = router.NewPolicy(router.PolicyConfig{})
+		a.minTier, a.maxTier = domain.T0, domain.T6
+	}
 	fallback := cfg.Routing.SafeFallbackTier
 	if fallback == "" {
 		fallback = "T4"
@@ -189,7 +199,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	}
 	// Open owns cleanup on failure, including failed migrations. It is last so
 	// there are no later fallible steps that could leak an initialized database.
-	a.store, err = sqlite.Open(ctx, sqlite.Options{Path: cfg.SQLite.Path, Keyring: keyring})
+	a.store, err = sqlite.Open(ctx, sqlite.Options{Path: cfg.SQLite.Path, Keyring: keyring, AllowLowerTier: !routing})
 	if err != nil {
 		return nil, errors.New("initialize SQLite storage failed")
 	}
@@ -207,24 +217,27 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	}
 	a.maintenance = newRetentionMaintenance(cfg.SQLite.Retention, sessionIdleTTL, cfg.SQLite.RetentionMaintenanceInterval,
 		a.store.DeleteExpiredContent, a.store.DeleteExpiredSessions, a.store.DeleteExpiredContextSources, maintenanceOptions)
-	classifierToken, _ := getenv(cfg.Classifier.TokenEnv)
-	a.classifier = laya.NewClient(cfg.Classifier, classifierToken, a.httpClient)
+	if routing {
+		classifierToken, _ := getenv(cfg.Classifier.TokenEnv)
+		a.classifier = laya.NewClient(cfg.Classifier, classifierToken, a.httpClient)
+	}
 	var debugLogger *slog.Logger
 	if a.debugTrace != nil {
 		debugLogger = a.debugTrace.Logger()
 	}
 	var compressor headroom.Compressor
-	if cfg.Headroom.Enabled {
+	if cfg.Headroom.EnabledValue() {
 		cacheDir, cacheErr := os.UserCacheDir()
 		if cacheErr != nil {
 			cacheDir = os.TempDir()
 		}
 		provisioner := headroom.NewProvisioner(filepath.Join(cacheDir, "mindctl"), a.httpClient, nil)
 		a.headroomManager = headroom.NewManager(cfg.Headroom, provisioner, a.httpClient, headroom.NewExecRunner())
-		// A failed start is sticky and surfaces per request as
-		// headroom_unavailable; the trace keeps the gateway-authored reason.
-		if err := a.headroomManager.Start(ctx); err != nil && debugLogger != nil {
-			debugLogger.Debug("headroom.start.failed", "error", err.Error())
+		// A failed start is sticky. Requests are then sent uncompressed, or fail
+		// with headroom_unavailable when compression is required.
+		a.headroomErr = a.headroomManager.Start(ctx)
+		if a.headroomErr != nil && debugLogger != nil {
+			debugLogger.Debug("headroom.start.failed", "error", a.headroomErr.Error())
 		}
 		compressor = a.headroomManager
 	}
@@ -264,6 +277,8 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		compressor,
 		debugLogger,
 	)
+	a.executor.SetRoutingEnabled(routing)
+	a.executor.SetCompressionOptional(!cfg.Headroom.Required())
 	contexts := contextmode.New(a.store, cfg.ContextManager)
 	a.executor.SetContextStore(contexts)
 	a.executor.SetAccountRouting(selector, aliases)
@@ -292,6 +307,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		ProviderCredentials: a.providerCredentials, ProviderAvailability: a.providerAvailability,
 		ChatGPTOAuthProviders: chatGPTOAuthProviders, ClaudeOAuthProviders: claudeOAuthProviders,
 		SavingsBaseline:      cfg.Savings.BaselineModel,
+		RoutingDisabled:      !routing,
 		SessionEnabled:       cfg.Routing.Session.EnabledValue(),
 		ExpectedOutputTokens: cfg.Routing.ExpectedOutputTokens,
 		Session: executor.SessionSettings{
@@ -314,7 +330,9 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	leases := contextmode.NewLeases()
 	bindContext := func(next http.Handler) http.Handler { return api.BindContext(next, leases, maxBodyBytes) }
 	mux := http.NewServeMux()
-	operations := api.Operations(a.ready)
+	operations := api.Operations(a.ready, func() bool {
+		return !cfg.Headroom.Required() && (a.headroomErr != nil || a.executor.CompressionBypassed())
+	})
 	mux.Handle("/healthz", operations)
 	mux.Handle("/readyz", operations)
 	named := &api.Named{
@@ -534,6 +552,9 @@ func validEndpoint(raw string) bool {
 }
 
 func (a *App) Handler() http.Handler { return a.handler }
+
+// HeadroomError reports why enabled compression failed to start, if it did.
+func (a *App) HeadroomError() error { return a.headroomErr }
 
 func (a *App) ready(ctx context.Context) error {
 	if err := a.store.Ready(ctx); err != nil {

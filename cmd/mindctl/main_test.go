@@ -42,6 +42,7 @@ func mainConfig(t *testing.T) string {
 	cfg := config.Config{
 		Listen: "127.0.0.1:0", ClientAuth: config.ClientAuthConfig{TokenEnv: "MAIN_GATEWAY_TOKEN"},
 		Classifier: config.ClassifierConfig{Endpoint: "https://laya.example.com", TokenEnv: "MAIN_LAYA_TOKEN"},
+		Headroom:   config.HeadroomConfig{Enabled: new(false)}, // no runtime download in tests
 		SQLite:     config.SQLiteConfig{Path: filepath.Join(t.TempDir(), "app.db")},
 		Encryption: config.EncryptionConfig{ActiveKeyID: "active", Keys: map[string]string{"active": "MAIN_ENCRYPTION_KEY"}},
 		Routing:    config.RoutingConfig{MinTier: "T0", MaxTier: "T6"},

@@ -20,11 +20,16 @@ type Options struct {
 	// Path is a filesystem path, not an arbitrary SQLite DSN.
 	Path    string
 	Keyring *contentcrypto.Keyring
+	// AllowLowerTier lets a conversation move below its pin and floor, for a
+	// gateway that serves whichever model each request names.
+	AllowLowerTier bool
 }
 
 type DB struct {
 	db      *sql.DB
 	keyring *contentcrypto.Keyring
+
+	allowLowerTier bool
 }
 
 var _ storage.Repository = (*DB)(nil)
@@ -54,7 +59,7 @@ func Open(ctx context.Context, opts Options) (*DB, error) {
 	}
 	sqlDB.SetMaxOpenConns(1)
 	sqlDB.SetMaxIdleConns(1)
-	db := &DB{db: sqlDB, keyring: opts.Keyring}
+	db := &DB{db: sqlDB, keyring: opts.Keyring, allowLowerTier: opts.AllowLowerTier}
 	if err := db.Ready(ctx); err != nil {
 		_ = sqlDB.Close()
 		return nil, err

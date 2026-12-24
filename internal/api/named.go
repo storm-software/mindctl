@@ -354,8 +354,11 @@ func (n *Named) catalog(r *http.Request) []catalogEntry {
 			claudeToken = fields[1]
 		}
 	}
-	entries := []catalogEntry{{id: inference.AutomaticModel, provider: "mindctl", tier: "auto"}}
+	var entries []catalogEntry
 	seen := map[string]struct{}{inference.AutomaticModel: {}}
+	if !n.Config.RoutingDisabled {
+		entries = append(entries, catalogEntry{id: inference.AutomaticModel, provider: "mindctl", tier: "auto"})
+	}
 	models := n.Models
 	if len(models) == 0 && n.Forward != nil {
 		models = n.Forward.Models

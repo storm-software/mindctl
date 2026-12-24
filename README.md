@@ -58,6 +58,7 @@
     - [Claude Code Messages endpoint (opt-in)](#claude-code-messages-endpoint-opt-in)
     - [Gateway-held subscription credentials (opt-in)](#gateway-held-subscription-credentials-opt-in)
 - [Configuration](#configuration)
+  - [Disable routing](#disable-routing)
   - [Managed Headroom compression](#managed-headroom-compression)
   - [Context manager](#context-manager)
   - [External identity provider](#external-identity-provider)
@@ -179,7 +180,8 @@ mindctl --codex --claude  # set up both
 Claude Code setup sets `env.ANTHROPIC_BASE_URL` to `http://127.0.0.1:8080` in
 `~/.claude/settings.json`. It also writes a statusline script to
 `~/.mindctl/cc-statusline.sh` and points `statusLine` at it, unless another
-statusline is already configured. The statusline shows the served model, your
+statusline is already configured. The statusline needs `jq`, and `curl` for the
+[compression warning](#managed-headroom-compression). It shows the served model, your
 Claude Code model selection, session savings priced from
 your user gateway config (`mindctl/config.yaml` in the user config directory),
 and token totals; rerun setup after changing
@@ -487,28 +489,68 @@ Container deployments should continue to mount the configuration explicitly at
 `/etc/mindctl/config.yaml`, as shown above; the image command supplies that
 path through its configuration flag.
 
+### Disable routing
+
+To use Mindctl for compression, context and cache management, and usage reports
+without letting it choose models, set:
+
+```yaml
+routing:
+  enabled: false
+```
+
+- Each request is served by the model it names. `mindctl-auto` is left out of
+  the model list, and requests for it are rejected.
+- The `classifier:` block and `LAYA_CLASSIFIER_TOKEN` are not needed, and the
+  classifier is never called. Do not start the
+  [Laya sidecar](#laya-system-1-sidecar) or its Compose profile.
+- Tier bounds, routing budgets, and fallback to another model do not apply.
+- [Headroom compression](#managed-headroom-compression) still applies to
+  every request.
+- Raw provider routes, such as `/v1/responses/compact` and `/v1beta/models/*`,
+  are forwarded without compression, as they are when routing is enabled.
+
+Restart the gateway, then rerun `mindctl --codex` or `mindctl --cursor` if you
+use them: setup removes the `mindctl-auto` selection it added earlier. Setup
+reads `mindctl/config.yaml` in the user config directory.
+
 ### Managed Headroom compression
 
-Compression is opt-in:
+Compression is on by default, whether or not Mindctl routes requests:
 
 ```yaml
 headroom:
-  enabled: true
+  # enabled: false # turn compression off
+  # enabled: true  # reject requests that cannot be compressed
   mode: cache # cache or token
 ```
 
-On first use, an enabled installation may need network access and writable
+A config copied from an older example contains `enabled: false`, which keeps
+compression off until you remove it.
+
+On first use, Mindctl may need network access and writable
 private cache storage to provision the pinned Headroom runtime. Mindctl sends
 only round-trip-safe assistant and string tool-result text to a loopback,
 token-authenticated child; provider credentials and inference requests never
-go to that child. Compression failures are fail-closed and return HTTP 503
-with code `headroom_unavailable`; Mindctl never forwards the uncompressed
-request when the Headroom runtime fails. When Headroom answers with a rewrite
+go to that child.
+
+If Headroom cannot start or fails later, Mindctl sends requests uncompressed and
+warns you: in the gateway's startup log, on a second line of the Claude Code
+statusline, and in Codex as a message above the prompt when a session starts and
+after each turn. Rerun `mindctl --claude` or `mindctl --codex` after upgrading to
+get these warnings. A Headroom that failed to start or stopped is retried only
+when the gateway restarts. `GET /healthz` includes `"compression":"bypassed"`
+while this lasts.
+
+Set `headroom.enabled: true` to never send an uncompressed request because
+Headroom failed: such requests return HTTP 503 with code `headroom_unavailable`.
+
+When Headroom answers with a rewrite
 that fails round-trip validation, such as changed user text, Mindctl logs a
 `route.compression.rejected` warning and sends the original request for that
 turn. Disable compression by setting `headroom.enabled: false` and restarting.
 
-Do not enable this option when another Headroom proxy already fronts Mindctl,
+Turn this option off when another Headroom proxy already fronts Mindctl,
 or the request may be compressed twice.
 
 ### Context manager
@@ -937,7 +979,8 @@ mindctl provider disable openai
 
 ## Laya system 1 sidecar
 
-The Laya classifier is optional. To launch the local sidecar, set a shared
+The Laya sidecar is optional, and unused when
+[routing is disabled](#disable-routing). To launch the local sidecar, set a shared
 bearer token and start its opt-in Compose profile:
 
 ```sh

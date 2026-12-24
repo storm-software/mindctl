@@ -48,6 +48,9 @@ func (s *Service) Stream(ctx context.Context, in Input, writer EventWriter) erro
 	if s == nil || s.policy == nil || s.providers == nil || s.conversations == nil || writer == nil {
 		return errors.New("executor: dependencies and event writer are required")
 	}
+	if err := s.applyRoutingDisabled(&in); err != nil {
+		return err
+	}
 	s.applyAlias(&in)
 
 	turn, decision, err := s.streamDecision(ctx, in)
@@ -279,6 +282,9 @@ func (s *Service) streamDecision(ctx context.Context, in Input) (conversation.Tu
 	turn, err := s.conversations.Start(ctx, in.ClientID, in.Request)
 	if err != nil {
 		return conversation.Turn{}, router.Decision{}, err
+	}
+	if s.routingDisabled {
+		turn.Floor = domain.T0
 	}
 	s.trace("route.started",
 		"client_id", in.ClientID,

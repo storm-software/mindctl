@@ -25,18 +25,25 @@ func TestHeadroomConfigDefaultsAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Read default config: %v", err)
 	}
-	if defaultConfig.Headroom.Enabled || defaultConfig.Headroom.ModeValue() != "cache" {
+	if !defaultConfig.Headroom.EnabledValue() || defaultConfig.Headroom.ModeValue() != "cache" {
 		t.Fatalf("default Headroom config = %+v", defaultConfig.Headroom)
 	}
 
 	for _, mode := range []string{"cache", "token"} {
 		t.Run(mode, func(t *testing.T) {
 			cfg := validConfig()
-			cfg.Headroom = HeadroomConfig{Enabled: true, Mode: mode}
+			cfg.Headroom = HeadroomConfig{Enabled: new(true), Mode: mode}
 			if err := cfg.Validate(testEnv); err != nil {
 				t.Fatalf("Validate() error = %v", err)
 			}
 		})
+	}
+
+	if defaultConfig.Headroom.Required() || !(HeadroomConfig{Enabled: new(true)}).Required() {
+		t.Fatal("only an explicit headroom.enabled: true makes compression required")
+	}
+	if (HeadroomConfig{Enabled: new(false)}).EnabledValue() {
+		t.Fatal("explicit headroom.enabled: false was ignored")
 	}
 
 	invalid := validConfig()
@@ -46,6 +53,23 @@ func TestHeadroomConfigDefaultsAndValidation(t *testing.T) {
 	}
 	if _, err := Read("../../config.example.yaml"); err != nil {
 		t.Fatalf("shipped example is not readable: %v", err)
+	}
+}
+
+func TestRoutingDisabledNeedsNoClassifier(t *testing.T) {
+	cfg := validConfig()
+	cfg.Classifier = ClassifierConfig{}
+	cfg.Routing = RoutingConfig{}
+	if err := cfg.Validate(testEnv); err == nil || !strings.Contains(err.Error(), "classifier") {
+		t.Fatalf("Validate() error = %v; want a missing classifier", err)
+	}
+	cfg.Routing.Enabled = new(false)
+	if err := cfg.Validate(testEnv); err != nil {
+		t.Fatalf("Validate() with routing disabled: %v", err)
+	}
+	cfg.Routing.MinTier = "T9"
+	if err := cfg.Validate(testEnv); err == nil {
+		t.Fatal("an invalid tier was accepted")
 	}
 }
 

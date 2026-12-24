@@ -7,11 +7,16 @@ import (
 )
 
 // Operations exposes exact GET probes. Probe failures never expose diagnostics.
-func Operations(ready func(context.Context) error) http.Handler {
-	return &operations{ready: ready}
+// /healthz also reports when bypassed says requests are sent uncompressed; the
+// Claude Code statusline and the Codex status hook read it to warn the user.
+func Operations(ready func(context.Context) error, bypassed func() bool) http.Handler {
+	return &operations{ready: ready, bypassed: bypassed}
 }
 
-type operations struct{ ready func(context.Context) error }
+type operations struct {
+	ready    func(context.Context) error
+	bypassed func() bool
+}
 
 func (h *operations) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/healthz" && r.URL.Path != "/readyz" {
@@ -25,6 +30,10 @@ func (h *operations) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if r.URL.Path == "/healthz" {
+		if h.bypassed() {
+			_, _ = w.Write([]byte("{\"status\":\"ok\",\"compression\":\"bypassed\"}\n"))
+			return
+		}
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 		return
 	}

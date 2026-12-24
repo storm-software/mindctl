@@ -1315,6 +1315,17 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 		logger.Printf("raw-content retention=%s", cfg.SQLite.Retention)
 	}
 
+	switch headroomErr := application.HeadroomError(); {
+	case !cfg.Headroom.EnabledValue():
+		logger.Print("headroom compression=off")
+	case headroomErr != nil && cfg.Headroom.Required():
+		logger.Printf("headroom compression failed to start, so requests will fail with 503: %v; fix it or remove headroom.enabled: true, then restart", headroomErr)
+	case headroomErr != nil:
+		logger.Printf("warning: headroom compression failed to start, so requests are sent uncompressed: %v; restart to try again", headroomErr)
+	default:
+		logger.Printf("headroom compression=on; mode=%s", cfg.Headroom.ModeValue())
+	}
+
 	if limits := cfg.ContextManager.Limits(); cfg.ContextManager.EnabledByDefault() {
 		logger.Printf("context manager=on; tool results from %d tokens are stored encrypted for %s and shortened for connected agents; disabled clients=%d",
 			limits.ThresholdTokens, limits.Retention, len(cfg.ContextManager.DisabledClients))

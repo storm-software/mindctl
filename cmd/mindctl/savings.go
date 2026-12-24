@@ -70,7 +70,7 @@ func newSavingsCommand(settings *viper.Viper) *cobra.Command {
 				return err
 			}
 
-			return writeSavings(command.OutOrStdout(), summary, cfg.ContextManager.EnabledByDefault(), cfg.Headroom.Enabled)
+			return writeSavings(command.OutOrStdout(), summary, cfg.ContextManager.EnabledByDefault(), cfg.Headroom.EnabledValue())
 		},
 	}
 
