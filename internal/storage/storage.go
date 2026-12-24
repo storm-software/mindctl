@@ -285,6 +285,15 @@ type UsageReport struct {
 	Recent []UsageAttempt
 }
 
+// SubscriptionLimit is the latest a provider reported of one allowance window.
+// ResetsAt is nil when the provider didn't say.
+type SubscriptionLimit struct {
+	Provider, AccountID, Name string
+	UsedPercent               float64
+	ResetsAt                  *time.Time
+	ObservedAt                time.Time
+}
+
 // ContextScope owns stored tool results. Every field must match to read,
 // replace or delete one; a handle alone grants nothing.
 type ContextScope struct{ ClientID, Workspace, Session string }

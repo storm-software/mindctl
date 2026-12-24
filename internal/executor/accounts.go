@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/storm-software/mindctl/internal/accounts"
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/domain"
+	"github.com/storm-software/mindctl/internal/limits"
 	"github.com/storm-software/mindctl/internal/oauth"
 	"github.com/storm-software/mindctl/internal/provider"
 	"github.com/storm-software/mindctl/internal/router"
@@ -204,6 +206,13 @@ func (s *Service) attemptContext(ctx context.Context, selection accounts.Selecti
 			attempt.APIKey = selection.Secret.APIKey
 		} else if selection.Secret.AccessToken != "" {
 			attempt.APIKey = selection.Secret.AccessToken
+		}
+	}
+	if s.recordLimits != nil {
+		attempt.OnResponse = func(header http.Header) {
+			if windows := limits.FromHeaders(header); len(windows) > 0 {
+				s.recordLimits(selection.Account.Provider, selection.Account.ID, windows)
+			}
 		}
 	}
 	ctx = upstreamauth.WithAttempt(ctx, attempt)

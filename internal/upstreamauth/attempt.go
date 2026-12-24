@@ -15,6 +15,15 @@ type Attempt struct {
 	ChatGPT                              *ChatGPTCredential
 	Claude                               *ClaudeCredential
 	Headers                              map[string]string
+	// OnResponse sees every response's headers, errors included.
+	OnResponse func(http.Header)
+}
+
+// Observe passes a response's headers to OnResponse, if set.
+func (a Attempt) Observe(header http.Header) {
+	if a.OnResponse != nil {
+		a.OnResponse(header)
+	}
 }
 
 // WithAttempt returns a child context carrying one account attempt.

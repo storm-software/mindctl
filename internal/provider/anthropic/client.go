@@ -186,6 +186,7 @@ func (c *Client) post(ctx context.Context, body []byte, stream bool, sensitiveVa
 	if err != nil {
 		return nil, "", &provider.Error{Kind: provider.ErrorRetryable, FailureStage: "transport", Err: err}
 	}
+	attempt.Observe(response.Header)
 	requestID := response.Header.Get("request-id")
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		diagnostic := decodeErrorDiagnostic(response.Body, append(sensitiveValues, accessToken))

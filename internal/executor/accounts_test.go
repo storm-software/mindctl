@@ -2,10 +2,14 @@ package executor
 
 import (
 	"context"
+	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/storm-software/mindctl/internal/accounts"
+	"github.com/storm-software/mindctl/internal/limits"
 	"github.com/storm-software/mindctl/internal/provider"
+	"github.com/storm-software/mindctl/internal/upstreamauth"
 )
 
 func TestNamedModelFailsOverAccountsAndAutomaticDoesNot(t *testing.T) {
@@ -57,5 +61,23 @@ func TestNamedModelUsesAccountProtocolAdapter(t *testing.T) {
 	})
 	if _, err := deps.Executor.Execute(context.Background(), deps.input(concreteModelInput("gpt-test"))); err != nil || special.Calls != 1 || deps.OpenAI.Calls != 0 {
 		t.Fatalf("special=%d openai=%d err=%v", special.Calls, deps.OpenAI.Calls, err)
+	}
+}
+
+func TestNamedModelResponsesReportTheirAccountsLimits(t *testing.T) {
+	service := &Service{}
+	var got []string
+	service.SetLimitRecorder(func(providerID, accountID string, windows []limits.Window) {
+		got = append(got, providerID+" "+accountID+" "+windows[0].Name)
+	})
+	ctx, err := service.attemptContext(context.Background(), accounts.Selection{Account: accounts.Account{ID: "config:anthropic", Provider: "anthropic"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempt, _ := upstreamauth.AttemptFrom(ctx)
+	attempt.Observe(http.Header{})
+	attempt.Observe(http.Header{"Anthropic-Ratelimit-Unified-5h-Utilization": {"0.5"}})
+	if !slices.Equal(got, []string{"anthropic config:anthropic 5h"}) {
+		t.Fatalf("got %v", got)
 	}
 }
