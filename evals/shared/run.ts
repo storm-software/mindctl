@@ -13,10 +13,10 @@ const repo = resolve(import.meta.dirname, "../..");
 
 /** The two features under test, on and off. */
 const modes = {
-  baseline: { shortening: false, headroom: false },
-  headroom: { shortening: false, headroom: true },
-  shortening: { shortening: true, headroom: false },
-  both: { shortening: true, headroom: true },
+  baseline: { shortening: false, compression: false },
+  compression: { shortening: false, compression: true },
+  shortening: { shortening: true, compression: false },
+  both: { shortening: true, compression: true },
 } as const;
 type Mode = keyof typeof modes;
 
@@ -61,7 +61,7 @@ const freePort = () =>
   });
 
 const runCase = async (entry: Case, mode: Mode, sample: number, model: string, priceAs: string, effort: string, binary: string, log: string): Promise<Row> => {
-  const { shortening, headroom } = modes[mode];
+  const { shortening, compression } = modes[mode];
   const root = mkdtempSync(join(workRoot, "run-"));
   const [home, work] = [join(root, "home"), join(root, "acme")];
   const port = await freePort();
@@ -82,14 +82,14 @@ const runCase = async (entry: Case, mode: Mode, sample: number, model: string, p
       // The model is explicit, so nothing is ever classified.
       `classifier: { endpoint: "http://127.0.0.1:9", token_env: MINDCTL_GATEWAY_TOKEN }`,
       `sqlite: { path: "${join(root, "gateway.db")}" }`, `encryption: { active_key_id: eval, keys: { eval: EVAL_KEY } }`, `routing: { min_tier: T0, max_tier: T6 }`,
-      `context_manager: { enabled: ${shortening} }`, `headroom: { enabled: ${headroom}, mode: cache }`,
+      `context_manager: { enabled: ${shortening} }`, `compression: { enabled: ${compression}, mode: cache }`,
       `providers:`, `  - id: openai`, `    base_url: https://chatgpt.com/backend-api/codex`, `    auth: chatgpt_oauth_passthrough`, `    credential_file: ${JSON.stringify(authFile)}`,
       `models:`, modelConfig(model, priceAs),
     ].join("\n") + "\n",
   });
-  // Share the installed Headroom runtime, but not its logs.
+  // Share the installed compression runtime, but not its logs.
   mkdirSync(join(home, "cache/mindctl"), { recursive: true });
-  for (const name of ["headroom", "uv", "python"]) {
+  for (const name of ["compression", "uv", "python"]) {
     const installed = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "mindctl", name);
     if (existsSync(installed)) symlinkSync(installed, join(home, "cache/mindctl", name));
   }

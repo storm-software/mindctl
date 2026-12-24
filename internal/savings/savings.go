@@ -1,5 +1,5 @@
 // Package savings estimates what automatic routing, tool result reduction and
-// Headroom compression saved for one successful provider attempt.
+// compression saved for one successful provider attempt.
 //
 // Routing savings follow the Weave Router convention: the observed token usage
 // is priced at both the baseline model's and the served model's rates, and the
@@ -9,10 +9,10 @@
 // model) is kept rather than clamped.
 //
 // Tool context savings price the tokens kept out of the prompt by replacing
-// large tool results, and compression savings the tokens Headroom then removed,
+// large tool results, and compression savings the tokens the compressor then removed,
 // both at the served model's uncached input rate. They are gross estimates:
 // cache hits would have made the removed tokens cheaper. The parts are additive
-// because Headroom runs after tool reduction and routing savings are computed
+// because compression runs after tool reduction and routing savings are computed
 // from the usage observed after both.
 package savings
 
@@ -59,7 +59,7 @@ type Input struct {
 	Served   domain.Model
 	Baseline *domain.Model
 	Usage    inference.Usage
-	// ToolContext is the tool result reduction, and Compression what Headroom
+	// ToolContext is the tool result reduction, and Compression what the compressor
 	// removed from the request after it.
 	ToolContext, Compression Compression
 }

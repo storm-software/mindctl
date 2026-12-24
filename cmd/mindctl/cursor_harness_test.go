@@ -66,7 +66,7 @@ func TestCursorHarnessSetupOffOnUninstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(output, "OpenAI base URL") || !strings.Contains(output, "Authorization: Bearer") ||
-		!strings.Contains(output, "unless headroom.enabled is false") || !strings.Contains(output, "Cursor's built-in models") {
+		!strings.Contains(output, "unless compression.enabled is false") || !strings.Contains(output, "Cursor's built-in models") {
 		t.Fatalf("setup output:\n%s", output)
 	}
 	state, err := cursorState(home)

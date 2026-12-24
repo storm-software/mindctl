@@ -89,10 +89,10 @@ npx mindctl version
 The gateway still requires a runtime configuration file and the required
 environment variables. See the repository README for configuration guidance.
 
-Managed Headroom compression is included in the native executable and is
+Managed compression is included in the native executable and is
 enabled by default. It may require network access and a writable cache on first
 use. If it fails, requests are sent uncompressed with a warning; set
-`headroom.enabled: true` to return 503 instead, or `false` to turn compression
+`compression.enabled: true` to return 503 instead, or `false` to turn compression
 off, and restart.
 
 ## Roadmap

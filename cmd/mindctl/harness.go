@@ -312,7 +312,7 @@ func writeSetupNextSteps(output io.Writer, selected []string) error {
 		lines = append(lines,
 			"  Cursor: quit Cursor first. Paste the gateway token into Settings → Models → OpenAI API key",
 			choose,
-			"  Requests are compressed unless headroom.enabled is false in the gateway config.",
+			"  Requests are compressed unless compression.enabled is false in the gateway config.",
 			"  Cursor's built-in models, Auto, Tab, Cloud Agents, and CLI do not use this OpenAI override.",
 			"  POST /v1/chat/completions checks Authorization: Bearer against the gateway token,",
 			"  including when Claude and Codex use X-Mindctl-Token.",

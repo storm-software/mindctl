@@ -1315,15 +1315,15 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 		logger.Printf("raw-content retention=%s", cfg.SQLite.Retention)
 	}
 
-	switch headroomErr := application.HeadroomError(); {
-	case !cfg.Headroom.EnabledValue():
-		logger.Print("headroom compression=off")
-	case headroomErr != nil && cfg.Headroom.Required():
-		logger.Printf("headroom compression failed to start, so requests will fail with 503: %v; fix it or remove headroom.enabled: true, then restart", headroomErr)
-	case headroomErr != nil:
-		logger.Printf("warning: headroom compression failed to start, so requests are sent uncompressed: %v; restart to try again", headroomErr)
+	switch compressionErr := application.CompressionError(); {
+	case !cfg.Compression.EnabledValue():
+		logger.Print("compression=off")
+	case compressionErr != nil && cfg.Compression.Required():
+		logger.Printf("compression failed to start, so requests will fail with 503: %v; fix it or remove compression.enabled: true, then restart", compressionErr)
+	case compressionErr != nil:
+		logger.Printf("warning: compression failed to start, so requests are sent uncompressed: %v; restart to try again", compressionErr)
 	default:
-		logger.Printf("headroom compression=on; mode=%s", cfg.Headroom.ModeValue())
+		logger.Printf("compression=on; mode=%s", cfg.Compression.ModeValue())
 	}
 
 	if limits := cfg.ContextManager.Limits(); cfg.ContextManager.EnabledByDefault() {

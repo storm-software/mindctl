@@ -36,7 +36,7 @@ func fixture(t *testing.T) (config.Config, map[string]string) {
 	return config.Config{
 			Listen: "127.0.0.1:0", ClientAuth: config.ClientAuthConfig{TokenEnv: "TEST_GATEWAY_TOKEN"},
 			Classifier: config.ClassifierConfig{Endpoint: "https://laya.example.com", TokenEnv: "TEST_LAYA_TOKEN"},
-			Headroom:   config.HeadroomConfig{Enabled: new(false)}, // no runtime download in tests
+			Compression: config.CompressionConfig{Enabled: new(false)}, // no runtime download in tests
 			SQLite:     config.SQLiteConfig{Path: filepath.Join(t.TempDir(), "gateway.db")},
 			Encryption: config.EncryptionConfig{ActiveKeyID: "active", Keys: map[string]string{"active": "TEST_ENCRYPTION_KEY", "old": "TEST_OLD_KEY"}},
 			Routing:    config.RoutingConfig{MinTier: "T0", MaxTier: "T6"},
@@ -1646,7 +1646,7 @@ func TestToolResultsAreReducedAcrossProtocolsUnlessOptedOut(t *testing.T) {
 	}
 }
 
-func TestHeadroomFailureIsReportedUnlessCompressionIsRequired(t *testing.T) {
+func TestCompressionFailureIsReportedUnlessRequired(t *testing.T) {
 	blocked := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(blocked, nil, 0600); err != nil {
 		t.Fatal(err)
@@ -1664,14 +1664,14 @@ func TestHeadroomFailureIsReportedUnlessCompressionIsRequired(t *testing.T) {
 			t.Setenv("XDG_CACHE_HOME", blocked)
 			t.Setenv("HOME", blocked)
 			cfg, env := fixture(t)
-			cfg.Headroom.Enabled = test.enabled
+			cfg.Compression.Enabled = test.enabled
 			a, err := newWithLookup(context.Background(), cfg, lookup(env))
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = a.Close() })
-			if a.HeadroomError() == nil {
-				t.Fatal("Headroom started without a cache directory")
+			if a.CompressionError() == nil {
+				t.Fatal("compression started without a cache directory")
 			}
 			response := httptest.NewRecorder()
 			a.Handler().ServeHTTP(response, httptest.NewRequest("GET", "/healthz", nil))

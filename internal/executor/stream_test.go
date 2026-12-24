@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/storm-software/mindctl/internal/compression"
 	"github.com/storm-software/mindctl/internal/contentcrypto"
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/domain"
-	"github.com/storm-software/mindctl/internal/headroom"
 	"github.com/storm-software/mindctl/internal/inference"
 	"github.com/storm-software/mindctl/internal/provider"
 	"github.com/storm-software/mindctl/internal/router"
@@ -29,12 +29,12 @@ func TestStreamRetriesBeforeFirstVisibleEvent(t *testing.T) {
 	}
 }
 
-func TestStreamDoesNotForwardUncompressedRequestWhenHeadroomFails(t *testing.T) {
+func TestStreamDoesNotForwardUncompressedRequestWhenCompressionFails(t *testing.T) {
 	deps := newStreamDependencies(successfulStream("unexpected"))
-	deps.executor.compressor = fakeCompressor{err: headroom.ErrUnavailable}
+	deps.executor.compressor = fakeCompressor{err: compression.ErrUnavailable}
 	err := deps.executor.Stream(context.Background(), deps.input(), deps.writer)
-	if !errors.Is(err, headroom.ErrUnavailable) {
-		t.Fatalf("error = %v, want Headroom unavailable", err)
+	if !errors.Is(err, compression.ErrUnavailable) {
+		t.Fatalf("error = %v, want compression unavailable", err)
 	}
 	if deps.provider.calls != 0 || deps.conversations.failCalls != 1 || deps.writer.text() != "" {
 		t.Fatalf("provider calls=%d fail calls=%d text=%q", deps.provider.calls, deps.conversations.failCalls, deps.writer.text())

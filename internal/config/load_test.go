@@ -20,36 +20,36 @@ func TestShippedExampleReachesSecretValidation(t *testing.T) {
 	}
 }
 
-func TestHeadroomConfigDefaultsAndValidation(t *testing.T) {
+func TestCompressionConfigDefaultsAndValidation(t *testing.T) {
 	defaultConfig, err := Read(writeConfig(t, "debug: false\n"))
 	if err != nil {
 		t.Fatalf("Read default config: %v", err)
 	}
-	if !defaultConfig.Headroom.EnabledValue() || defaultConfig.Headroom.ModeValue() != "cache" {
-		t.Fatalf("default Headroom config = %+v", defaultConfig.Headroom)
+	if !defaultConfig.Compression.EnabledValue() || defaultConfig.Compression.ModeValue() != "cache" {
+		t.Fatalf("default compression config = %+v", defaultConfig.Compression)
 	}
 
 	for _, mode := range []string{"cache", "token"} {
 		t.Run(mode, func(t *testing.T) {
 			cfg := validConfig()
-			cfg.Headroom = HeadroomConfig{Enabled: new(true), Mode: mode}
+			cfg.Compression = CompressionConfig{Enabled: new(true), Mode: mode}
 			if err := cfg.Validate(testEnv); err != nil {
 				t.Fatalf("Validate() error = %v", err)
 			}
 		})
 	}
 
-	if defaultConfig.Headroom.Required() || !(HeadroomConfig{Enabled: new(true)}).Required() {
-		t.Fatal("only an explicit headroom.enabled: true makes compression required")
+	if defaultConfig.Compression.Required() || !(CompressionConfig{Enabled: new(true)}).Required() {
+		t.Fatal("only an explicit compression.enabled: true makes compression required")
 	}
-	if (HeadroomConfig{Enabled: new(false)}).EnabledValue() {
-		t.Fatal("explicit headroom.enabled: false was ignored")
+	if (CompressionConfig{Enabled: new(false)}).EnabledValue() {
+		t.Fatal("explicit compression.enabled: false was ignored")
 	}
 
 	invalid := validConfig()
-	invalid.Headroom.Mode = "invalid"
-	if err := invalid.Validate(testEnv); err == nil || !strings.Contains(err.Error(), "headroom mode") {
-		t.Fatalf("Validate() error = %v; want invalid Headroom mode", err)
+	invalid.Compression.Mode = "invalid"
+	if err := invalid.Validate(testEnv); err == nil || !strings.Contains(err.Error(), "compression mode") {
+		t.Fatalf("Validate() error = %v; want invalid compression mode", err)
 	}
 	if _, err := Read("../../config.example.yaml"); err != nil {
 		t.Fatalf("shipped example is not readable: %v", err)

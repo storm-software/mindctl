@@ -17,6 +17,7 @@ import (
 	"github.com/storm-software/mindctl/internal/api"
 	"github.com/storm-software/mindctl/internal/classifier"
 	"github.com/storm-software/mindctl/internal/classifier/laya"
+	"github.com/storm-software/mindctl/internal/compression"
 	"github.com/storm-software/mindctl/internal/config"
 	"github.com/storm-software/mindctl/internal/contentcrypto"
 	"github.com/storm-software/mindctl/internal/contextmode"
@@ -25,7 +26,6 @@ import (
 	"github.com/storm-software/mindctl/internal/domain"
 	"github.com/storm-software/mindctl/internal/executor"
 	"github.com/storm-software/mindctl/internal/forward"
-	"github.com/storm-software/mindctl/internal/headroom"
 	"github.com/storm-software/mindctl/internal/home"
 	"github.com/storm-software/mindctl/internal/oauth"
 	"github.com/storm-software/mindctl/internal/pluginhost"
@@ -54,8 +54,8 @@ type App struct {
 	closeOnce            sync.Once
 	closeErr             error
 	debugTrace           *debugtrace.Trace
-	headroomManager      *headroom.Manager
-	headroomErr          error
+	compressionManager   *compression.Manager
+	compressionErr       error
 }
 
 // New validates secret references again so callers need not use config.Load.
@@ -225,21 +225,21 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	if a.debugTrace != nil {
 		debugLogger = a.debugTrace.Logger()
 	}
-	var compressor headroom.Compressor
-	if cfg.Headroom.EnabledValue() {
+	var compressor compression.Compressor
+	if cfg.Compression.EnabledValue() {
 		cacheDir, cacheErr := os.UserCacheDir()
 		if cacheErr != nil {
 			cacheDir = os.TempDir()
 		}
-		provisioner := headroom.NewProvisioner(filepath.Join(cacheDir, "mindctl"), a.httpClient, nil)
-		a.headroomManager = headroom.NewManager(cfg.Headroom, provisioner, a.httpClient, headroom.NewExecRunner())
+		provisioner := compression.NewProvisioner(filepath.Join(cacheDir, "mindctl"), a.httpClient, nil)
+		a.compressionManager = compression.NewManager(cfg.Compression, provisioner, a.httpClient, compression.NewExecRunner())
 		// A failed start is sticky. Requests are then sent uncompressed, or fail
-		// with headroom_unavailable when compression is required.
-		a.headroomErr = a.headroomManager.Start(ctx)
-		if a.headroomErr != nil && debugLogger != nil {
-			debugLogger.Debug("headroom.start.failed", "error", a.headroomErr.Error())
+		// with compression_unavailable when compression is required.
+		a.compressionErr = a.compressionManager.Start(ctx)
+		if a.compressionErr != nil && debugLogger != nil {
+			debugLogger.Debug("compression.start.failed", "error", a.compressionErr.Error())
 		}
-		compressor = a.headroomManager
+		compressor = a.compressionManager
 	}
 	pool, err := accountPool(cfg, getenv)
 	if err != nil {
@@ -278,7 +278,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		debugLogger,
 	)
 	a.executor.SetRoutingEnabled(routing)
-	a.executor.SetCompressionOptional(!cfg.Headroom.Required())
+	a.executor.SetCompressionOptional(!cfg.Compression.Required())
 	contexts := contextmode.New(a.store, cfg.ContextManager)
 	a.executor.SetContextStore(contexts)
 	a.executor.SetAccountRouting(selector, aliases)
@@ -331,7 +331,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	bindContext := func(next http.Handler) http.Handler { return api.BindContext(next, leases, maxBodyBytes) }
 	mux := http.NewServeMux()
 	operations := api.Operations(a.ready, func() bool {
-		return !cfg.Headroom.Required() && (a.headroomErr != nil || a.executor.CompressionBypassed())
+		return !cfg.Compression.Required() && (a.compressionErr != nil || a.executor.CompressionBypassed())
 	})
 	mux.Handle("/healthz", operations)
 	mux.Handle("/readyz", operations)
@@ -553,8 +553,8 @@ func validEndpoint(raw string) bool {
 
 func (a *App) Handler() http.Handler { return a.handler }
 
-// HeadroomError reports why enabled compression failed to start, if it did.
-func (a *App) HeadroomError() error { return a.headroomErr }
+// CompressionError reports why enabled compression failed to start, if it did.
+func (a *App) CompressionError() error { return a.compressionErr }
 
 func (a *App) ready(ctx context.Context) error {
 	if err := a.store.Ready(ctx); err != nil {
@@ -573,8 +573,8 @@ func (a *App) Close() error {
 		if a.maintenance != nil {
 			a.maintenance.Close()
 		}
-		if a.headroomManager != nil {
-			a.closeErr = a.headroomManager.Close()
+		if a.compressionManager != nil {
+			a.closeErr = a.compressionManager.Close()
 		}
 		a.httpClient.CloseIdleConnections()
 		a.closeErr = errors.Join(a.closeErr, a.store.Close())

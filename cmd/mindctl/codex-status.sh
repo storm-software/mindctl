@@ -7,7 +7,7 @@
 # Codex passes a JSON object on stdin. The hook reflects whether Codex routes
 # through Mindctl, and the model Codex requested, in the terminal title, so the
 # router stays visible between turns without adding to the conversation. While
-# the gateway sends requests uncompressed because Headroom is down, it also
+# the gateway sends requests uncompressed because compression is down, it also
 # prints a systemMessage, which Codex shows above the prompt. Codex's own
 # status_line has no custom items. Nothing else goes to stdout, which is the hook
 # protocol channel, and the hook always exits zero so a broken helper cannot
@@ -67,7 +67,7 @@ if [ -n "$payload" ] && command -v jq >/dev/null 2>&1; then
 fi
 
 if compression_bypassed; then
-  printf '{"systemMessage":"⚠ Headroom unavailable: requests are sent uncompressed. Restart mindctl to retry."}\n'
+  printf '{"systemMessage":"⚠ Compression unavailable: requests are sent uncompressed. Restart mindctl to retry."}\n'
 fi
 
 case "$requested" in

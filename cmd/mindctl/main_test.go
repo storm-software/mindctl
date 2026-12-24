@@ -41,13 +41,13 @@ func mainConfig(t *testing.T) string {
 	t.Setenv("MAIN_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{4}, 32)))
 	cfg := config.Config{
 		Listen: "127.0.0.1:0", ClientAuth: config.ClientAuthConfig{TokenEnv: "MAIN_GATEWAY_TOKEN"},
-		Classifier: config.ClassifierConfig{Endpoint: "https://laya.example.com", TokenEnv: "MAIN_LAYA_TOKEN"},
-		Headroom:   config.HeadroomConfig{Enabled: new(false)}, // no runtime download in tests
-		SQLite:     config.SQLiteConfig{Path: filepath.Join(t.TempDir(), "app.db")},
-		Encryption: config.EncryptionConfig{ActiveKeyID: "active", Keys: map[string]string{"active": "MAIN_ENCRYPTION_KEY"}},
-		Routing:    config.RoutingConfig{MinTier: "T0", MaxTier: "T6"},
-		Providers:  []config.ProviderConfig{{ID: "openai", BaseURL: "https://provider.example.com", APIKeyEnv: "MAIN_PROVIDER_KEY"}},
-		Models:     []config.ModelConfig{{ID: "model", Provider: "openai", Tier: "T4", Available: true, SuccessPrior: 1}},
+		Classifier:  config.ClassifierConfig{Endpoint: "https://laya.example.com", TokenEnv: "MAIN_LAYA_TOKEN"},
+		Compression: config.CompressionConfig{Enabled: new(false)}, // no runtime download in tests
+		SQLite:      config.SQLiteConfig{Path: filepath.Join(t.TempDir(), "app.db")},
+		Encryption:  config.EncryptionConfig{ActiveKeyID: "active", Keys: map[string]string{"active": "MAIN_ENCRYPTION_KEY"}},
+		Routing:     config.RoutingConfig{MinTier: "T0", MaxTier: "T6"},
+		Providers:   []config.ProviderConfig{{ID: "openai", BaseURL: "https://provider.example.com", APIKeyEnv: "MAIN_PROVIDER_KEY"}},
+		Models:      []config.ModelConfig{{ID: "model", Provider: "openai", Tier: "T4", Available: true, SuccessPrior: 1}},
 	}
 	body, err := yaml.Marshal(cfg)
 	if err != nil {
@@ -1416,9 +1416,9 @@ func TestSavingsCommandSummarizesRecordedSavings(t *testing.T) {
 		{"Baseline cost", "$12.50"},
 		{"Routing savings", "$12.00 (96.0% of baseline)"},
 		{"Tool context savings (est.)", "$0.00 · 0 tokens"},
-		{"Headroom savings", "$0.2500 · 100 tokens (25.0% of eligible)"},
+		{"Compression savings", "$0.2500 · 100 tokens (25.0% of eligible)"},
 		{"Total savings", "$12.25 (96.1%)"},
-		{"MODEL", "REQUESTS", "ACTUAL", "BASELINE", "ROUTING SAVED", "TOOL TOKENS", "TOOL SAVED", "HEADROOM TOKENS", "HEADROOM SAVED", "TOTAL SAVED"},
+		{"MODEL", "REQUESTS", "ACTUAL", "BASELINE", "ROUTING SAVED", "TOOL TOKENS", "TOOL SAVED", "COMPRESSION TOKENS", "COMPRESSION SAVED", "TOTAL SAVED"},
 		{"openai/model", "1", "$0.5000", "$12.50", "$12.00", "0", "$0.00", "100", "$0.2500", "$12.25"},
 	}
 	if len(rows) != len(want) {

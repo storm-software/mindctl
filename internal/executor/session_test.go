@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/storm-software/mindctl/internal/compression"
 	"github.com/storm-software/mindctl/internal/contentcrypto"
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/domain"
-	"github.com/storm-software/mindctl/internal/headroom"
 	"github.com/storm-software/mindctl/internal/inference"
 	"github.com/storm-software/mindctl/internal/provider"
 	"github.com/storm-software/mindctl/internal/router"
@@ -44,9 +44,9 @@ func (p sessionProvider) Stream(_ context.Context, model domain.Model, _ inferen
 
 type recordingCompressor struct{ affinity []string }
 
-func (c *recordingCompressor) Compress(_ context.Context, _ domain.Model, affinityID, _ string, request inference.Request, _ []int) (inference.Request, headroom.Metrics, error) {
+func (c *recordingCompressor) Compress(_ context.Context, _ domain.Model, affinityID, _ string, request inference.Request, _ []int) (inference.Request, compression.Metrics, error) {
 	c.affinity = append(c.affinity, affinityID)
-	return request, headroom.Metrics{}, nil
+	return request, compression.Metrics{}, nil
 }
 
 type sessionHarness struct {

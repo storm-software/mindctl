@@ -53,7 +53,7 @@ func TestCaptureNativeClaudeOAuthIsRequestScoped(t *testing.T) {
 }
 
 // TestCaptureNativeClaudeOAuthToleratesRepeatedIdenticalProtocolHeaders covers
-// a relay proxy (e.g. Headroom) repeating anthropic-beta/anthropic-version
+// a relay proxy repeating anthropic-beta/anthropic-version
 // verbatim instead of folding them into one value. Unlike Authorization, these
 // headers carry no credential weight, so identical repeats must not 400.
 func TestCaptureNativeClaudeOAuthToleratesRepeatedIdenticalProtocolHeaders(t *testing.T) {

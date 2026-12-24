@@ -34,10 +34,10 @@ client_auth:
 # claude_messages:
 #   enabled: true
 
-# Local Headroom compression. On unless enabled is false. The first start
-# downloads its runtime. If Headroom fails, requests are sent uncompressed with
+# Local compression. On unless enabled is false. The first start
+# downloads its runtime. If compression fails, requests are sent uncompressed with
 # a warning; set enabled to true to reject them with HTTP 503 instead.
-headroom:
+compression:
   # enabled: true
   mode: cache
 

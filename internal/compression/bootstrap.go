@@ -1,4 +1,4 @@
-package headroom
+package compression
 
 import (
 	"archive/tar"
@@ -41,7 +41,7 @@ func EmbeddedAssets() (project, lock, artifacts []byte) {
 // Runner executes a verified bootstrap utility with an explicit environment.
 type Runner func(context.Context, string, []string, []string) error
 
-// Provisioning supplies the verified managed Headroom executable.
+// Provisioning supplies the verified managed compression executable.
 type Provisioning interface {
 	Ensure(context.Context) (string, error)
 }
@@ -64,14 +64,14 @@ func NewProvisioner(cacheDir string, client *http.Client, runner Runner) *Provis
 
 func (p *Provisioner) Ensure(ctx context.Context) (string, error) {
 	if p == nil || p.cacheDir == "" {
-		return "", errors.New("headroom runtime cache is not configured")
+		return "", errors.New("compression runtime cache is not configured")
 	}
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()
 	default:
 	}
-	targetDir := filepath.Join(p.cacheDir, "headroom", bootstrapVersion, runtime.GOOS+"-"+runtime.GOARCH)
+	targetDir := filepath.Join(p.cacheDir, "compression", bootstrapVersion, runtime.GOOS+"-"+runtime.GOARCH)
 	executable := filepath.Join(targetDir, "bin", "headroom")
 	if runtime.GOOS == "windows" {
 		executable = filepath.Join(targetDir, "Scripts", "headroom.exe")
@@ -80,7 +80,7 @@ func (p *Provisioner) Ensure(ctx context.Context) (string, error) {
 		return executable, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(targetDir), 0o700); err != nil {
-		return "", errors.New("create Headroom cache failed")
+		return "", errors.New("create compression cache failed")
 	}
 	if err := acquireLock(ctx, targetDir+".lock"); err != nil {
 		return "", err
@@ -93,11 +93,11 @@ func (p *Provisioner) Ensure(ctx context.Context) (string, error) {
 		Targets map[string]map[string]string `json:"targets"`
 	}
 	if err := json.Unmarshal(embeddedArtifacts, &manifest); err != nil {
-		return "", errors.New("invalid embedded Headroom manifest")
+		return "", errors.New("invalid embedded compression manifest")
 	}
 	platform, ok := manifest.Targets[runtime.GOOS+"/"+runtime.GOARCH]
 	if !ok || platform["uv_url"] == "" || platform["uv_sha256"] == "" {
-		return "", errors.New("no verified Headroom runtime for this platform")
+		return "", errors.New("no verified compression runtime for this platform")
 	}
 	client := p.client
 	if client == nil {
@@ -107,9 +107,9 @@ func (p *Provisioner) Ensure(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	stage, err := os.MkdirTemp(filepath.Dir(targetDir), ".headroom-stage-")
+	stage, err := os.MkdirTemp(filepath.Dir(targetDir), ".compression-stage-")
 	if err != nil {
-		return "", errors.New("create Headroom staging directory failed")
+		return "", errors.New("create compression staging directory failed")
 	}
 	defer os.RemoveAll(stage)
 	uvPath, err := extractUV(archive, stage)
@@ -118,11 +118,11 @@ func (p *Provisioner) Ensure(ctx context.Context) (string, error) {
 	}
 	projectDir := filepath.Join(stage, "project")
 	if err := os.MkdirAll(projectDir, 0o700); err != nil {
-		return "", errors.New("create Headroom project directory failed")
+		return "", errors.New("create compression project directory failed")
 	}
 	for name, contents := range map[string][]byte{"pyproject.toml": embeddedProject, "uv.lock": embeddedLock} {
 		if err := os.WriteFile(filepath.Join(projectDir, name), contents, 0o600); err != nil {
-			return "", errors.New("write embedded Headroom project failed")
+			return "", errors.New("write embedded compression project failed")
 		}
 	}
 	runner := p.runner
@@ -137,25 +137,25 @@ func (p *Provisioner) Ensure(ctx context.Context) (string, error) {
 		return "", errors.New("install pinned Python runtime failed")
 	}
 	if err := runner(ctx, uvPath, []string{"sync", "--locked", "--project", projectDir, "--python", "3.13.15"}, env); err != nil {
-		return "", errors.New("install verified Headroom environment failed")
+		return "", errors.New("install verified compression environment failed")
 	}
 	venvExecutable := filepath.Join(projectDir, ".venv", "bin", "headroom")
 	if runtime.GOOS == "windows" {
 		venvExecutable = filepath.Join(projectDir, ".venv", "Scripts", "headroom.exe")
 	}
 	if info, err := os.Stat(venvExecutable); err != nil || info.IsDir() {
-		return "", errors.New("Headroom proxy executable was not installed")
+		return "", errors.New("compression proxy executable was not installed")
 	}
 	if err := os.MkdirAll(filepath.Dir(targetDir), 0o700); err != nil {
-		return "", errors.New("create Headroom cache failed")
+		return "", errors.New("create compression cache failed")
 	}
 	if err := os.Rename(filepath.Join(projectDir, ".venv"), targetDir); err != nil {
-		return "", errors.New("publish Headroom runtime failed")
+		return "", errors.New("publish compression runtime failed")
 	}
 	if runtime.GOOS != "windows" {
 		_ = os.Chmod(executable, 0o700)
 		if err := repairUnixLauncher(executable, filepath.Join(targetDir, "bin", "python")); err != nil {
-			return "", errors.New("repair Headroom launcher failed")
+			return "", errors.New("repair compression launcher failed")
 		}
 	}
 	return executable, nil
@@ -168,7 +168,7 @@ func repairUnixLauncher(path, python string) error {
 	}
 	lineEnd := bytes.IndexByte(data, '\n')
 	if lineEnd < 0 || !bytes.HasPrefix(data, []byte("#!")) {
-		return errors.New("invalid Headroom launcher")
+		return errors.New("invalid compression launcher")
 	}
 	repaired := append([]byte("#!"+python), data[lineEnd:]...)
 	return os.WriteFile(path, repaired, 0o700)
@@ -189,7 +189,7 @@ func acquireLock(ctx context.Context, path string) error {
 			return nil
 		}
 		if !errors.Is(err, os.ErrExist) {
-			return errors.New("create Headroom install lock failed")
+			return errors.New("create compression install lock failed")
 		}
 		select {
 		case <-ctx.Done():
@@ -202,23 +202,23 @@ func acquireLock(ctx context.Context, path string) error {
 func downloadVerified(ctx context.Context, client *http.Client, url, expected string) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, errors.New("invalid Headroom artifact URL")
+		return nil, errors.New("invalid compression artifact URL")
 	}
 	response, err := client.Do(request)
 	if err != nil || response.StatusCode != http.StatusOK {
 		if response != nil {
 			_ = response.Body.Close()
 		}
-		return nil, errors.New("download verified Headroom artifact failed")
+		return nil, errors.New("download verified compression artifact failed")
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxDownloadBytes+1))
 	if err != nil || len(data) > maxDownloadBytes {
-		return nil, errors.New("Headroom artifact is too large")
+		return nil, errors.New("compression artifact is too large")
 	}
 	digest := sha256.Sum256(data)
 	if !strings.EqualFold(hex.EncodeToString(digest[:]), expected) {
-		return nil, errors.New("Headroom artifact checksum mismatch")
+		return nil, errors.New("compression artifact checksum mismatch")
 	}
 	return data, nil
 }

@@ -11,9 +11,9 @@ import (
 	"testing"
 
 	"github.com/storm-software/mindctl/internal/classifier"
+	"github.com/storm-software/mindctl/internal/compression"
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/domain"
-	"github.com/storm-software/mindctl/internal/headroom"
 	"github.com/storm-software/mindctl/internal/inference"
 	"github.com/storm-software/mindctl/internal/provider"
 	"github.com/storm-software/mindctl/internal/router"
@@ -469,35 +469,35 @@ func (f *fakeConversations) RaiseFloor(context.Context, conversation.Turn, domai
 }
 
 type fakeCompressor struct {
-	metrics headroom.Metrics
+	metrics compression.Metrics
 	err     error
 }
 
-func (f fakeCompressor) Compress(_ context.Context, _ domain.Model, _, _ string, request inference.Request, _ []int) (inference.Request, headroom.Metrics, error) {
+func (f fakeCompressor) Compress(_ context.Context, _ domain.Model, _, _ string, request inference.Request, _ []int) (inference.Request, compression.Metrics, error) {
 	if f.err != nil {
-		return inference.Request{}, headroom.Metrics{}, f.err
+		return inference.Request{}, compression.Metrics{}, f.err
 	}
 	return request, f.metrics, nil
 }
 
-func TestExecuteDoesNotForwardUncompressedRequestWhenHeadroomFails(t *testing.T) {
+func TestExecuteDoesNotForwardUncompressedRequestWhenCompressionFails(t *testing.T) {
 	deps := fakeDeps()
 	deps.Executor = NewWithCompressor(deps.Classifier, router.NewPolicy(router.PolicyConfig{}),
 		provider.NewRegistry(map[string]provider.Provider{"openai": deps.OpenAI, "anthropic": deps.Anthropic}), deps.Conversations,
-		fakeCompressor{err: headroom.ErrUnavailable}, nil)
+		fakeCompressor{err: compression.ErrUnavailable}, nil)
 
 	_, err := deps.Executor.Execute(context.Background(), deps.input(newAutomaticInput()))
-	if !errors.Is(err, headroom.ErrUnavailable) {
-		t.Fatalf("error = %v, want Headroom unavailable", err)
+	if !errors.Is(err, compression.ErrUnavailable) {
+		t.Fatalf("error = %v, want compression unavailable", err)
 	}
 	if deps.OpenAI.Calls != 0 || deps.Conversations.FailCalls != 1 || deps.Conversations.CommitCalls != 0 {
 		t.Fatalf("provider calls=%d fail calls=%d commit calls=%d", deps.OpenAI.Calls, deps.Conversations.FailCalls, deps.Conversations.CommitCalls)
 	}
 }
 
-func TestExecuteForwardsUncompressedRequestWhenHeadroomIsOptional(t *testing.T) {
+func TestExecuteForwardsUncompressedRequestWhenCompressionIsOptional(t *testing.T) {
 	deps := fakeDeps()
-	compressor := &fakeCompressor{err: headroom.ErrUnavailable}
+	compressor := &fakeCompressor{err: compression.ErrUnavailable}
 	deps.Executor = NewWithCompressor(deps.Classifier, router.NewPolicy(router.PolicyConfig{}),
 		provider.NewRegistry(map[string]provider.Provider{"openai": deps.OpenAI, "anthropic": deps.Anthropic}), deps.Conversations,
 		compressor, nil)
@@ -519,11 +519,11 @@ func TestExecuteForwardsUncompressedRequestWhenHeadroomIsOptional(t *testing.T) 
 	}
 }
 
-func TestExecuteForwardsOriginalRequestWhenHeadroomRejectsRewrite(t *testing.T) {
+func TestExecuteForwardsOriginalRequestWhenCompressionRejectsRewrite(t *testing.T) {
 	deps := fakeDeps()
 	deps.Executor = NewWithCompressor(deps.Classifier, router.NewPolicy(router.PolicyConfig{}),
 		provider.NewRegistry(map[string]provider.Provider{"openai": deps.OpenAI, "anthropic": deps.Anthropic}), deps.Conversations,
-		fakeCompressor{err: fmt.Errorf("%w: message 0 (user): user text changed", headroom.ErrRejected)}, nil)
+		fakeCompressor{err: fmt.Errorf("%w: message 0 (user): user text changed", compression.ErrRejected)}, nil)
 
 	if _, err := deps.Executor.Execute(context.Background(), deps.input(newAutomaticInput())); err != nil {
 		t.Fatalf("error = %v, want original request forwarded", err)
@@ -540,7 +540,7 @@ func TestExecuteRecordsRoutingAndCompressionSavings(t *testing.T) {
 	deps.OpenAI.Result.Usage = inference.Usage{InputTokens: 1_000_000, OutputTokens: 500_000, Known: true}
 	deps.Executor = NewWithCompressor(deps.Classifier, router.NewPolicy(router.PolicyConfig{}),
 		provider.NewRegistry(map[string]provider.Provider{"openai": deps.OpenAI, "anthropic": deps.Anthropic}), deps.Conversations,
-		fakeCompressor{metrics: headroom.Metrics{TokensBefore: 3_000_000, TokensAfter: 1_000_000, TokensSaved: 2_000_000}}, nil)
+		fakeCompressor{metrics: compression.Metrics{TokensBefore: 3_000_000, TokensAfter: 1_000_000, TokensSaved: 2_000_000}}, nil)
 	in := deps.input(newAutomaticInput())
 	in.SavingsBaseline = "claude-test"
 

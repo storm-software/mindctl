@@ -2,7 +2,7 @@
   "name": "@mindctl/monorepo",
   "version": "0.0.1",
   "type": "module",
-  "description": "An LLM router that uses built-in logic and system 1 decision models to intelligently route requests to the appropriate LLM based on the input prompt.",
+  "description": "An LLM proxy that can compress requests, reduce context size, keep prompt cache warm, and intelligently route requests to the appropriate model.",
   "repository": {
     "type": "github",
     "url": "https://github.com/storm-software/mindctl.git"

@@ -4,10 +4,10 @@ An eval runs a real agent through a real Mindctl gateway and scores what happens
 
 Every case runs in four modes:
 
-| Mode | [Context manager](../README.md#context-manager) | [Headroom](../README.md#managed-headroom-compression) |
+| Mode | [Context manager](../README.md#context-manager) | [Compression](../README.md#managed-compression) |
 | --- | --- | --- |
 | `baseline` | off | off |
-| `headroom` | off | on |
+| `compression` | off | on |
 | `shortening` | on | off |
 | `both` | on | on |
 
@@ -61,7 +61,7 @@ They check that each case fails as given and passes once solved.
 
 ## Latest result
 
-2026-12-23, Codex 0.177.4, `gpt-6.3-astra` at medium effort, 72 runs, after Mindctl learned to read results of Codex `exec` scripts. **It cannot show whether shortening saves money, because results were shortened in only 1 run of the 36 with it on.** All 72 answers were correct. Headroom compressed nothing, because it does not read `exec` results.
+2026-12-23, Codex 0.177.4, `gpt-6.3-astra` at medium effort, 72 runs, after Mindctl learned to read results of Codex `exec` scripts. **It cannot show whether shortening saves money, because results were shortened in only 1 run of the 36 with it on.** All 72 answers were correct. The compressor removed nothing, because it does not read `exec` results.
 
 The model limits its own output and joins commands with file reads, so few results qualify. Differences between modes are noise, mostly from how much of the prompt the provider had cached.
 

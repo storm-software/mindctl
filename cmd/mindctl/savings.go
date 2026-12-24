@@ -18,12 +18,12 @@ func newSavingsCommand(settings *viper.Viper) *cobra.Command {
 	var since, until, selection string
 	command := &cobra.Command{
 		Use:   "savings",
-		Short: "Summarize token usage savings from routing, tool context and Headroom compression",
+		Short: "Summarize token usage savings from routing, tool context and compression",
 		Long: "Summarize token usage savings. Routing savings price each request's observed tokens at\n" +
 			"the baseline model's rates and subtract the served model's cost; the baseline is the\n" +
 			"requested model, or savings.baseline_model for automatically routed requests. Tool\n" +
 			"context savings price the tokens kept out of the prompt by replacing large tool results,\n" +
-			"and Headroom savings the tokens removed by compression, both at the served model's\n" +
+			"and compression savings the tokens removed by compression, both at the served model's\n" +
 			"uncached input rate. They are gross estimates: cache hits and later retrieval of omitted\n" +
 			"results lower what an invoice shows.",
 		Args: noArgs("unexpected arguments for savings"),
@@ -70,7 +70,7 @@ func newSavingsCommand(settings *viper.Viper) *cobra.Command {
 				return err
 			}
 
-			return writeSavings(command.OutOrStdout(), summary, cfg.ContextManager.EnabledByDefault(), cfg.Headroom.EnabledValue())
+			return writeSavings(command.OutOrStdout(), summary, cfg.ContextManager.EnabledByDefault(), cfg.Compression.EnabledValue())
 		},
 	}
 
@@ -86,7 +86,7 @@ func newSavingsCommand(settings *viper.Viper) *cobra.Command {
 // writeSavings renders the overall savings followed by a per-model breakdown.
 // Negative routing savings mean requests were served by pricier models than
 // their baselines, and are shown as such rather than clamped.
-func writeSavings(output io.Writer, summary storage.SavingsSummary, toolContextEnabled, headroomEnabled bool) error {
+func writeSavings(output io.Writer, summary storage.SavingsSummary, toolContextEnabled, compressionEnabled bool) error {
 	total := summary.Total
 	if total.Attempts == 0 {
 		_, err := io.WriteString(output, "No savings recorded.\n")
@@ -99,10 +99,10 @@ func writeSavings(output io.Writer, summary storage.SavingsSummary, toolContextE
 		toolContext = "disabled"
 	}
 
-	headroom := formatUSD(total.CompressionSavings) + " · " + formatCount(total.CompressionTokensSaved) + " tokens" +
+	compression := formatUSD(total.CompressionSavings) + " · " + formatCount(total.CompressionTokensSaved) + " tokens" +
 		percentOf(float64(total.CompressionTokensSaved), float64(total.CompressionTokensBefore), " of eligible")
-	if !headroomEnabled && total.CompressionTokensSaved == 0 {
-		headroom = "disabled"
+	if !compressionEnabled && total.CompressionTokensSaved == 0 {
+		compression = "disabled"
 	}
 
 	rows := [][]string{
@@ -113,7 +113,7 @@ func writeSavings(output io.Writer, summary storage.SavingsSummary, toolContextE
 		{"Baseline cost", formatUSD(total.BaselineCost)},
 		{"Routing savings", formatUSD(total.RoutingSavings()) + percentOf(total.RoutingSavings(), total.BaselineCost, " of baseline")},
 		{"Tool context savings (est.)", toolContext},
-		{"Headroom savings", headroom},
+		{"Compression savings", compression},
 		{"Total savings", formatUSD(total.TotalSavings()) + percentOf(total.TotalSavings(), total.BaselineCost+total.ToolSavings+total.CompressionSavings, "")},
 	}
 	if err := writeBoxTable(output, []string{"SAVINGS", "VALUE"}, [][][]string{rows}); err != nil {
@@ -137,7 +137,7 @@ func writeSavings(output io.Writer, summary storage.SavingsSummary, toolContextE
 	}
 
 	return writeBoxTable(output, []string{
-		"MODEL", "REQUESTS", "ACTUAL", "BASELINE", "ROUTING SAVED", "TOOL TOKENS", "TOOL SAVED", "HEADROOM TOKENS", "HEADROOM SAVED", "TOTAL SAVED",
+		"MODEL", "REQUESTS", "ACTUAL", "BASELINE", "ROUTING SAVED", "TOOL TOKENS", "TOOL SAVED", "COMPRESSION TOKENS", "COMPRESSION SAVED", "TOTAL SAVED",
 	}, models)
 }
 

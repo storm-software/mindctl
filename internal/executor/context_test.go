@@ -13,12 +13,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/storm-software/mindctl/internal/compression"
 	"github.com/storm-software/mindctl/internal/config"
 	"github.com/storm-software/mindctl/internal/contentcrypto"
 	"github.com/storm-software/mindctl/internal/contextmode"
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/domain"
-	"github.com/storm-software/mindctl/internal/headroom"
 	"github.com/storm-software/mindctl/internal/inference"
 	"github.com/storm-software/mindctl/internal/provider"
 	"github.com/storm-software/mindctl/internal/provider/anthropic"
@@ -75,10 +75,10 @@ func contextInput(model string) Input {
 }
 
 // The matrix inspects what real adapters put on the wire after both stages.
-func TestToolContextAndHeadroomOnTheWire(t *testing.T) {
+func TestToolContextAndCompressionOnTheWire(t *testing.T) {
 	for _, providerID := range []string{"openai", "anthropic"} {
-		for _, mode := range []struct{ context, headroom bool }{{false, false}, {true, false}, {false, true}, {true, true}} {
-			t.Run(fmt.Sprintf("%s context=%v headroom=%v", providerID, mode.context, mode.headroom), func(t *testing.T) {
+		for _, mode := range []struct{ context, compression bool }{{false, false}, {true, false}, {false, true}, {true, true}} {
+			t.Run(fmt.Sprintf("%s context=%v compression=%v", providerID, mode.context, mode.compression), func(t *testing.T) {
 				var wire []byte
 				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					wire, _ = io.ReadAll(r.Body)
@@ -109,9 +109,9 @@ func TestToolContextAndHeadroomOnTheWire(t *testing.T) {
 				if providerID == "anthropic" {
 					adapter = anthropic.NewClient(upstream.URL, "key", nil)
 				}
-				var compressor headroom.Compressor
-				if mode.headroom {
-					compressor = headroom.NewClient(sidecar.URL, "token", nil)
+				var compressor compression.Compressor
+				if mode.compression {
+					compressor = compression.NewClient(sidecar.URL, "token", nil)
 				}
 				db := contextDB(t)
 				conversations := conversation.New(db)
@@ -138,11 +138,11 @@ func TestToolContextAndHeadroomOnTheWire(t *testing.T) {
 				if (handle != "") != mode.context {
 					t.Fatalf("handle = %q", handle)
 				}
-				if strings.Contains(body, "SENTINEL-omitted") == (mode.context || mode.headroom) {
+				if strings.Contains(body, "SENTINEL-omitted") == (mode.context || mode.compression) {
 					t.Error("original result presence is wrong")
 				}
-				if strings.Contains(body, "VERBOSE file") == mode.headroom || !strings.Contains(body, "RETRIEVED snippet") {
-					t.Errorf("headroom rewrote the wrong results: %s", body)
+				if strings.Contains(body, "VERBOSE file") == mode.compression || !strings.Contains(body, "RETRIEVED snippet") {
+					t.Errorf("compression rewrote the wrong results: %s", body)
 				}
 				if mode.context {
 					page, err := store.Search(ctx, contextScope, contextmode.Query{Handle: handle, Queries: []string{"SENTINEL-omitted"}})
@@ -157,7 +157,7 @@ func TestToolContextAndHeadroomOnTheWire(t *testing.T) {
 				}
 				total := summary.Total
 				if total.Attempts != 1 || total.ToolTokensSaved > 0 != mode.context || total.ToolTokensBefore > 0 != mode.context ||
-					total.ToolSavings != float64(total.ToolTokensSaved)/1e6*2 || total.CompressionTokensSaved > 0 != mode.headroom {
+					total.ToolSavings != float64(total.ToolTokensSaved)/1e6*2 || total.CompressionTokensSaved > 0 != mode.compression {
 					t.Errorf("savings = %+v", total)
 				}
 

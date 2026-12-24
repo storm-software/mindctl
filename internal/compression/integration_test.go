@@ -1,4 +1,4 @@
-package headroom
+package compression
 
 import (
 	"context"
@@ -17,11 +17,11 @@ import (
 	"github.com/storm-software/mindctl/internal/savings"
 )
 
-func TestRealHeadroomCompressionContract(t *testing.T) {
-	if os.Getenv("MINDCTL_HEADROOM_INTEGRATION") != "1" {
-		t.Skip("set MINDCTL_HEADROOM_INTEGRATION=1 to run the pinned Headroom contract")
+func TestRealCompressionContract(t *testing.T) {
+	if os.Getenv("MINDCTL_COMPRESSION_INTEGRATION") != "1" {
+		t.Skip("set MINDCTL_COMPRESSION_INTEGRATION=1 to run the pinned compression contract")
 	}
-	executable := os.Getenv("MINDCTL_HEADROOM_EXECUTABLE")
+	executable := os.Getenv("MINDCTL_COMPRESSION_EXECUTABLE")
 	if executable == "" {
 		var err error
 		executable, err = NewProvisioner(t.TempDir(), &http.Client{}, nil).Ensure(context.Background())
@@ -58,7 +58,7 @@ func TestRealHeadroomCompressionContract(t *testing.T) {
 		}
 		select {
 		case <-readyContext.Done():
-			t.Fatalf("Headroom proxy did not become ready: %v", lastReadyErr)
+			t.Fatalf("compression proxy did not become ready: %v", lastReadyErr)
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
@@ -72,7 +72,7 @@ func TestRealHeadroomCompressionContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	if compressed.Input[0].Text != request.Input[0].Text || len(compressed.Input[1].Output) == 0 || string(compressed.Input[1].Output) == string(request.Input[1].Output) || metrics.TokensSaved <= 0 || metrics.TokensBefore-metrics.TokensAfter != metrics.TokensSaved {
-		t.Fatalf("Headroom did not compress eligible tool output: metrics=%+v", metrics)
+		t.Fatalf("compression did not compress eligible tool output: metrics=%+v", metrics)
 	}
 	record := savings.Compute(savings.Input{Served: model, Compression: savings.Compression{TokensBefore: metrics.TokensBefore, TokensSaved: metrics.TokensSaved}})
 	if record.CompressionTokensSaved <= 0 || record.CompressionSavings <= 0 {

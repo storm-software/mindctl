@@ -41,7 +41,7 @@ type Config struct {
 	Listen         string               `yaml:"listen"`
 	ClientAuth     ClientAuthConfig     `yaml:"client_auth"`
 	ClaudeMessages ClaudeMessagesConfig `yaml:"claude_messages"`
-	Headroom       HeadroomConfig       `yaml:"headroom"`
+	Compression    CompressionConfig    `yaml:"compression"`
 	ContextManager ContextManagerConfig `yaml:"context_manager"`
 	CacheManager   CacheManagerConfig   `yaml:"cache_manager"`
 	Savings        SavingsConfig        `yaml:"savings"`
@@ -59,24 +59,24 @@ type Config struct {
 	Path string `yaml:"-"`
 }
 
-// HeadroomConfig controls the locally managed compression sidecar. It is on
+// CompressionConfig controls the locally managed compression sidecar. It is on
 // unless Enabled is explicitly false.
-type HeadroomConfig struct {
+type CompressionConfig struct {
 	Enabled *bool  `yaml:"enabled"`
 	Mode    string `yaml:"mode"`
 }
 
 // EnabledValue reports whether requests are compressed; it defaults to true.
-func (c HeadroomConfig) EnabledValue() bool { return c.Enabled == nil || *c.Enabled }
+func (c CompressionConfig) EnabledValue() bool { return c.Enabled == nil || *c.Enabled }
 
 // Required reports whether requests must fail when they cannot be compressed.
 // Only an explicit enabled: true asks for that; by default they are sent
 // uncompressed.
-func (c HeadroomConfig) Required() bool { return c.Enabled != nil && *c.Enabled }
+func (c CompressionConfig) Required() bool { return c.Enabled != nil && *c.Enabled }
 
 // ModeValue returns the configured proxy mode while keeping the empty mode
 // backward-compatible with the default cache strategy.
-func (c HeadroomConfig) ModeValue() string {
+func (c CompressionConfig) ModeValue() string {
 	if c.Mode == "" {
 		return "cache"
 	}
@@ -600,8 +600,8 @@ func (cfg Config) ValidateCatalog() error {
 func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 	var errs []error
 	errs = append(errs, cfg.ValidateCatalog())
-	if mode := cfg.Headroom.ModeValue(); mode != "cache" && mode != "token" {
-		errs = append(errs, fmt.Errorf("headroom mode must be cache or token: %s", cfg.Headroom.Mode))
+	if mode := cfg.Compression.ModeValue(); mode != "cache" && mode != "token" {
+		errs = append(errs, fmt.Errorf("compression mode must be cache or token: %s", cfg.Compression.Mode))
 	}
 
 	errs = append(errs, cfg.ContextManager.validate())

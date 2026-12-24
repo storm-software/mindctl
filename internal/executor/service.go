@@ -12,10 +12,10 @@ import (
 
 	"github.com/storm-software/mindctl/internal/accounts"
 	"github.com/storm-software/mindctl/internal/classifier"
+	"github.com/storm-software/mindctl/internal/compression"
 	"github.com/storm-software/mindctl/internal/contextmode"
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/domain"
-	"github.com/storm-software/mindctl/internal/headroom"
 	"github.com/storm-software/mindctl/internal/inference"
 	"github.com/storm-software/mindctl/internal/provider"
 	"github.com/storm-software/mindctl/internal/router"
@@ -66,7 +66,7 @@ type Service struct {
 	policy        *router.Policy
 	providers     *provider.Registry
 	conversations conversation.Service
-	compressor    headroom.Compressor
+	compressor    compression.Compressor
 	contexts      *contextmode.Store
 	logger        *slog.Logger
 	selector      accounts.Selector
@@ -101,13 +101,13 @@ func NewWithLogger(
 }
 
 // NewWithCompressor composes the execution path with optional managed
-// Headroom compression.
+// compression.
 func NewWithCompressor(
 	classifier classifier.Classifier,
 	policy *router.Policy,
 	providers *provider.Registry,
 	conversations conversation.Service,
-	compressor headroom.Compressor,
+	compressor compression.Compressor,
 	logger *slog.Logger,
 ) *Service {
 	return &Service{
@@ -285,11 +285,11 @@ func (s *Service) Execute(ctx context.Context, in Input) (Output, error) {
 // reductions are the measured prompt reductions of one provider attempt.
 type reductions struct {
 	toolContext contextmode.Metrics
-	compression headroom.Metrics
+	compression compression.Metrics
 }
 
 // prepare builds the request for one provider attempt. Each attempt starts from
-// the stored transcript, which no reduction ever changes. Headroom runs last
+// the stored transcript, which no reduction ever changes. Compression runs last
 // and must keep the replacements and retrieved snippets as they are.
 func (s *Service) prepare(ctx context.Context, in Input, turn conversation.Turn, decision router.Decision, model domain.Model, attemptID string) (inference.Request, reductions, error) {
 	request := in.Request
@@ -315,16 +315,16 @@ func (s *Service) prepare(ctx context.Context, in Input, turn conversation.Turn,
 	return request, reduced, err
 }
 
-// compress prevents an uncompressed provider request when required Headroom
-// fails; optional Headroom falls back to the original request. A rejected rewrite is deterministic for the content, so failing would
+// compress prevents an uncompressed provider request when required compression
+// fails; optional compression falls back to the original request. A rejected rewrite is deterministic for the content, so failing would
 // only make clients retry into the same error; the original is sent instead.
-func (s *Service) compress(ctx context.Context, model domain.Model, turn conversation.Turn, providerID, attemptID string, request inference.Request, protected []int) (inference.Request, headroom.Metrics, error) {
+func (s *Service) compress(ctx context.Context, model domain.Model, turn conversation.Turn, providerID, attemptID string, request inference.Request, protected []int) (inference.Request, compression.Metrics, error) {
 	if s.compressor == nil {
-		return request, headroom.Metrics{}, nil
+		return request, compression.Metrics{}, nil
 	}
 	compressed, metrics, err := s.compressor.Compress(ctx, model, turn.AffinityID(), providerID, request, protected)
-	if errors.Is(err, headroom.ErrRejected) {
-		s.compressionBypassed.Store(false) // Headroom itself is working
+	if errors.Is(err, compression.ErrRejected) {
+		s.compressionBypassed.Store(false) // Compression itself is working
 		if s.logger != nil {
 			s.logger.Warn("route.compression.rejected",
 				"response_id", turn.ResponseID,
@@ -333,9 +333,9 @@ func (s *Service) compress(ctx context.Context, model domain.Model, turn convers
 				"error", err.Error(),
 			)
 		}
-		return request, headroom.Metrics{}, nil
+		return request, compression.Metrics{}, nil
 	}
-	// A canceled client says nothing about Headroom and needs no provider call.
+	// A canceled client says nothing about compression and needs no provider call.
 	if err != nil && s.compressionOptional && ctx.Err() == nil {
 		s.compressionBypassed.Store(true)
 		if s.logger != nil {
@@ -346,7 +346,7 @@ func (s *Service) compress(ctx context.Context, model domain.Model, turn convers
 				"error", err.Error(),
 			)
 		}
-		return request, headroom.Metrics{}, nil
+		return request, compression.Metrics{}, nil
 	}
 	if err != nil {
 		s.trace("route.compression.failed",
@@ -355,7 +355,7 @@ func (s *Service) compress(ctx context.Context, model domain.Model, turn convers
 			"provider", providerID,
 			"error", err.Error(),
 		)
-		return inference.Request{}, headroom.Metrics{}, headroom.ErrUnavailable
+		return inference.Request{}, compression.Metrics{}, compression.ErrUnavailable
 	}
 	s.compressionBypassed.Store(false)
 	return compressed, metrics, nil

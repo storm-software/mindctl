@@ -18,7 +18,12 @@
 </div>
 <br />
 
-**Mindctl** is an LLM router that uses built-in logic and a System 1 decision model like [Jev](https://typesafe.ai/blog/introducing-system-one-models-and-jev) or [Laya](https://huggingface.co/convaiinnovations/laya) to intelligently route requests to the appropriate LLM model based on the input prompt.
+**Mindctl** is an LLM proxy that can:
+
+- Compress requests to reduce context size and improve latency using [Headroom](https://headroom.dev)
+- Reduce context size by removing unnecessary commands, web pages, and notes from the request using [Context Mode](https://github.com/mksglu/context-mode)
+- Keep prompt cache warm using [Cache Keeper](https://github.com/etding/cache-keeper)
+- Use built-in logic and a System 1 decision models like [Jev](https://typesafe.ai/blog/introducing-system-one-models-and-jev) or [Laya](https://huggingface.co/convaiinnovations/laya) to intelligently route requests to the appropriate LLM model based on the input prompt
 
 <br />
 
@@ -53,15 +58,18 @@
   - [Container](#container)
   - [From source](#from-source)
 - [Command Line Interface](#command-line-interface)
+  - [Cache manager](#cache-manager)
   - [ChatGPT subscription routing](#chatgpt-subscription-routing)
   - [Claude subscription routing](#claude-subscription-routing)
     - [Claude Code Messages endpoint (opt-in)](#claude-code-messages-endpoint-opt-in)
     - [Gateway-held subscription credentials (opt-in)](#gateway-held-subscription-credentials-opt-in)
 - [Configuration](#configuration)
   - [Disable routing](#disable-routing)
-  - [Managed Headroom compression](#managed-headroom-compression)
+  - [Managed compression](#managed-compression)
   - [Context manager](#context-manager)
+    - [Commands, web pages and notes](#commands-web-pages-and-notes)
   - [External identity provider](#external-identity-provider)
+  - [Dashboard on another host](#dashboard-on-another-host)
   - [Session affinity](#session-affinity)
   - [Token usage savings](#token-usage-savings)
   - [Request cost x-ray](#request-cost-x-ray)
@@ -181,7 +189,7 @@ Claude Code setup sets `env.ANTHROPIC_BASE_URL` to `http://127.0.0.1:8080` in
 `~/.claude/settings.json`. It also writes a statusline script to
 `~/.mindctl/cc-statusline.sh` and points `statusLine` at it, unless another
 statusline is already configured. The statusline needs `jq`, and `curl` for the
-[compression warning](#managed-headroom-compression). It shows the served model, your
+[compression warning](#managed-compression). It shows the served model, your
 Claude Code model selection, session savings priced from
 your user gateway config (`mindctl/config.yaml` in the user config directory),
 and token totals; rerun setup after changing
@@ -412,9 +420,9 @@ model must match a Mindctl catalog ID; configure Claude Code's main and
 background model overrides deliberately, as built-in aliases are not
 automatically remapped. Signed thinking restricts a turn to Anthropic.
 
-For an existing Home Manager setup managed by Headroom, choose Mindctl
+For an existing Home Manager setup managed by another compression proxy, choose Mindctl
 explicitly in that separate configuration before enabling this setting; to
-roll back, restore Headroom's `ANTHROPIC_BASE_URL` and remove the launcher
+roll back, restore that proxy's `ANTHROPIC_BASE_URL` and remove the launcher
 header. Mindctl does not change the managed settings automatically. Confirm
 the actual login and a streamed tool round-trip in a live Claude Code session
 before relying on the connection.
@@ -505,7 +513,7 @@ routing:
   classifier is never called. Do not start the
   [Laya sidecar](#laya-system-1-sidecar) or its Compose profile.
 - Tier bounds, routing budgets, and fallback to another model do not apply.
-- [Headroom compression](#managed-headroom-compression) still applies to
+- [Compression](#managed-compression) still applies to
   every request.
 - Raw provider routes, such as `/v1/responses/compact` and `/v1beta/models/*`,
   are forwarded without compression, as they are when routing is enabled.
@@ -514,12 +522,12 @@ Restart the gateway, then rerun `mindctl --codex` or `mindctl --cursor` if you
 use them: setup removes the `mindctl-auto` selection it added earlier. Setup
 reads `mindctl/config.yaml` in the user config directory.
 
-### Managed Headroom compression
+### Managed compression
 
 Compression is on by default, whether or not Mindctl routes requests:
 
 ```yaml
-headroom:
+compression:
   # enabled: false # turn compression off
   # enabled: true  # reject requests that cannot be compressed
   mode: cache # cache or token
@@ -528,29 +536,33 @@ headroom:
 A config copied from an older example contains `enabled: false`, which keeps
 compression off until you remove it.
 
+This section was named `headroom` in earlier versions. Rename it to `compression`
+in existing configs: Mindctl rejects unknown keys and does not start with the old
+name.
+
 On first use, Mindctl may need network access and writable
-private cache storage to provision the pinned Headroom runtime. Mindctl sends
+private cache storage to provision the pinned compression runtime. Mindctl sends
 only round-trip-safe assistant and string tool-result text to a loopback,
 token-authenticated child; provider credentials and inference requests never
 go to that child.
 
-If Headroom cannot start or fails later, Mindctl sends requests uncompressed and
+If compression cannot start or fails later, Mindctl sends requests uncompressed and
 warns you: in the gateway's startup log, on a second line of the Claude Code
 statusline, and in Codex as a message above the prompt when a session starts and
 after each turn. Rerun `mindctl --claude` or `mindctl --codex` after upgrading to
-get these warnings. A Headroom that failed to start or stopped is retried only
+get these warnings. Compression that failed to start or stopped is retried only
 when the gateway restarts. `GET /healthz` includes `"compression":"bypassed"`
 while this lasts.
 
-Set `headroom.enabled: true` to never send an uncompressed request because
-Headroom failed: such requests return HTTP 503 with code `headroom_unavailable`.
+Set `compression.enabled: true` to never send an uncompressed request because
+compression failed: such requests return HTTP 503 with code `compression_unavailable`.
 
-When Headroom answers with a rewrite
+When the compression runtime answers with a rewrite
 that fails round-trip validation, such as changed user text, Mindctl logs a
 `route.compression.rejected` warning and sends the original request for that
-turn. Disable compression by setting `headroom.enabled: false` and restarting.
+turn. Disable compression by setting `compression.enabled: false` and restarting.
 
-Turn this option off when another Headroom proxy already fronts Mindctl,
+Turn this option off when another compression proxy already fronts Mindctl,
 or the request may be compressed twice.
 
 ### Context manager
@@ -834,8 +846,8 @@ attempt, and `mindctl savings` summarizes it (filter with `--provider`,
   a gross estimate. Cached tokens would have cost less, and a model that
   retrieves omitted text makes an extra request, so a short session can cost
   more than it would have with full results.
-- **Headroom savings** price the tokens removed by compression at the served
-  model's uncached input rate, and are only recorded when Headroom is enabled.
+- **Compression savings** price the tokens removed by compression at the served
+  model's uncached input rate, and are only recorded when compression is enabled.
 
 ```yaml
 savings:

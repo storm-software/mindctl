@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/storm-software/mindctl/internal/headroom"
+	"github.com/storm-software/mindctl/internal/compression"
 	"github.com/storm-software/mindctl/internal/inference"
 	"github.com/storm-software/mindctl/internal/provider"
 	"github.com/storm-software/mindctl/internal/router"
@@ -111,23 +111,23 @@ func TestWriteMessagesError(t *testing.T) {
 	}
 }
 
-func TestHeadroomUnavailableResponseFormats(t *testing.T) {
+func TestCompressionUnavailableResponseFormats(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		write func(http.ResponseWriter, error)
 		body  string
 	}{
-		{name: "responses", write: WriteError, body: `"code":"headroom_unavailable"`},
-		{name: "messages", write: WriteMessagesError, body: `"code":"headroom_unavailable"`},
+		{name: "responses", write: WriteError, body: `"code":"compression_unavailable"`},
+		{name: "messages", write: WriteMessagesError, body: `"code":"compression_unavailable"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			test.write(response, errors.Join(headroom.ErrUnavailable, errors.New("private secret")))
+			test.write(response, errors.Join(compression.ErrUnavailable, errors.New("private secret")))
 			if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), test.body) {
 				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 			}
-			if !strings.Contains(response.Body.String(), "headroom.enabled: false") || strings.Contains(response.Body.String(), "private secret") {
-				t.Fatalf("unsafe Headroom error body: %s", response.Body.String())
+			if !strings.Contains(response.Body.String(), "compression.enabled: false") || strings.Contains(response.Body.String(), "private secret") {
+				t.Fatalf("unsafe compression error body: %s", response.Body.String())
 			}
 		})
 	}
