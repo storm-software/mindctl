@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.73](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.73) (12/24/2026)
+
+### Features
+
+- **mindctl:** Record subscription limits and add `mindctl report` ([7f42a48](https://github.com/storm-software/mindctl/commit/7f42a48))
+
 ## [0.1.72](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.72) (12/24/2026)
 
 ### Bug Fixes
