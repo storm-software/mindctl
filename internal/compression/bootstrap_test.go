@@ -1,4 +1,4 @@
-package headroom
+package compression
 
 import (
 	"context"
@@ -28,8 +28,8 @@ func TestEmbeddedAssetsCoverReleaseTargets(t *testing.T) {
 }
 
 func TestProvisionerRealColdStart(t *testing.T) {
-	if os.Getenv("MINDCTL_HEADROOM_BOOTSTRAP") != "1" {
-		t.Skip("set MINDCTL_HEADROOM_BOOTSTRAP=1 to run the pinned network bootstrap")
+	if os.Getenv("MINDCTL_COMPRESSION_BOOTSTRAP") != "1" {
+		t.Skip("set MINDCTL_COMPRESSION_BOOTSTRAP=1 to run the pinned network bootstrap")
 	}
 	provisioner := NewProvisioner(t.TempDir(), &http.Client{}, nil)
 	executable, err := provisioner.Ensure(context.Background())

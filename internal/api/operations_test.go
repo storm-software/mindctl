@@ -19,7 +19,7 @@ func TestHealthAndReadiness(t *testing.T) {
 			return nil
 		}
 		return errors.New("sqlite unavailable: private diagnostic")
-	})
+	}, notBypassed)
 	for _, available := range []bool{true, false} {
 		ready.Store(available)
 		for _, path := range []string{"/healthz", "/readyz"} {
@@ -40,7 +40,7 @@ func TestHealthAndReadiness(t *testing.T) {
 }
 
 func TestOperationsExposeOnlyExactGETRoutes(t *testing.T) {
-	h := api.Operations(func(context.Context) error { return nil })
+	h := api.Operations(func(context.Context) error { return nil }, notBypassed)
 	for _, tc := range []struct {
 		method, path string
 		status       int
@@ -60,10 +60,12 @@ func TestOperationsExposeOnlyExactGETRoutes(t *testing.T) {
 func TestReadinessReceivesRequestContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	h := api.Operations(func(ctx context.Context) error { return ctx.Err() })
+	h := api.Operations(func(ctx context.Context) error { return ctx.Err() }, notBypassed)
 	r := httptest.NewRecorder()
 	h.ServeHTTP(r, httptest.NewRequest("GET", "/readyz", nil).WithContext(ctx))
 	if r.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d", r.Code)
 	}
 }
+
+func notBypassed() bool { return false }

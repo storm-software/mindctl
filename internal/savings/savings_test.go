@@ -97,7 +97,7 @@ func TestComputeToolContextSavings(t *testing.T) {
 		toolUSD, compressionUSD float64
 	}{
 		{"reduction alone", served, Compression{10_000, 9_800}, Compression{}, 10_000, 9_800, 0.0196, 0},
-		{"reduction then headroom", served, Compression{10_000, 9_800}, Compression{1_000, 500}, 10_000, 9_800, 0.0196, 0.001},
+		{"reduction then compression", served, Compression{10_000, 9_800}, Compression{1_000, 500}, 10_000, 9_800, 0.0196, 0.001},
 		{"eligible but unchanged", served, Compression{10_000, 0}, Compression{}, 10_000, 0, 0, 0},
 		{"nothing eligible", served, Compression{}, Compression{}, 0, 0, 0, 0},
 		{"everything saved", served, Compression{10, 10}, Compression{}, 10, 10, 0.00002, 0},

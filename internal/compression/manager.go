@@ -1,4 +1,4 @@
-package headroom
+package compression
 
 import (
 	"context"
@@ -55,7 +55,7 @@ var (
 )
 
 type Manager struct {
-	cfg         config.HeadroomConfig
+	cfg         config.CompressionConfig
 	provisioner Provisioning
 	httpClient  *http.Client
 	runner      ProcessRunner
@@ -70,21 +70,23 @@ type Manager struct {
 	closed   bool
 }
 
-func NewManager(cfg config.HeadroomConfig, provisioner Provisioning, client *http.Client, runner ProcessRunner) *Manager {
+func NewManager(cfg config.CompressionConfig, provisioner Provisioning, client *http.Client, runner ProcessRunner) *Manager {
 	if client == nil {
 		client = &http.Client{}
 	}
 	return &Manager{cfg: cfg, provisioner: provisioner, httpClient: client, runner: runner}
 }
 
+// Start provisions and runs the compression proxy. Callers create a Manager only when
+// CompressionConfig.EnabledValue reports true.
 func (m *Manager) Start(ctx context.Context) error {
-	if m == nil || !m.cfg.Enabled {
+	if m == nil {
 		return nil
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
-		return errors.New("headroom manager is closed")
+		return errors.New("compression manager is closed")
 	}
 	if m.failure != nil {
 		return m.failure
@@ -93,7 +95,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		return nil
 	}
 	if m.provisioner == nil || m.runner == nil {
-		m.failure = errors.New("headroom manager dependencies are unavailable")
+		m.failure = errors.New("compression manager dependencies are unavailable")
 		return m.failure
 	}
 	executable, err := m.provisioner.Ensure(ctx)

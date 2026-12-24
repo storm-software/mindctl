@@ -83,7 +83,7 @@
 
 ### Bug Fixes
 
-- **mindctl:** Resolve issue with missing headroom compression on streams ([ab08784](https://github.com/storm-software/mindctl/commit/ab08784))
+- **mindctl:** Resolve issue with missing compression on streams ([ab08784](https://github.com/storm-software/mindctl/commit/ab08784))
 
 ## [0.1.51](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.51) (10/23/2026)
 
@@ -173,7 +173,7 @@
 
 ### Bug Fixes
 
-- **mindctl:** Resolve API error in Claude Code using Headroom compression ([3fe7f3b](https://github.com/storm-software/mindctl/commit/3fe7f3b))
+- **mindctl:** Resolve API error in Claude Code using compression ([3fe7f3b](https://github.com/storm-software/mindctl/commit/3fe7f3b))
 
 ## [0.1.29](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.29) (09/26/2026)
 

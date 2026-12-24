@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -546,6 +548,7 @@ func TestClaudeStatuslineRendersSavings(t *testing.T) {
 	}
 
 	command := exec.Command("bash", scriptPath)
+	command.Env = append(os.Environ(), "ANTHROPIC_BASE_URL=http://127.0.0.1:1") // not a gateway on this machine
 	command.Stdin = strings.NewReader(`{"transcript_path":"` + transcript + `","model":{"id":"big[1m]"}}`)
 	output, err := command.Output()
 	if err != nil {
@@ -556,6 +559,97 @@ func TestClaudeStatuslineRendersSavings(t *testing.T) {
 	want := "\033[38;2;232;154;246mMINDCTL\033[0m — small ← big[1m] · saved $0.61 · 100.0k in / 10.0k out"
 	if string(output) != want {
 		t.Fatalf("statusline = %q\nwant %q", output, want)
+	}
+}
+
+// bypassingGateway is a gateway whose /healthz reports what health returns.
+func bypassingGateway(t *testing.T, health *string) string {
+	t.Helper()
+	for _, tool := range []string{"bash", "jq", "curl"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, *health)
+	}))
+	t.Cleanup(server.Close)
+	return server.URL
+}
+
+const (
+	healthyGateway = `{"status":"ok"}`
+	bypassedHealth = `{"status":"ok","compression":"bypassed"}`
+)
+
+func TestClaudeStatuslineWarnsWhenCompressionIsBypassed(t *testing.T) {
+	health := bypassedHealth
+	origin := bypassingGateway(t, &health)
+	home := t.TempDir()
+	writeHomeFile(t, home, ".claude/settings.json", `{"env":{"ANTHROPIC_BASE_URL":"`+origin+`"}}`)
+	writeHomeFile(t, home, "statusline.sh", claudeStatuslineScript)
+	run := func(baseURL string) string {
+		t.Helper()
+		command := exec.Command("bash", filepath.Join(home, "statusline.sh"))
+		command.Env = append(os.Environ(), "HOME="+home, "ANTHROPIC_BASE_URL="+baseURL)
+		command.Stdin = strings.NewReader(`{"model":{"id":"big"}}`)
+		output, err := command.Output()
+		if err != nil {
+			t.Fatalf("statusline: %v", err)
+		}
+		return string(output)
+	}
+
+	for name, baseURL := range map[string]string{"environment": origin + "/", "settings": ""} {
+		lines := strings.Split(run(baseURL), "\n")
+		if len(lines) != 2 || !strings.Contains(lines[0], "MINDCTL") || !strings.Contains(lines[1], "sent uncompressed") {
+			t.Fatalf("%s statusline = %q; want a warning on a second line", name, lines)
+		}
+	}
+	if got := run("https://example.invalid"); strings.Contains(got, "\n") {
+		t.Fatalf("statusline without a local gateway = %q", got)
+	}
+	health = healthyGateway
+	if got := run(origin); strings.Contains(got, "\n") {
+		t.Fatalf("healthy statusline = %q", got)
+	}
+}
+
+func TestCodexStatusHookWarnsWhenCompressionIsBypassed(t *testing.T) {
+	health := bypassedHealth
+	origin := bypassingGateway(t, &health)
+	home := t.TempDir()
+	writeHomeFile(t, home, "status.sh", codexStatusScript)
+	run := func(provider string) string {
+		t.Helper()
+		writeHomeFile(t, home, ".codex/config.toml", provider+"[model_providers.other]\nbase_url = \"http://127.0.0.1:1/v1\"\n\n[model_providers.mindctl]\nname = \"Mindctl\"\nbase_url = \""+origin+"/v1\"\n")
+		command := exec.Command("bash", filepath.Join(home, "status.sh"))
+		command.Env = append(os.Environ(), "HOME="+home, "MINDCTL_CODEX_STATUS_TITLE_FILE="+filepath.Join(home, "title"))
+		command.Stdin = strings.NewReader(`{"hook_event_name":"Stop","model":"gpt-6-sol"}`)
+		output, err := command.Output()
+		if err != nil {
+			t.Fatalf("status hook: %v", err)
+		}
+		return string(output)
+	}
+
+	var message struct {
+		SystemMessage string `json:"systemMessage"`
+	}
+	const connected = "model_provider = \"mindctl\"\n\n"
+	if got := run(connected); json.Unmarshal([]byte(got), &message) != nil || !strings.Contains(message.SystemMessage, "sent uncompressed") {
+		t.Fatalf("bypassed hook output = %q", got)
+	}
+	if got := run(""); got != "" {
+		t.Fatalf("hook output with routing off = %q", got)
+	}
+	health = healthyGateway
+	if got := run(connected); got != "" {
+		t.Fatalf("healthy hook output = %q", got)
 	}
 }
 
@@ -698,6 +792,9 @@ func TestCodexStatusHookSetsTitle(t *testing.T) {
 		t.Fatalf("setup: %v", err)
 	}
 
+	// Do not ask a gateway running on this machine.
+	writeHomeFile(t, home, ".codex/config.toml", strings.Replace(readHomeFile(t, home, ".codex/config.toml"), routerOrigin, "http://127.0.0.1:1", 1))
+
 	title := filepath.Join(home, "title")
 	runHook := func(payload string) string {
 		t.Helper()
@@ -775,5 +872,53 @@ func TestCodexDirectiveHookRunsToggles(t *testing.T) {
 		if result := runHook(prompt); result["continue"] != true {
 			t.Fatalf("%q => %v; want pass-through", prompt, result)
 		}
+	}
+}
+
+func TestSetupWithRoutingDisabledDropsAutomaticModel(t *testing.T) {
+	home := setupHome(t)
+	path, err := userConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setupCodex(home); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := offCodex(home); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("routing:\n  enabled: false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check := func(step, model string) {
+		t.Helper()
+		got := readHomeFile(t, home, ".codex/config.toml")
+		if !strings.Contains(got, `model_provider = "mindctl"`) || strings.Contains(got, "mindctl-auto") || !strings.Contains(got, model) {
+			t.Fatalf("%s: config = %s", step, got)
+		}
+	}
+	if _, err := onCodex(home); err != nil {
+		t.Fatal(err)
+	}
+	check("on", "")
+
+	writeHomeFile(t, home, ".codex/config.toml", "model = \"gpt-6-sol\"\n")
+	if _, err := setupCodex(home); err != nil {
+		t.Fatal(err)
+	}
+	check("setup", `model = "gpt-6-sol"`)
+
+	blob, err := decodeOrderedObject([]byte(`{"aiSettings":{"userAddedModels":["mindctl-auto","gpt-6-sol"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := setCursorRouter(&blob); err != nil {
+		t.Fatal(err)
+	}
+	if encoded, _ := blob.marshal(); strings.Contains(string(encoded), "mindctl-auto") || !strings.Contains(string(encoded), "gpt-6-sol") {
+		t.Fatalf("Cursor settings = %s", encoded)
 	}
 }

@@ -13,6 +13,7 @@
 #
 # Renders:
 #   MINDCTL — gpt-6-sol ← claude-opus-5-5 · saved $1.23 · 12.4k in / 3.1k out / 45.2k cache read
+# and, on a second line, a warning while the gateway sends requests uncompressed.
 
 set -euo pipefail
 
@@ -141,3 +142,16 @@ elif [[ -n "$selected" && "$selected" != "?" ]]; then
 else
   printf '%s — %s%s' "$brand" "$served" "$tokens_clause"
 fi
+
+# The gateway reports in /healthz when compression is down and requests go out
+# uncompressed. Only a local gateway is asked, so a base URL that points
+# elsewhere never gets a request from here.
+gateway="${ANTHROPIC_BASE_URL:-$(jq -r '.env.ANTHROPIC_BASE_URL // empty' "$HOME/.claude/settings.json" 2>/dev/null || true)}"
+case "$gateway" in
+  http://127.0.0.1:* | http://localhost:*)
+    health="$(curl -fs --noproxy '*' --max-time 1 "${gateway%/}/healthz" 2>/dev/null || true)"
+    if [[ "$health" == *'"compression":"bypassed"'* ]]; then
+      printf '\n\033[33m⚠ Compression unavailable: requests are sent uncompressed. Restart mindctl to retry.\033[0m'
+    fi
+    ;;
+esac

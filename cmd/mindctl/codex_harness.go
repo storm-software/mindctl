@@ -31,6 +31,7 @@ var (
 	codexTableHeader    = regexp.MustCompile(`^\s*\[`)
 	codexProviderHeader = regexp.MustCompile(`^\s*\[\s*model_providers\s*\.\s*"?mindctl"?\s*\]\s*(#.*)?$`)
 	codexActiveLine     = regexp.MustCompile(`^\s*(model_provider\s*=\s*"mindctl"|model\s*=\s*"mindctl-auto")\s*(#.*)?$`)
+	codexAutoModelLine  = regexp.MustCompile(`^\s*model\s*=\s*"mindctl-auto"\s*(#.*)?$`)
 	codexParkedLine     = regexp.MustCompile(`^\s*#\s*(model_provider|model)\s*=.*` + regexp.QuoteMeta(codexOffMarker) + `\s*$`)
 )
 
@@ -213,9 +214,23 @@ func codexState(home string) (harnessState, error) {
 	return harnessDisconnected, nil
 }
 
-// setupCodex selects the Mindctl provider and automatic routing in Codex's
-// global configuration, keeping an existing [model_providers.mindctl] table,
-// and installs the status and directive hooks and the toggle skills.
+// selectMindctl points Codex at the Mindctl provider. While routing is enabled
+// it also selects mindctl-auto, replacing another model when replaceModel is
+// set; otherwise it keeps the user's model and drops mindctl-auto.
+func (d *codexDocument) selectMindctl(replaceModel bool) {
+	settings := []codexSetting{{key: "model_provider", value: "mindctl", replace: true}}
+	if routingEnabled() {
+		settings = append(settings, codexSetting{key: "model", value: "mindctl-auto", replace: replaceModel})
+	} else {
+		d.removeTopLevel(codexAutoModelLine)
+	}
+
+	d.setTopLevel(settings...)
+}
+
+// setupCodex selects the Mindctl provider and, while routing is enabled,
+// automatic routing in Codex's global configuration, keeping an existing
+// [model_providers.mindctl] table, and installs the status and directive hooks and the toggle skills.
 func setupCodex(home string) (actionResult, error) {
 	document, err := readCodexDocument(home)
 	if err != nil {
@@ -223,10 +238,7 @@ func setupCodex(home string) (actionResult, error) {
 	}
 
 	document.removeTopLevel(codexParkedLine)
-	document.setTopLevel(
-		codexSetting{key: "model_provider", value: "mindctl", replace: true},
-		codexSetting{key: "model", value: "mindctl-auto", replace: true},
-	)
+	document.selectMindctl(true)
 	document.addProvider()
 	contextManager := "skipped " + contextManagerName
 	if contextManagerSettings().EnabledForCodex() {
@@ -248,6 +260,9 @@ func setupCodex(home string) (actionResult, error) {
 	}
 
 	message := fmt.Sprintf("set model_provider = \"mindctl\" and model = \"mindctl-auto\" in %s", document.path)
+	if !routingEnabled() {
+		message = fmt.Sprintf("set model_provider = \"mindctl\" in %s; routing is disabled, so Codex keeps its own model", document.path)
+	}
 	return actionResult{Changed: true, Message: strings.Join(append([]string{message}, notes...), "; ")}, nil
 }
 
@@ -316,7 +331,7 @@ func onCodex(home string) (actionResult, error) {
 			switch {
 			case key == "model_provider":
 				restored = append(restored, `model_provider = "mindctl"`)
-			case !hasModel:
+			case !hasModel && routingEnabled():
 				restored = append(restored, `model = "mindctl-auto"`)
 				hasModel = true
 			}
@@ -326,10 +341,7 @@ func onCodex(home string) (actionResult, error) {
 	}
 
 	document.lines = restored
-	document.setTopLevel(
-		codexSetting{key: "model_provider", value: "mindctl", replace: true},
-		codexSetting{key: "model", value: "mindctl-auto"},
-	)
+	document.selectMindctl(false)
 	document.addProvider()
 	if err := document.write(requireCodexRouted); err != nil {
 		return actionResult{}, err

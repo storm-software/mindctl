@@ -1315,6 +1315,17 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 		logger.Printf("raw-content retention=%s", cfg.SQLite.Retention)
 	}
 
+	switch compressionErr := application.CompressionError(); {
+	case !cfg.Compression.EnabledValue():
+		logger.Print("compression=off")
+	case compressionErr != nil && cfg.Compression.Required():
+		logger.Printf("compression failed to start, so requests will fail with 503: %v; fix it or remove compression.enabled: true, then restart", compressionErr)
+	case compressionErr != nil:
+		logger.Printf("warning: compression failed to start, so requests are sent uncompressed: %v; restart to try again", compressionErr)
+	default:
+		logger.Printf("compression=on; mode=%s", cfg.Compression.ModeValue())
+	}
+
 	if limits := cfg.ContextManager.Limits(); cfg.ContextManager.EnabledByDefault() {
 		logger.Printf("context manager=on; tool results from %d tokens are stored encrypted for %s and shortened for connected agents; disabled clients=%d",
 			limits.ThresholdTokens, limits.Retention, len(cfg.ContextManager.DisabledClients))

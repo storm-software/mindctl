@@ -33,6 +33,9 @@ type ResponsesConfig struct {
 	// SavingsBaseline is the model ID automatically routed requests are
 	// priced against when estimating savings.
 	SavingsBaseline string
+	// RoutingDisabled hides mindctl-auto from the model list. Named requests
+	// then get session keys too, so compression keeps a stable session.
+	RoutingDisabled bool
 	// SessionEnabled derives routing-session keys for automatic requests from
 	// stateless clients that identify their session.
 	SessionEnabled bool

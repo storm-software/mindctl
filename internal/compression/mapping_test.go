@@ -1,4 +1,4 @@
-package headroom
+package compression
 
 import (
 	"encoding/json"

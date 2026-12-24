@@ -1,4 +1,4 @@
-package headroom
+package compression
 
 import (
 	"context"
@@ -69,7 +69,7 @@ func (runner slowRunner) Start(_ context.Context, _ string, args []string, _ []s
 }
 
 func TestManagerStartWaitsForSlowRuntime(t *testing.T) {
-	manager := NewManager(config.HeadroomConfig{Enabled: true}, fakeProvisioner{}, &http.Client{}, slowRunner{delay: 600 * time.Millisecond})
+	manager := NewManager(config.CompressionConfig{Enabled: new(true)}, fakeProvisioner{}, &http.Client{}, slowRunner{delay: 600 * time.Millisecond})
 	defer manager.Close()
 	if err := manager.Start(context.Background()); err != nil {
 		t.Fatalf("start: %v", err)
@@ -77,7 +77,7 @@ func TestManagerStartWaitsForSlowRuntime(t *testing.T) {
 }
 
 func TestManagerStartFailsWhenRuntimeExits(t *testing.T) {
-	manager := NewManager(config.HeadroomConfig{Enabled: true}, fakeProvisioner{}, &http.Client{}, slowRunner{exitNow: true})
+	manager := NewManager(config.CompressionConfig{Enabled: new(true)}, fakeProvisioner{}, &http.Client{}, slowRunner{exitNow: true})
 	defer manager.Close()
 	started := time.Now()
 	err := manager.Start(context.Background())

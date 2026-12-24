@@ -209,7 +209,7 @@ func CaptureNativeClaudeOAuth(next http.Handler) http.Handler {
 }
 
 // repeatedProtocolHeader returns a protocol header value. A compression/relay
-// proxy in front of Mindctl (e.g. Headroom) may repeat one of these headers
+// proxy in front of Mindctl may repeat one of these headers
 // verbatim rather than folding it into a single value. That repetition carries
 // no security weight, unlike Authorization, so only genuinely conflicting
 // values are rejected.

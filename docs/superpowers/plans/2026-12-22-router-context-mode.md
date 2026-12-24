@@ -36,7 +36,7 @@ context_mode:
 | Authenticated ID in `disabled_clients` | Skip new indexing and replacement for that client, including on replay and retry. |
 | Enabled but secure storage or retrieval unavailable | Forward the original result to the next stage, record no tool savings and expose the reason in diagnostics. Retry readiness on subsequent requests. |
 
-Evaluate policy before any source write, including direct bridge indexing. Opt-out stops new collection and preserves historical savings. Allow authorized reads and purge of existing sources until expiry so active handles still work. Preserve independently configured Headroom behavior in every case. Emit a content-free startup status and document the default change, retention and opt-out in upgrade notes.
+Evaluate policy before any source write, including direct bridge indexing. Opt-out stops new collection and preserves historical savings. Allow authorized reads and purge of existing sources until expiry so active handles still work. Preserve independently configured compression behavior in every case. Emit a content-free startup status and document the default change, retention and opt-out in upgrade notes.
 
 ## Global constraints
 
@@ -52,7 +52,7 @@ Evaluate policy before any source write, including direct bridge indexing. Opt-o
 | --- | --- |
 | Two clients reuse a session name or a call ID | Cross-scope reads and deletes fail, changed output gets a fresh handle (task 1) |
 | The agent cannot retrieve an omitted line | A real bridge finds a sentinel in the middle of a long result, disconnected clients keep full text (tasks 2 and 5) |
-| Native payloads bypass the rewrite or Headroom destroys the handle | Inspect final adapter bodies and verify recovery after both stages (task 5) |
+| Native payloads bypass the rewrite or compression destroys the handle | Inspect final adapter bodies and verify recovery after both stages (task 5) |
 | A failed stream retries on another model | Only the committed candidate contributes savings at its own rate (tasks 3 and 5) |
 | Historical data and negative routing savings skew totals | Old rows contribute zero tool savings and both UIs agree with filtered SQL (task 4) |
 
@@ -98,11 +98,11 @@ Implementation notes:
 | Tool tokens before | Sum of eligible original result text estimates for this provider attempt, including eligible results left unchanged |
 | Tool tokens saved | Original minus replacement including preview, handle and retrieval instructions. Keep the original when replacement would grow it. Reject negative counts or savings above the original. |
 | Tool USD | `finite(ToolTokensSaved / 1_000_000.0 × served.InputPerMillion)` using floating-point division |
-| Headroom USD | Existing computation on the request **after** tool reduction |
+| Compression USD | Existing computation on the request **after** tool reduction |
 | Total USD saved | `BaselineCost − ActualCost + ToolSavings + CompressionSavings` |
 | Total percentage | `100 × TotalSavings / (BaselineCost + ToolSavings + CompressionSavings)`, omitted for a nonpositive denominator |
 
-For example, replacing 10,000 tokens with 200 avoids 9,800 tokens. At $2 per million, that is $0.0196. Headroom removing a further 500 tokens adds $0.0010. With $0.0400 baseline and $0.0300 actual, total savings are $0.0306, or 50.5% of $0.0606.
+For example, replacing 10,000 tokens with 200 avoids 9,800 tokens. At $2 per million, that is $0.0196. Compression removing a further 500 tokens adds $0.0010. With $0.0400 baseline and $0.0300 actual, total savings are $0.0306, or 50.5% of $0.0606.
 
 Label this a gross uncached-input estimate. Cache hits, additional retrieval calls and agent behavior make invoice savings uncertain. Retrieved snippets and bridge schemas already contribute to observed usage. Never count retrieval output as another reduction. A later committed request replaying the original can avoid sending it again and earns its own delta. A replay containing only a handle earns zero. Count a source once in storage statistics.
 
@@ -116,13 +116,13 @@ Label this a gross uncached-input estimate. Cache hits, additional retrieval cal
 
 ### 5. Reduce outgoing tool results in both executor paths
 
-- [x] Add fixtures to `internal/executor/{service_test,stream_test}.go` and `internal/headroom/mapping_test.go`. Cover Responses, Chat Completions and Messages translations that reach the executor, with explicit and automatic selection. Include parallel results, Unicode, opaque native data, small outputs, mixed image/text, errors, absent bridge, quota failure, cancellation, stream retry and replay from `previous_response_id`.
+- [x] Add fixtures to `internal/executor/{service_test,stream_test}.go` and `internal/compression/mapping_test.go`. Cover Responses, Chat Completions and Messages translations that reach the executor, with explicit and automatic selection. Include parallel results, Unicode, opaque native data, small outputs, mixed image/text, errors, absent bridge, quota failure, cancellation, stream retry and replay from `previous_response_id`.
 - [x] Create `internal/contextmode/reduce.go` with `Reduce(context.Context, Scope, inference.Request) (inference.Request, Metrics, error)`. Use the same rune-count estimate as `internal/executor/service.go` for original and replacement text, sharing the helper without an import cycle. Match supported string-valued `*_call_output` items by call ID to allowed read-only tools. Skip ambiguous pairs, structured or signed content, native duplicates, edit-sensitive reads, errors and all bridge results. Preserve byte-equivalent content for skipped items.
 - [x] On a successful store, replace only `Item.Output` in the provider copy with a JSON string containing a bounded preview, omitted size, opaque handle and exact search/range instructions. Keep replacements deterministic for cache reuse. On timeout, failed storage or absent binding leave text intact and count zero saved. Propagate cancellation. Log reason codes and counts only.
-- [x] Share preparation across `internal/executor/service.go` and `stream.go` after `turn.TranscriptFor` and `providerScopedRequest`, before `s.compress`. Wire the reducer in `internal/app/app.go`. Pass protected item positions to `internal/headroom/mapping.go` so Headroom excludes replacement strings and retrieval snippets from its targets. Keep existing Headroom failure behavior. Start each retry with a fresh transcript and metrics.
+- [x] Share preparation across `internal/executor/service.go` and `stream.go` after `turn.TranscriptFor` and `providerScopedRequest`, before `s.compress`. Wire the reducer in `internal/app/app.go`. Pass protected item positions to `internal/compression/mapping.go` so compression excludes replacement strings and retrieval snippets from its targets. Keep existing compression failure behavior. Start each retry with a fresh transcript and metrics.
 - [x] Pass the winning metrics through `internal/executor/savings.go` at both existing post-commit calls. Verify a failed attempt writes no savings, a telemetry error does not repeat execution and a successful stream records exactly once. Leave raw `internal/forward` routes, including named protocol passthrough and realtime, unchanged. Never claim savings there.
-- [x] Run `devenv shell -- go test ./internal/executor ./internal/headroom ./internal/api ./internal/translate/...`. Capture fake-provider request bodies with neither feature, each alone and both. Require intact tool pairs, a working handle, no hidden original payload, unchanged canonical history and correct stage totals. If an adapter resends raw text, exclude that shape until its wire test passes.
-- [x] Document settings, supported routes, privacy, retrieval, the formula and rollback in `README.md`. Before release, run a managed-client upgrade with unchanged legacy YAML and synthetic logs. Require automatic retrieval of an omitted sentinel without manual setup. Repeat with global opt-out and a per-client exclusion. Assert zero new source rows and zero tool savings for excluded requests, intact results before Headroom and unchanged history. Verify a second eligible client still reduces results under the per-client policy.  Disable replacement on lost evidence or broken calls. Keep retrieval alive until existing handles expire and retain historical totals.
+- [x] Run `devenv shell -- go test ./internal/executor ./internal/compression ./internal/api ./internal/translate/...`. Capture fake-provider request bodies with neither feature, each alone and both. Require intact tool pairs, a working handle, no hidden original payload, unchanged canonical history and correct stage totals. If an adapter resends raw text, exclude that shape until its wire test passes.
+- [x] Document settings, supported routes, privacy, retrieval, the formula and rollback in `README.md`. Before release, run a managed-client upgrade with unchanged legacy YAML and synthetic logs. Require automatic retrieval of an omitted sentinel without manual setup. Repeat with global opt-out and a per-client exclusion. Assert zero new source rows and zero tool savings for excluded requests, intact results before compression and unchanged history. Verify a second eligible client still reduces results under the per-client policy.  Disable replacement on lost evidence or broken calls. Keep retrieval alive until existing handles expire and retain historical totals.
 - [ ] Before release, compare task correctness, retrieval success, latency, cache reads and actual spend across the four modes with real models. This needs paid provider calls.
 
 Implementation notes:

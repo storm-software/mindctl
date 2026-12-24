@@ -287,7 +287,11 @@ func setCursorRouter(blob *orderedObject) (bool, string, error) {
 	}
 	blob.set("openAIBaseUrl", base)
 	blob.set("useOpenAIKey", []byte("true"))
-	modelChanged, err := ensureCursorModel(blob)
+	editModel := ensureCursorModel
+	if !routingEnabled() {
+		editModel = removeCursorModel
+	}
+	modelChanged, err := editModel(blob)
 	if err != nil {
 		return false, "", err
 	}
@@ -417,9 +421,13 @@ func setupCursor(home string) (actionResult, error) {
 	if previous != "" && strings.TrimSuffix(previous, "/") != cursorBaseURL {
 		message += fmt.Sprintf(" (was %s)", previous)
 	}
+	model := "added the mindctl-auto model"
+	if !routingEnabled() {
+		model = "routing is disabled, so add a model ID from the gateway config in Cursor"
+	}
 	return actionResult{
 		Changed: true,
-		Message: message + "; added the mindctl-auto model. Paste the gateway token into Cursor's OpenAI API key, then restart Cursor",
+		Message: message + "; " + model + ". Paste the gateway token into Cursor's OpenAI API key, then restart Cursor",
 	}, nil
 }
 

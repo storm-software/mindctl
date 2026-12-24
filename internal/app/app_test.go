@@ -36,6 +36,7 @@ func fixture(t *testing.T) (config.Config, map[string]string) {
 	return config.Config{
 			Listen: "127.0.0.1:0", ClientAuth: config.ClientAuthConfig{TokenEnv: "TEST_GATEWAY_TOKEN"},
 			Classifier: config.ClassifierConfig{Endpoint: "https://laya.example.com", TokenEnv: "TEST_LAYA_TOKEN"},
+			Compression: config.CompressionConfig{Enabled: new(false)}, // no runtime download in tests
 			SQLite:     config.SQLiteConfig{Path: filepath.Join(t.TempDir(), "gateway.db")},
 			Encryption: config.EncryptionConfig{ActiveKeyID: "active", Keys: map[string]string{"active": "TEST_ENCRYPTION_KEY", "old": "TEST_OLD_KEY"}},
 			Routing:    config.RoutingConfig{MinTier: "T0", MaxTier: "T6"},
@@ -1640,6 +1641,42 @@ func TestToolResultsAreReducedAcrossProtocolsUnlessOptedOut(t *testing.T) {
 			var sources int
 			if err := a.store.SQL().QueryRow("SELECT count(*) FROM context_sources").Scan(&sources); err != nil || (sources > 0) != (name == "default") {
 				t.Errorf("sources = %d err = %v", sources, err)
+			}
+		})
+	}
+}
+
+func TestCompressionFailureIsReportedUnlessRequired(t *testing.T) {
+	blocked := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocked, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for name, test := range map[string]struct {
+		enabled  *bool
+		bypassed bool
+	}{
+		"default":  {nil, true},
+		"required": {new(true), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// A cache directory that cannot be created stops the runtime from
+			// being provisioned before anything is downloaded.
+			t.Setenv("XDG_CACHE_HOME", blocked)
+			t.Setenv("HOME", blocked)
+			cfg, env := fixture(t)
+			cfg.Compression.Enabled = test.enabled
+			a, err := newWithLookup(context.Background(), cfg, lookup(env))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = a.Close() })
+			if a.CompressionError() == nil {
+				t.Fatal("compression started without a cache directory")
+			}
+			response := httptest.NewRecorder()
+			a.Handler().ServeHTTP(response, httptest.NewRequest("GET", "/healthz", nil))
+			if got := strings.Contains(response.Body.String(), `"compression":"bypassed"`); response.Code != 200 || got != test.bypassed {
+				t.Fatalf("healthz = %d %s; want bypassed=%t", response.Code, response.Body, test.bypassed)
 			}
 		})
 	}

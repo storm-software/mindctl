@@ -58,8 +58,8 @@ export const summarize = (rows: readonly Row[], modes: readonly string[]) => {
       for (const row of eligible) for (const [reason, count] of Object.entries(row.skipped)) reasons[reason] = (reasons[reason] ?? 0) + count;
       lines.push(`Nothing was shortened, so this case says nothing about shortening. Skipped: ${Object.entries(reasons).map(([reason, count]) => `${reason} ${count}`).join(", ") || "no results"}.`, "");
     }
-    const compressing = rows.filter((row) => row.case === id && ["headroom", "both"].includes(row.mode) && row.error === undefined);
-    if (compressing.length > 0 && compressing.every((row) => row.compressed === 0)) lines.push("Nothing was compressed, so this case says nothing about Headroom.", "");
+    const compressing = rows.filter((row) => row.case === id && ["compression", "both"].includes(row.mode) && row.error === undefined);
+    if (compressing.length > 0 && compressing.every((row) => row.compressed === 0)) lines.push("Nothing was compressed, so this case says nothing about compression.", "");
   }
   const broken = rows.filter((row) => row.error !== undefined);
   if (broken.length > 0) lines.push(`${broken.length} run(s) broke and are not counted:`, "", ...broken.map((row) => `- ${row.case}, ${row.mode}, sample ${row.sample}: ${row.error}`), "");

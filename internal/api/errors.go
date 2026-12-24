@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/storm-software/mindctl/internal/compression"
 	"github.com/storm-software/mindctl/internal/conversation"
-	"github.com/storm-software/mindctl/internal/headroom"
 	"github.com/storm-software/mindctl/internal/inference"
 	"github.com/storm-software/mindctl/internal/provider"
 	"github.com/storm-software/mindctl/internal/router"
@@ -64,11 +64,11 @@ func errorDetail(err error) (int, ErrorDetail) {
 			detail.Message, detail.Param = validation.Error(), validation.Param
 		}
 		return http.StatusBadRequest, detail
-	case errors.Is(err, headroom.ErrUnavailable):
+	case errors.Is(err, compression.ErrUnavailable):
 		return http.StatusServiceUnavailable, ErrorDetail{
-			Message: "Headroom compression is unavailable; set headroom.enabled: false and restart",
+			Message: "Compression is unavailable; set compression.enabled: false and restart",
 			Type:    "server_error",
-			Code:    "headroom_unavailable",
+			Code:    "compression_unavailable",
 		}
 	case isNoEligibleModel(err):
 		return http.StatusBadRequest, ErrorDetail{Message: "no configured model can satisfy this request", Type: "invalid_request_error", Code: "model_not_available"}
