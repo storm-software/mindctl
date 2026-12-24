@@ -245,7 +245,8 @@ type SavingsSummary struct {
 
 // UsageFilter selects provider attempts created at or after Since. Rows group
 // them into Bucket-wide windows aligned to the viewer's UTC Offset, and Recent
-// bounds the newest attempts returned individually.
+// bounds each provider's newest attempts returned individually, so a busy
+// provider doesn't crowd out the others.
 type UsageFilter struct {
 	Since          time.Time
 	Bucket, Offset time.Duration
@@ -272,6 +273,7 @@ type UsageRow struct {
 
 // UsageAttempt is one provider attempt's content-free telemetry.
 type UsageAttempt struct {
+	ID                                         string
 	CreatedAt                                  time.Time
 	Provider, ModelID, AccountID, Status, Tier string
 	Auto                                       bool

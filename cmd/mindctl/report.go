@@ -52,7 +52,7 @@ func newReportCommand(settings *viper.Viper) *cobra.Command {
 			now := time.Now().UTC()
 			built := report{Version: 1, Mindctl: version, GeneratedAt: now, Usage: map[string]reportUsage{}, Models: []reportModel{}}
 			for name, filter := range map[string]storage.UsageFilter{
-				"24h": {Since: now.Add(-24 * time.Hour), Bucket: time.Hour, Recent: 100},
+				"24h": {Since: now.Add(-24 * time.Hour), Bucket: time.Hour, Recent: 50},
 				"30d": {Since: now.Add(-30 * 24 * time.Hour), Bucket: 24 * time.Hour},
 			} {
 				usage, err := db.UsageReport(command.Context(), filter)
