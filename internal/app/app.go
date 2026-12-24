@@ -27,6 +27,7 @@ import (
 	"github.com/storm-software/mindctl/internal/executor"
 	"github.com/storm-software/mindctl/internal/forward"
 	"github.com/storm-software/mindctl/internal/home"
+	"github.com/storm-software/mindctl/internal/limits"
 	"github.com/storm-software/mindctl/internal/oauth"
 	"github.com/storm-software/mindctl/internal/pluginhost"
 	"github.com/storm-software/mindctl/internal/provider"
@@ -283,6 +284,18 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	a.executor.SetContextStore(contexts)
 	a.executor.SetAccountRouting(selector, aliases)
 	a.executor.SetProtocolClients(protocolFactory(a.httpClient))
+	a.executor.SetLimitRecorder(func(providerID, accountID string, windows []limits.Window) {
+		observed := time.Now()
+		// In the background: a busy database must never delay a response. One
+		// lost observation is replaced by the next response's.
+		go func() {
+			writeCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := a.store.RecordLimits(writeCtx, providerID, accountID, windows, observed); err != nil && debugLogger != nil {
+				debugLogger.Debug("limits.record.failed", "provider", providerID, "error", err.Error())
+			}
+		}()
+	})
 	gateway := api.Verifiers{}
 	if clientToken, _ := getenv(cfg.ClientAuth.TokenEnv); clientToken != "" {
 		gateway = append(gateway, api.StaticTokens{{ID: "configured-client", Value: clientToken}})

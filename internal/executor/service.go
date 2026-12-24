@@ -17,6 +17,7 @@ import (
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/domain"
 	"github.com/storm-software/mindctl/internal/inference"
+	"github.com/storm-software/mindctl/internal/limits"
 	"github.com/storm-software/mindctl/internal/provider"
 	"github.com/storm-software/mindctl/internal/router"
 	"github.com/storm-software/mindctl/internal/upstreamauth"
@@ -72,6 +73,7 @@ type Service struct {
 	selector      accounts.Selector
 	aliases       []accounts.Alias
 	protocols     func(string) (provider.Provider, bool)
+	recordLimits  func(providerID, accountID string, windows []limits.Window)
 	// routingDisabled serves every request with exactly the model it names.
 	routingDisabled bool
 	// compressionOptional sends the original request when compression fails.
@@ -165,6 +167,14 @@ func (s *Service) applyRoutingDisabled(in *Input) error {
 func (s *Service) SetContextStore(store *contextmode.Store) {
 	if s != nil {
 		s.contexts = store
+	}
+}
+
+// SetLimitRecorder receives the subscription limits named models' responses
+// report. It runs before the response is read, so it must not block.
+func (s *Service) SetLimitRecorder(record func(providerID, accountID string, windows []limits.Window)) {
+	if s != nil {
+		s.recordLimits = record
 	}
 }
 

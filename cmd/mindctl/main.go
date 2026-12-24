@@ -175,6 +175,7 @@ func newRootCommand(ctx context.Context, stdout, stderr io.Writer) *cobra.Comman
 		newProviderCommand(settings),
 		newHistoryCommand(settings),
 		newSavingsCommand(settings),
+		newReportCommand(settings),
 		newXrayCommand(settings),
 		newLoginCommand(),
 		newCredentialsCommand(),
