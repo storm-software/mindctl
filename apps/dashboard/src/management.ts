@@ -44,6 +44,7 @@ export interface UsageRow extends UsageTokens {
   LatencyMillis: number;
 }
 export interface UsageAttempt extends UsageTokens {
+  ID: string;
   CreatedAt: string;
   Provider: string;
   ModelID: string;

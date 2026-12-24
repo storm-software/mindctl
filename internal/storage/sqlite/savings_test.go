@@ -211,7 +211,9 @@ func TestUsageReportGroupsAttemptsByBucketModelAndStatus(t *testing.T) {
 	if row := byKey["claude-large/succeeded"]; row.AutoAttempts != 0 || row.TotalTokens != 31 {
 		t.Fatalf("large row = %+v", row)
 	}
-	if len(report.Recent) != 2 || report.Recent[0].Status != "failed" || report.Recent[0].Tier != "T2" || !report.Recent[0].Auto {
+	// Two of the three OpenAI attempts, and the Claude one they'd have crowded out of two overall.
+	if len(report.Recent) != 3 || report.Recent[0].Status != "failed" || report.Recent[0].Tier != "T2" || !report.Recent[0].Auto ||
+		report.Recent[0].ID == "" || report.Recent[1].Provider != "anthropic" || report.Recent[2].Provider != "openai" {
 		t.Fatalf("recent = %+v", report.Recent)
 	}
 

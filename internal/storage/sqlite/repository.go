@@ -1233,13 +1233,17 @@ func (db *DB) UsageReport(ctx context.Context, filter storage.UsageFilter) (stor
 		if filter.Recent <= 0 {
 			return nil
 		}
-		recent, err := conn.QueryContext(ctx, `SELECT a.created_at, COALESCE(a.completed_at - a.created_at, 0) / 1000000,
+		recent, err := conn.QueryContext(ctx, `SELECT a.id, a.created_at, COALESCE(a.completed_at - a.created_at, 0) / 1000000,
 			a.provider, a.model_id, a.account_id, a.status, a.tier, COALESCE(r.explicit_model = 0, 0),
 			COALESCE(s.input_tokens, 0), COALESCE(s.cached_input_tokens, 0), COALESCE(s.cache_write_input_tokens, 0),
 			COALESCE(s.output_tokens, 0), COALESCE(s.actual_cost, 0), COALESCE(s.baseline_cost, 0), COALESCE(s.compression_savings, 0),
 			COALESCE(s.tool_savings, 0)
 			FROM provider_attempts a JOIN responses r ON r.id = a.response_id LEFT JOIN attempt_savings s ON s.attempt_id = a.id
-			WHERE a.created_at >= ? ORDER BY a.created_at DESC, a.id LIMIT ?`, since, filter.Recent)
+			WHERE a.id IN (SELECT id FROM (
+				SELECT id, row_number() OVER (PARTITION BY provider ORDER BY created_at DESC, id) AS place
+				FROM provider_attempts WHERE created_at >= ?
+			) WHERE place <= ?)
+			ORDER BY a.created_at DESC, a.id`, since, filter.Recent)
 		if err != nil {
 			return failure("list recent usage", err)
 		}
@@ -1248,7 +1252,7 @@ func (db *DB) UsageReport(ctx context.Context, filter storage.UsageFilter) (stor
 			var attempt storage.UsageAttempt
 			var created int64
 			var tier domain.Tier
-			if err := recent.Scan(&created, &attempt.LatencyMillis, &attempt.Provider, &attempt.ModelID, &attempt.AccountID,
+			if err := recent.Scan(&attempt.ID, &created, &attempt.LatencyMillis, &attempt.Provider, &attempt.ModelID, &attempt.AccountID,
 				&attempt.Status, &tier, &attempt.Auto, &attempt.InputTokens, &attempt.CachedInputTokens,
 				&attempt.CacheWriteInputTokens, &attempt.OutputTokens, &attempt.ActualCost, &attempt.BaselineCost,
 				&attempt.CompressionSavings, &attempt.ToolSavings); err != nil {
