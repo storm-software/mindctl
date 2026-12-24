@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.74](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.74) (12/24/2026)
+
+### Bug Fixes
+
+- **report:** Send each provider's newest requests ([f147f54](https://github.com/storm-software/mindctl/commit/f147f54))
+
 ## [0.1.73](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.73) (12/24/2026)
 
 ### Features
