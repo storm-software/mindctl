@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.75](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.75) (12/25/2026)
+
+### Features
+
+- **mindctl:** Control coding agents from the dashboard ([3fc589d](https://github.com/storm-software/mindctl/commit/3fc589d))
+
 ## [0.1.74](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.74) (12/24/2026)
 
 ### Bug Fixes
