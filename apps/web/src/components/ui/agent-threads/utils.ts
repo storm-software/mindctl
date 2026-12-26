@@ -1,0 +1,383 @@
+import type { PromptInputFile } from "../prompt-input";
+import type {
+  AgentThread,
+  AgentThreadsAgent,
+  AgentThreadSchedule,
+  AgentThreadsCompletionRequest,
+  AgentThreadsDate,
+  AgentThreadSettings,
+  AgentThreadsPermission,
+  AgentThreadTurn
+} from "./types";
+
+/** What a thread waits for from you, if anything. */
+export const getWaitingFor = (
+  thread: AgentThread
+): "approval" | "question" | "plan" | undefined =>
+  thread.approvals?.some(request => request.status === "pending")
+    ? "approval"
+    : thread.questions?.length
+      ? "question"
+      : thread.plan
+        ? "plan"
+        : undefined;
+
+export type AgentThreadsSectionId =
+  | "waiting"
+  | "pinned"
+  | "active"
+  | "working"
+  | "snoozed"
+  | "settled"
+  | "archived";
+
+export interface AgentThreadsSection {
+  id: AgentThreadsSectionId;
+  threads: AgentThread[];
+}
+
+const SECTIONS: AgentThreadsSectionId[] = [
+  "waiting",
+  "pinned",
+  "active",
+  "working",
+  "snoozed",
+  "settled",
+  "archived"
+];
+
+const getSection = (thread: AgentThread, now: Date): AgentThreadsSectionId => {
+  if (thread.archived) return "archived";
+  // Ahead of the rest: a snoozed or settled thread comes back to ask.
+  if (getWaitingFor(thread)) return "waiting";
+  if (
+    thread.snoozedUntil !== undefined &&
+    new Date(thread.snoozedUntil).getTime() > now.getTime()
+  ) {
+    return "snoozed";
+  }
+  if (thread.settled) return "settled";
+  if (thread.pinned) return "pinned";
+
+  return thread.status === "working" ? "working" : "active";
+};
+
+/**
+ * Sorts threads into the sidebar's sections, those that wait for you first
+ * and the latest first in each. Empty sections are left out.
+ */
+export const groupAgentThreads = (
+  threads: readonly AgentThread[],
+  now = new Date()
+): AgentThreadsSection[] => {
+  const sections = new Map<AgentThreadsSectionId, AgentThread[]>();
+  for (const thread of [...threads].sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+  )) {
+    const id = getSection(thread, now);
+    sections.set(id, [...(sections.get(id) ?? []), thread]);
+  }
+
+  return SECTIONS.flatMap(id => {
+    const items = sections.get(id);
+
+    return items ? [{ id, threads: items }] : [];
+  });
+};
+
+/** A short age: "now", "7m", "4h", "3d". */
+export const formatAge = (date: AgentThreadsDate, now = new Date()) => {
+  const minutes = Math.floor(
+    (now.getTime() - new Date(date).getTime()) / 60_000
+  );
+
+  return minutes < 1
+    ? "now"
+    : minutes < 60
+      ? `${minutes}m`
+      : minutes < 1440
+        ? `${Math.floor(minutes / 60)}h`
+        : `${Math.floor(minutes / 1440)}d`;
+};
+
+/** A duration in words: "20s", "3m 5s", "1h 2m". */
+export const formatDuration = (milliseconds: number) => {
+  const seconds = Math.max(Math.round(milliseconds / 1000), 0);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) {
+    return seconds % 60 ? `${minutes}m ${seconds % 60}s` : `${minutes}m`;
+  }
+
+  return minutes % 60
+    ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+    : `${minutes / 60}h`;
+};
+
+/** Whether a turn changed files, also when they aren't loaded yet. */
+export const hasChanges = (turn: AgentThreadTurn) =>
+  turn.changes ? turn.changes.length > 0 : Boolean(turn.hasChanges);
+
+/** The times the menu offers to snooze a thread until. */
+export const getSnoozeOptions = (now = new Date()) => {
+  const at = (days: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 9);
+
+  return [
+    {
+      id: "hour",
+      label: "Snooze for an hour",
+      until: new Date(now.getTime() + 3_600_000)
+    },
+    { id: "tomorrow", label: "Snooze until tomorrow", until: at(1) },
+    {
+      id: "week",
+      label: "Snooze until Monday",
+      until: at((8 - now.getDay()) % 7 || 7)
+    }
+  ];
+};
+
+export interface PatchLine {
+  type: "hunk" | "add" | "remove" | "context";
+  text: string;
+  /** Its line number in the new file, or the old one for a removed line. */
+  number?: number;
+}
+
+/** Splits a file's unified diff into lines, without its file headers. */
+export const parsePatch = (patch: string): PatchLine[] => {
+  const lines: PatchLine[] = [];
+  // Lines left in the hunk. A removed line that starts with "-- " looks like
+  // a file header, so the counts tell them apart.
+  let oldLeft = 0;
+  let newLeft = 0;
+  let oldNumber = 0;
+  let newNumber = 0;
+
+  for (const line of patch.split(/\r?\n/)) {
+    if (oldLeft <= 0 && newLeft <= 0) {
+      const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+      if (hunk) {
+        oldNumber = Number(hunk[1]);
+        oldLeft = Number(hunk[2] ?? 1);
+        newNumber = Number(hunk[3]);
+        newLeft = Number(hunk[4] ?? 1);
+        lines.push({ type: "hunk", text: line });
+      }
+      continue;
+    }
+    const text = line.slice(1);
+    if (line.startsWith("+")) {
+      lines.push({ type: "add", text, number: newNumber++ });
+      newLeft--;
+    } else if (line.startsWith("-")) {
+      lines.push({ type: "remove", text, number: oldNumber++ });
+      oldLeft--;
+    } else if (!line.startsWith("\\")) {
+      // Not "\ No newline at end of file".
+      lines.push({ type: "context", text, number: newNumber++ });
+      oldNumber++;
+      oldLeft--;
+      newLeft--;
+    }
+  }
+
+  return lines;
+};
+
+export const PERMISSIONS: Record<
+  AgentThreadsPermission,
+  { name: string; description: string }
+> = {
+  supervised: {
+    name: "Supervised",
+    description: "Asks before commands and file changes"
+  },
+  "auto-accept-edits": {
+    name: "Auto-accept edits",
+    description: "Edits files, and asks before commands"
+  },
+  auto: {
+    name: "Auto",
+    description: "Approves routine actions, and asks about risky ones"
+  },
+  "full-access": {
+    name: "Full access",
+    description: "Runs commands and edits files without asking"
+  }
+};
+
+export const getPermissions = (agent?: AgentThreadsAgent) =>
+  agent?.permissions ?? (Object.keys(PERMISSIONS) as AgentThreadsPermission[]);
+
+/**
+ * `settings` moved to another agent and model. An effort or permission the
+ * agent doesn't have falls back to its default, or its first, the most
+ * careful one.
+ */
+export const changeModel = (
+  settings: Pick<AgentThreadSettings, "effort" | "permission" | "plan">,
+  agent: AgentThreadsAgent,
+  model: string
+): AgentThreadSettings => {
+  const permissions = getPermissions(agent);
+
+  return {
+    agent: agent.id,
+    model,
+    effort: agent.efforts?.some(effort => effort.id === settings.effort)
+      ? settings.effort
+      : undefined,
+    permission: permissions.includes(settings.permission)
+      ? settings.permission
+      : (permissions[0] ?? "supervised"),
+    plan: settings.plan
+  };
+};
+
+/**
+ * The settings used last, for a new thread. A model that is gone gives way to
+ * the agent's first, and an agent that is gone to the first agent. Plan mode
+ * is chosen for each thread.
+ */
+export const restoreSettings = (
+  agents: readonly AgentThreadsAgent[],
+  last?: Partial<AgentThreadSettings>
+): AgentThreadSettings | undefined => {
+  const agent = agents.find(item => item.id === last?.agent) ?? agents[0];
+  const model =
+    agent?.models.find(item => item.id === last?.model) ?? agent?.models[0];
+
+  return agent && model
+    ? changeModel(
+        {
+          effort: last?.effort,
+          permission: last?.permission ?? "supervised",
+          plan: false
+        },
+        agent,
+        model.id
+      )
+    : undefined;
+};
+
+/** The word at the caret, if it is one that can be completed. */
+export interface CompletedWord extends Pick<
+  AgentThreadsCompletionRequest,
+  "trigger" | "query"
+> {
+  /** Where it starts in the text. */
+  start: number;
+}
+
+/** Commands and skills start a message, and files can be anywhere in it. */
+export const getCompletedWord = (
+  text: string,
+  caret: number
+): CompletedWord | undefined => {
+  const word = /^[/$]\S*$|(?:^|\s)@\S*$/
+    .exec(text.slice(0, caret))?.[0]
+    .trimStart();
+
+  return word
+    ? {
+        trigger: word[0] as CompletedWord["trigger"],
+        query: word.slice(1),
+        start: caret - word.length
+      }
+    : undefined;
+};
+
+/** A sent file as a `File`, to attach it to a message again. */
+export const toFile = async ({ url, filename, mediaType }: PromptInputFile) => {
+  const name = filename ?? "Attachment";
+  // Not fetched, which a Content Security Policy can refuse for data URLs.
+  const base64 = /^data:[^,]*;base64,/.exec(url)?.[0];
+  if (base64) {
+    const bytes = Uint8Array.from(atob(url.slice(base64.length)), char =>
+      char.charCodeAt(0)
+    );
+
+    return new File([bytes], name, { type: mediaType });
+  }
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${name} could not be attached again.`);
+
+  return new File([await response.blob()], name, { type: mediaType });
+};
+
+interface SavedState {
+  /** Unsent text, by thread id. */
+  drafts: Record<string, string>;
+  /** The settings of the last new thread. */
+  settings?: Partial<AgentThreadSettings>;
+}
+
+/** Reads what `updateSaved` saved. */
+export const readSaved = (key?: string): SavedState => {
+  try {
+    const saved = JSON.parse(
+      (key && globalThis.localStorage?.getItem(key)) || "{}"
+    ) as Partial<SavedState> | null;
+
+    return {
+      drafts: Object.fromEntries(
+        Object.entries(saved?.drafts ?? {}).filter(
+          ([, text]) => typeof text === "string"
+        )
+      ),
+      settings: saved?.settings
+    };
+  } catch {
+    return { drafts: {} };
+  }
+};
+
+/** Read first, so two tabs don't drop each other's drafts. */
+export const updateSaved = (
+  key: string | undefined,
+  change: (saved: SavedState) => SavedState
+) => {
+  if (!key) return;
+  try {
+    globalThis.localStorage?.setItem(
+      key,
+      JSON.stringify(change(readSaved(key)))
+    );
+  } catch {
+    // Storage can be full, or unavailable in private browsing.
+  }
+};
+
+export const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday"
+];
+
+/** When a scheduled task runs: "Weekdays at 9:00 AM". */
+export const formatSchedule = ({
+  repeat,
+  time = "09:00",
+  weekday = 1
+}: Pick<AgentThreadSchedule, "repeat" | "time" | "weekday">) => {
+  if (repeat === "hourly") return "Every hour";
+  const [hours, minutes] = time.split(":").map(Number);
+  const at = new Date(2000, 0, 1, hours, minutes).toLocaleTimeString(
+    undefined,
+    { hour: "numeric", minute: "2-digit" }
+  );
+  const days =
+    repeat === "daily"
+      ? "Every day"
+      : repeat === "weekdays"
+        ? "Weekdays"
+        : `Every ${WEEKDAYS[weekday]}`;
+
+  return `${days} at ${at}`;
+};

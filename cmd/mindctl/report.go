@@ -16,6 +16,7 @@ import (
 type report struct {
 	Version     int                         `json:"version"`
 	Mindctl     string                      `json:"mindctl"`
+	ComputerID  string                      `json:"computerId,omitempty"`
 	GeneratedAt time.Time                   `json:"generatedAt"`
 	Limits      []storage.SubscriptionLimit `json:"limits"`
 	Usage       map[string]reportUsage      `json:"usage"`
@@ -50,7 +51,7 @@ func newReportCommand(settings *viper.Viper) *cobra.Command {
 			defer db.Close()
 
 			now := time.Now().UTC()
-			built := report{Version: 1, Mindctl: version, GeneratedAt: now, Usage: map[string]reportUsage{}, Models: []reportModel{}}
+			built := report{Version: 1, Mindctl: version, ComputerID: cfg.ComputerID, GeneratedAt: now, Usage: map[string]reportUsage{}, Models: []reportModel{}}
 			for name, filter := range map[string]storage.UsageFilter{
 				"24h": {Since: now.Add(-24 * time.Hour), Bucket: time.Hour, Recent: 50},
 				"30d": {Since: now.Add(-30 * 24 * time.Hour), Bucket: 24 * time.Hour},

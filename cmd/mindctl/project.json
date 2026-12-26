@@ -6,18 +6,18 @@
   "namedInputs": {
     "internal": ["{workspaceRoot}/internal/**/*", "!{workspaceRoot}/internal/api/dashboard/dist/**/*"],
     "config": ["{workspaceRoot}/config.example.yaml"],
-    "dashboard": [
-      "{workspaceRoot}/apps/dashboard/**/*",
-      "!{workspaceRoot}/apps/dashboard/node_modules/**/*",
+    "web": [
+      "{workspaceRoot}/apps/web/**/*",
+      "!{workspaceRoot}/apps/web/node_modules/**/*",
       "{workspaceRoot}/pnpm-lock.yaml"
     ]
   },
   "targets": {
     "build": {
       "executor": "nx:run-commands",
-      "dependsOn": [{ "projects": ["dashboard"], "target": "build" }],
+      "dependsOn": [{ "projects": ["web"], "target": "build" }],
       "outputs": ["{workspaceRoot}/dist/apps/mindctl"],
-      "inputs": ["default", "config", "internal", "dashboard"],
+      "inputs": ["default", "config", "internal", "web"],
       "options": {
         "command": "VERSION=$(tr -d '\\r\\n' < cmd/mindctl/VERSION) && COMMIT=$(git rev-parse --short=7 HEAD) && DATE=$(git show -s --format=%cI HEAD) && mkdir -p dist/apps/mindctl && go build -trimpath -ldflags=\"-s -w -X main.version=$VERSION -X main.commit=$COMMIT -X main.date=$DATE\" -o dist/apps/mindctl/mindctl ./cmd/mindctl"
       }

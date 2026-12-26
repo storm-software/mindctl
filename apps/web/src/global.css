@@ -1,0 +1,41 @@
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+/* The design tokens name fonts that are not bundled, without a fallback. */
+body,
+.font_body,
+.font_display {
+  --f-family: "Storm Sans", system-ui, sans-serif !important;
+}
+.font_editorial {
+  --f-family: "Storm Serif", ui-serif, serif !important;
+}
+pre,
+.font_code,
+.font_eyebrow {
+  --f-family: "Google Sans Code", ui-monospace, monospace !important;
+}
+body {
+  font-family: var(--f-family);
+}
+
+/* Cyclone UI's AgentThreads puts these fields in a column, where an input's
+   zero flex basis leaves it no height. Remove once a release fixes it. */
+input:is(
+  [aria-label="Commit message"],
+  [aria-label="Another answer"],
+  [aria-label="Your answer"]
+) {
+  flex: none !important;
+  height: 32px !important;
+}
+
+/* Its terminal does not shrink in a low window. The frame then overflows, and
+   focusing the command line scrolls the thread's header out of reach. */
+[role="region"][aria-label="Terminal"] {
+  flex-shrink: 1 !important;
+}

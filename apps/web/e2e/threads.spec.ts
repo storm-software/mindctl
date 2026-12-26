@@ -1,0 +1,426 @@
+import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { MACHINE } from "../playwright.config";
+
+const TOKEN = "e2e-management-token";
+
+// Each test has its own project and threads.
+test.describe.configure({ mode: "parallel" });
+
+/** Signs in and adds a new repository as the project; returns its folder. */
+async function start(page: Page) {
+  const folder = mkdtempSync(join(tmpdir(), "mindctl-e2e-"));
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", folder, ...args], {
+      // The fixture must not depend on the developer's settings.
+      env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" }
+    });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "E2E");
+  git("config", "user.email", "e2e@example.com");
+  writeFileSync(join(folder, "readme.md"), "hello\n");
+  git("add", ".");
+  git("commit", "-qm", "first");
+
+  await signIn(page);
+  // Tests share the router, so the first one starts without any project.
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const path = dialog.getByLabel("Folder path");
+  const add = dialog.getByRole("button", { name: "Add a project" });
+  await expect(path.or(add)).toBeVisible();
+  if (await add.isVisible()) await add.click();
+  await path.fill(folder);
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(path).toBeHidden();
+  await pickProject(page, folder);
+  return folder;
+}
+
+async function signIn(page: Page) {
+  await page.goto("/dashboard/#threads");
+  await page.getByLabel("Management token").fill(TOKEN);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+async function pickProject(page: Page, folder: string) {
+  await page.getByRole("button", { name: /^Project\b(?!s)/ }).click();
+  await page.getByText(basename(folder), { exact: true }).last().click();
+}
+
+/** The message box of the new thread page or of the open thread. */
+const box = (page: Page) =>
+  page.getByPlaceholder(/^(Describe a task|Ask for anything|Queue a message)/);
+
+/** Types key by key, which is what opens the completions. */
+async function type(page: Page, text: string) {
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await box(page).pressSequentially(text);
+}
+
+async function send(page: Page, text: string) {
+  // A closing menu returns focus to its button, so wait before typing.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await box(page).fill(text);
+  await box(page).press("Enter");
+}
+
+const transcript = (page: Page) =>
+  page
+    .getByRole("log")
+    .filter({ hasNot: page.getByLabel("Command") })
+    .first();
+const waitingForYou = (page: Page) =>
+  page.getByRole("group", { name: "Waiting for you" });
+
+/** Reports what the page's Content Security Policy refused. */
+function watchPolicy(page: Page) {
+  const violations: string[] = [];
+  page.on("console", message => {
+    if (/Content Security Policy/i.test(message.text()))
+      violations.push(message.text());
+  });
+  return violations;
+}
+
+test("a thread: approval, changes, commit and rewind", async ({ page }) => {
+  const violations = watchPolicy(page);
+  const folder = await start(page);
+  await page
+    .locator("input[type=file]")
+    .first()
+    .setInputFiles({
+      name: "note.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("from the note")
+    });
+  await expect(page.getByText("note.txt").first()).toBeVisible();
+  await send(page, "please build it");
+
+  // The agent waits for an answer, and the list says so.
+  const request = waitingForYou(page);
+  await expect(request).toContainText("Allow Bash?");
+  await expect(request.getByText("make build")).toBeVisible();
+  await expect(page).toHaveTitle(/^\(\d+\)/);
+  const list = page.getByRole("navigation", { name: "Threads" });
+  await expect(list.getByText("Needs you")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("approval.png") });
+  await request.getByRole("button", { name: /^Approve/ }).click();
+  await expect(request).toBeHidden();
+
+  // Markdown renders, and HTML in it does not.
+  const log = transcript(page);
+  await expect(log.getByText("done", { exact: true })).toBeVisible();
+  await expect(log.locator("img[src=x]")).toHaveCount(0);
+
+  await log.getByRole("button", { name: /1 file changed/ }).click();
+  const changes = page.getByRole("region", { name: "Changes", exact: true });
+  await expect(changes.getByText("two")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("changes.png") });
+  await changes.getByLabel("Commit message").fill("add build output");
+  await changes.getByRole("button", { name: "Commit", exact: true }).click();
+  await expect(
+    changes.getByRole("button", { name: "Committed" })
+  ).toBeVisible();
+  expect(
+    execFileSync("git", ["-C", folder, "log", "-1", "--format=%s"]).toString()
+  ).toBe("add build output\n");
+  await changes.getByRole("button", { name: "Close changes" }).click();
+
+  // The transcript survives a reload.
+  await page.reload();
+  await expect(log.getByText("please build it")).toBeVisible();
+
+  await log.getByRole("button", { name: "Rewind to here" }).click();
+  await page.getByRole("button", { name: "Rewind chat and files" }).click();
+  await expect(box(page)).toHaveValue("please build it");
+  expect(() => readFileSync(join(folder, "built.txt"))).toThrow();
+  // The attached file came back too, with its content.
+  await expect(page.getByText("note.txt").first()).toBeVisible();
+  await send(page, "say it again");
+  await expect(log.getByText("from the note")).toBeVisible();
+  expect(violations).toEqual([]);
+});
+
+test("questions, plans, denial, queue and stop", async ({ page }) => {
+  await start(page);
+  await send(page, "ask a question");
+  const request = waitingForYou(page);
+  await expect(request.getByLabel("Another answer")).toBeVisible();
+  await request.getByRole("button", { name: "Postgres" }).click();
+  await request.getByRole("button", { name: "Answer", exact: true }).click();
+  const log = transcript(page);
+  await expect(log.getByText("You chose Postgres.")).toBeVisible();
+  await send(page, "another question");
+  await request.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(log.getByText(/The user skipped this question/)).toBeVisible();
+
+  // A message while a plan waits asks for changes to it.
+  await send(page, "make a plan");
+  await expect(request.getByText("Do it").first()).toBeVisible();
+  await send(page, "smaller");
+  await expect(log.getByText("Denied: smaller")).toBeVisible();
+
+  await send(page, "please build it");
+  await request.getByRole("button", { name: "Reject with a reason" }).click();
+  await page.getByLabel("Tell the agent what to do instead").fill("not now");
+  await request.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(log.getByText("Denied: not now")).toBeVisible();
+
+  await send(page, "wait here");
+  await expect(log.getByText("Working on it.")).toBeVisible();
+  await send(page, "then this");
+  await expect(
+    page.getByRole("group", { name: "Queued messages" })
+  ).toContainText("then this");
+  await page.getByRole("button", { name: "Edit: then this" }).click();
+  const queued = page.getByRole("textbox", { name: "Queued message" });
+  await queued.fill("then that");
+  await queued.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Edit: then that" })
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  // Stopping holds the queue until the person says so.
+  await page.getByRole("button", { name: "Resume queue" }).click();
+  await expect(log.getByText("You said: then that")).toBeVisible();
+});
+
+test("settings, search, rename and delete", async ({ page }) => {
+  await start(page);
+  await page.getByRole("button", { name: /^Model: / }).click();
+  await page.getByText("Fast model", { exact: true }).first().click();
+  await page.getByRole("button", { name: /^Permissions: / }).click();
+  await page.getByText("Auto-accept edits").click();
+  await send(page, "find the walrus");
+  const log = transcript(page);
+  await expect(log.getByText("You said: find the walrus")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Model: .*Fast model/ })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Permissions: Auto-accept edits" })
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "More for this thread" }).click();
+  await page.getByRole("button", { name: "Rename" }).click();
+  const title = `Arctic ${Date.now()}`;
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Title").press("Enter");
+  await expect(page.getByLabel("Title")).toBeHidden();
+  const list = page.getByRole("navigation", { name: "Threads" });
+  const row = list.getByRole("button", { name: new RegExp(`^${title},`) });
+  await expect(row).toBeVisible();
+
+  // Forking copies the thread and opens the copy.
+  await log.getByRole("button", { name: "Fork from here" }).click();
+  await expect(
+    page.getByRole("heading", { name: `${title} (fork)`, level: 1 })
+  ).toBeVisible();
+  await expect(log.getByText("You said: find the walrus")).toBeVisible();
+
+  await page.getByRole("button", { name: "Search messages" }).click();
+  await page.getByRole("textbox", { name: "Search messages" }).fill("walrus");
+  await page.getByRole("dialog").getByText(title, { exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: title, exact: true, level: 1 })
+  ).toBeVisible();
+
+  await page
+    .getByRole("button", { name: `Options for ${title}`, exact: true })
+    .last()
+    .click();
+  await page.getByText("Delete", { exact: true }).last().click();
+  await page
+    .getByRole("alertdialog")
+    .or(page.getByRole("dialog"))
+    .getByRole("button", { name: "Delete", exact: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/#threads$/);
+  await expect(row).toHaveCount(0);
+});
+
+test("completions, a base branch, and what survives a reload", async ({
+  page
+}) => {
+  test.slow(); // It goes through two threads and a reload.
+  const folder = await start(page);
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", folder, "-c", "user.name=E2E", ...args], {
+      encoding: "utf8"
+    }).trim();
+  const release = git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "next");
+  git("branch", "release", release);
+  const options = page.getByRole("option");
+
+  // Before there is a thread, files come from the project.
+  await type(page, "look at @READ");
+  await expect(options).toHaveText(["@readme.md"]);
+  await box(page).press("Enter");
+  await expect(box(page)).toHaveValue("look at @readme.md ");
+  await page.getByRole("button", { name: /^Work in\b/ }).click();
+  await page.getByText("New worktree", { exact: true }).last().click();
+  await page.getByRole("button", { name: /^From\b/ }).click();
+  await page.getByText("release", { exact: true }).last().click();
+  await page.getByRole("button", { name: /^Permissions: / }).click();
+  await page.getByText("Auto-accept edits").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await box(page).press("Enter");
+  await expect(
+    transcript(page).getByText("You said: look at @readme.md")
+  ).toBeVisible();
+  expect(
+    git("for-each-ref", "--format=%(objectname)", "refs/heads/mindctl")
+  ).toBe(release);
+
+  await type(page, "/comp");
+  await expect(options).toContainText(["/compact"]);
+  await page.screenshot({ path: test.info().outputPath("completions.png") });
+  await box(page).press("Tab");
+  await expect(box(page)).toHaveValue("/compact ");
+  await box(page).fill("not sent yet");
+  await page.reload();
+  await expect(box(page)).toHaveValue("not sent yet");
+
+  await page.getByRole("button", { name: "New thread" }).click();
+  await expect(
+    page.getByRole("button", { name: "Permissions: Auto-accept edits" })
+  ).toBeVisible();
+  await pickProject(page, folder);
+  await type(page, "/comp");
+  await expect(options).toContainText(["/compact"]);
+});
+
+test("the terminal, and issue links", async ({ page }) => {
+  const violations = watchPolicy(page);
+  await start(page);
+  await send(page, "fix https://github.com/acme/app/issues/12");
+  const issue = page.getByRole("link", { name: "acme/app#12" });
+  await expect(issue).toHaveAttribute(
+    "href",
+    "https://github.com/acme/app/issues/12"
+  );
+  await page.getByRole("button", { name: "More for this thread" }).click();
+  await page.getByRole("button", { name: "Link an issue" }).click();
+  await page
+    .getByLabel("Issue URL")
+    .fill("https://linear.app/acme/issue/ENG-7/slow");
+  await page.getByRole("button", { name: "Link", exact: true }).click();
+  await expect(page.getByRole("link", { name: "ENG-7" })).toBeVisible();
+  await page.getByRole("button", { name: "Unlink acme/app#12" }).click();
+  await expect(issue).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Terminal", exact: true }).click();
+  const terminal = page.getByRole("region", { name: "Terminal" });
+  const output = terminal.getByRole("log");
+  const line = terminal.getByRole("textbox");
+  await line.fill("export WHO=walrus; mkdir deep; cd deep");
+  await line.press("Enter");
+  await expect(line).toHaveAccessibleName("Command");
+  await line.fill(
+    'echo "$WHO in $(basename "$PWD")"; read -p "Name: " n; echo "Hi $n"'
+  );
+  await line.press("Enter");
+  await expect(output.getByText("walrus in deep")).toBeVisible();
+  await expect(output.getByText(/Name: $/)).toBeVisible();
+  await line.fill("Ada");
+  await line.press("Enter");
+  await expect(output.getByText("Hi Ada")).toBeVisible();
+  await line.fill("sleep 60");
+  await line.press("Enter");
+  await page.screenshot({ path: test.info().outputPath("terminal.png") });
+  // The terminal takes its room without moving the rest out of view.
+  await expect(page.getByRole("button", { name: "New thread" })).toBeInViewport(
+    { ratio: 1 }
+  );
+  await terminal.getByRole("button", { name: "Stop command" }).click();
+  await expect(
+    terminal.getByRole("button", { name: "Stop command" })
+  ).toHaveCount(0);
+  expect(violations).toEqual([]);
+});
+
+test("a scheduled task", async ({ page }) => {
+  const folder = await start(page);
+  await page.getByRole("button", { name: "Scheduled tasks" }).click();
+  await page.getByRole("button", { name: "New task" }).click();
+  const dialog = page.getByRole("dialog");
+  const name = `Triage ${basename(folder)}`;
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel(/Prompt/).fill("look at new issues");
+  await page.screenshot({ path: test.info().outputPath("schedule.png") });
+  await dialog.getByRole("button", { name: "Add task" }).click();
+  const task = page.getByRole("group", { name });
+  await expect(task).toBeVisible();
+  await task.getByRole("button", { name: `Run ${name} now` }).click();
+  await page
+    .getByRole("navigation", { name: "Threads" })
+    .getByRole("button", { name: new RegExp(`^${name},`) })
+    .click();
+  await expect(
+    transcript(page).getByText("You said: look at new issues")
+  ).toBeVisible();
+});
+
+test("another machine joins, and its threads run from here", async ({
+  page
+}) => {
+  await signIn(page);
+  await page.getByRole("button", { name: "Devices" }).click();
+  const devices = page.getByRole("dialog");
+  await devices.getByRole("button", { name: "Pair a device" }).click();
+  const command = await devices.getByText(/^mindctl relay join /).textContent();
+  const [, , ...join_] = command!.split(" ");
+  // The second router of playwright.config.ts plays the other machine.
+  execFileSync(MACHINE.binary, ["relay", ...join_, "--name", "laptop"], {
+    env: { ...process.env, ...MACHINE.env }
+  });
+  const laptop = devices.getByRole("group", { name: "laptop" });
+  await expect(laptop).toContainText("Online", { timeout: 15_000 });
+  await page.screenshot({ path: test.info().outputPath("devices.png") });
+  await page.keyboard.press("Escape");
+
+  const folder = mkdtempSync(join(tmpdir(), "mindctl-e2e-"));
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const add = dialog.getByRole("button", { name: "Add a project" });
+  const path = dialog.getByLabel("Folder path");
+  await expect(path.or(add)).toBeVisible();
+  if (await add.isVisible()) await add.click();
+  await dialog.getByRole("button", { name: /^Machine: / }).click();
+  await page.getByText("laptop", { exact: true }).last().click();
+  await path.fill(folder);
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(path).toBeHidden();
+  await pickProject(page, folder);
+  await send(page, "hello over there");
+  await expect(
+    transcript(page).getByText("You said: hello over there")
+  ).toBeVisible();
+  await expect(page).toHaveURL(/#threads\/[^/]+\/[^/]+$/);
+  // The URL leads back to it.
+  await page.reload();
+  await expect(
+    transcript(page).getByText("You said: hello over there")
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Remove laptop" }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Remove laptop" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  const projects = page.getByRole("dialog");
+  await expect(
+    projects.getByRole("heading", { name: "Projects" }).last()
+  ).toBeVisible();
+  await expect(
+    projects.getByRole("button", { name: "Remove laptop" })
+  ).toBeHidden();
+  await projects.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Devices" }).click();
+  await expect(laptop).toHaveCount(0);
+});

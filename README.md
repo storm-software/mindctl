@@ -70,6 +70,7 @@
     - [Commands, web pages and notes](#commands-web-pages-and-notes)
   - [External identity provider](#external-identity-provider)
   - [Dashboard on another host](#dashboard-on-another-host)
+  - [Agent threads](#agent-threads)
   - [Session affinity](#session-affinity)
   - [Token usage savings](#token-usage-savings)
   - [Request cost x-ray](#request-cost-x-ray)
@@ -764,7 +765,7 @@ default. Beyond loopback it requires `--tls-cert` and `--tls-key`, or
 register `https://<dashboard host>/dashboard/` as a redirect URI.
 
 To host the built files elsewhere, copy `internal/api/dashboard/dist` (from
-`nx run dashboard:build`) to any path and add a `config.json` beside
+`nx run web:build`) to any path and add a `config.json` beside
 `index.html`:
 
 ```json
@@ -775,6 +776,108 @@ A static host cannot issue the per-response style nonce that `mindctl
 dashboard serve` and the router add, so its policy needs
 `style-src 'self' 'unsafe-inline'` as well as `connect-src` to the router.
 Prefer `dashboard serve` where you can.
+
+## Agent threads
+
+The dashboard's **Threads** tab runs coding agents on the router's machine and
+controls them from the browser, from any device that can reach the dashboard. It
+is off by default:
+
+```yaml
+management:
+  enabled: true
+  token_env: MINDCTL_MANAGEMENT_TOKEN
+  control:
+    enabled: true
+```
+
+> [!WARNING]
+> Anyone with management access can then run commands as the user that runs
+> mindctl, and list that user's folders. Turn it on only where you would give
+> the same people a shell.
+
+Mindctl uses the agents already installed and signed in for that user, if they
+are on its `PATH`: Claude Code (`claude`), Codex (`codex`), Cursor
+(`cursor-agent`) and OpenCode (`opencode`). Add a project folder, then start a
+thread in it. You can:
+
+- choose the model, effort, permissions and plan mode, and change them later;
+- approve or deny commands and edits, answer questions, and review plans.
+  Threads that wait for you are listed first and counted in the page title;
+- queue messages while the agent works, stop it, or, with Claude Code and Codex,
+  steer the turn it is in;
+- see what each turn changed, then commit, push and open a pull request
+  (needs the GitHub CLI, `gh`);
+- rewind to an earlier message, with or without the files, or fork from it;
+- give a thread its own Git worktree; and search, pin, settle, snooze, archive
+  and delete threads;
+- run commands in the thread's folder from a terminal;
+- link the issues a thread works on;
+- schedule tasks, and control the threads of several machines.
+
+**Terminal.** Each command runs in a shell of its own (`bash`, or `sh`), which
+passes its folder and exported variables on to the next one. Aliases, functions
+and unexported variables do not carry over. Output shows as plain text, so
+full-screen programs such as `vim` do not work. Commands and their output stay
+in memory only: they are gone when mindctl restarts. On Windows, commands run in
+`cmd` and neither the folder nor variables carry over.
+
+**Issue links.** Mention a GitHub, GitLab, Linear or Jira issue by its URL and
+the thread links it, or add any `https://` link from the thread's menu. A pull
+request opened from the thread refers to its issues without closing them.
+Mindctl only keeps the links; it does not sign in to the tracker.
+
+**Scheduled tasks.** A task starts a new thread with the same prompt every hour,
+day, weekday or week, in the time zone of the browser that created it. Mindctl
+must be running. A task missed by less than 12 hours runs once when it is back;
+one missed by more waits for its next time. A task is skipped while the thread
+of its last run still works or waits for an answer.
+
+**Permissions.** _Supervised_ asks before commands and edits, _Auto-accept
+edits_ asks before other actions, _Auto_ leaves routine approvals to the
+agent's own reviewer (Claude Code and Codex), and _Full access_ never asks.
+"Allow for session" lasts until the agent's session ends and is never written
+to its settings.
+
+**Checkpoints.** In a Git repository, each turn's start and end are saved as
+commits under `refs/mindctl/`. Your branch, index and history are not touched,
+and the refs are removed with the thread. Files ignored by Git are not saved.
+Elsewhere, a thread has no diffs and cannot restore files.
+
+**Storage.** Threads are encrypted with the keys in `encryption` and kept until
+you delete them; `sqlite.retention` does not apply to them. Agents also keep
+their own session history. They do not receive the secrets that mindctl reads
+from its environment, except the gateway token, so an agent that is connected to
+this router keeps working through it.
+
+Restarting mindctl stops running agents. Their threads stay, and continue with
+your next message.
+
+### Several machines
+
+One dashboard can control the threads of other machines that run mindctl. They
+connect to the router themselves, so they need no open port. On the other
+machine, set `management.control.enabled` and keep `mindctl serve` running. Then
+open **Threads > Devices > Pair a device** in the dashboard, and run the command
+it shows there:
+
+```sh
+mindctl relay join https://router.example.com ABCDE-FGHIJ
+```
+
+> [!WARNING]
+> Everyone with management access to the router can then run commands on that
+> machine, as the user that runs mindctl there.
+
+A code works once, for ten minutes. The router must be reached over `https`,
+except on the same machine, and a reverse proxy in front of it must pass
+WebSockets for `/v8/relay/connect`. The connection offers agent threads only: not
+the machine's accounts, configuration or usage, nor other machines that joined
+it. Threads, transcripts and credentials stay on the machine they belong to.
+
+**Disconnect** in the dashboard ends the connection until you connect it again,
+and **Projects** can remove a machine for good. On the machine itself, run
+`mindctl relay leave`.
 
 ## Session affinity
 
@@ -909,6 +1012,10 @@ selected routes, provider attempts, and stream retries. Trace files exclude
 prompt and response content, credentials, request headers, and raw provider
 errors.
 
+To tell computers apart, set top-level `computer_id: my-laptop` in the gateway
+YAML configuration. Every trace event then has a `computer_id` field, gateway log lines start with `mindctl[my-laptop]:`, and
+`mindctl report` includes `computerId`. Restart the gateway after changing it.
+
 To reproduce rejected requests, also set top-level `debug_bodies: true` or
 export `MINDCTL_DEBUG_BODIES=true`. Every request answered with a 4xx or 5xx
 status then has its raw caller body saved to a private `*-bodies/` directory
@@ -1039,7 +1146,7 @@ More information can be found in the
 ## Build
 
 Run `devenv shell -- pnpm nx run mindctl:build` to build the dashboard
-(`apps/dashboard`) and then the binary that embeds it, in `dist/apps/mindctl/`.
+(`apps/web`) and then the binary that embeds it, in `dist/apps/mindctl/`.
 A plain `go build` embeds whatever `internal/api/dashboard/dist` holds, or a
 page explaining that the dashboard is not built.
 
@@ -1056,11 +1163,14 @@ Run `devenv shell -- go run ./cmd/mindctl serve` to start the gateway with the h
 configuration when present, or pass `--config ./config.yaml` to use a project-
 local file explicitly.
 
-Run `devenv shell -- pnpm nx run dashboard:serve` to work on the dashboard with
+Run `devenv shell -- pnpm nx run web:serve` to work on the dashboard with
 hot reload. It proxies management calls to the router at `MINDCTL_URL`
-(default `http://127.0.0.1:8080`). `pnpm nx run dashboard:test` runs the unit
-tests, and `pnpm nx run dashboard:e2e` drives a freshly built binary in
-Chromium (run `pnpm exec playwright install chromium` once).
+(default `http://127.0.0.1:8080`). `pnpm nx run web:test` runs the unit
+tests, and `pnpm nx run web:e2e` drives a freshly built binary in
+Chromium (run `pnpm exec playwright install chromium` once). Its thread tests run
+the fake agents in `apps/web/e2e/agents`. To check the real Claude Code or
+Codex, which uses a few small turns of your account, run
+`MINDCTL_LIVE_HARNESS=claude go test -run Live ./internal/control`.
 
 <div align="right">[ <a href="#table-of-contents">Back to top ▲</a> ]</div>
 <br />

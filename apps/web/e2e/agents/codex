@@ -1,0 +1,3 @@
+#!/bin/sh
+# Keeps a real agent on the developer's machine out of the browser tests.
+exit 1

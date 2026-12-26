@@ -17,6 +17,7 @@ import (
 
 	"github.com/storm-software/mindctl/internal/accounts"
 	"github.com/storm-software/mindctl/internal/config"
+	"github.com/storm-software/mindctl/internal/control"
 	"github.com/storm-software/mindctl/internal/debugtrace"
 	"github.com/storm-software/mindctl/internal/domain"
 	"github.com/storm-software/mindctl/internal/inference"
@@ -35,6 +36,8 @@ type Management struct {
 	Plugins    *pluginhost.Host
 	Models     []domain.Model
 	Usage      func(context.Context, storage.UsageFilter) (storage.UsageReport, error)
+	// Control runs harnesses for remote clients. Nil turns that off.
+	Control *control.Manager
 
 	mu     sync.Mutex
 	logins map[string]*loginSession
@@ -60,6 +63,8 @@ func (m *Management) serve(w http.ResponseWriter, r *http.Request) {
 		parts = strings.Split(path, "/")
 	}
 	switch {
+	case len(parts) > 1 && parts[0] == "control":
+		m.serveControl(w, r, parts[1:])
 	case path == "config" && r.Method == http.MethodGet:
 		m.readConfig(w, r)
 	case path == "config" && r.Method == http.MethodPut:
