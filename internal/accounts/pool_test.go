@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"testing"
 )
 
@@ -14,5 +15,15 @@ func TestAccountFromFileDerivesChatGPTAccountID(t *testing.T) {
 	_, secret, _ = accountFromFile(authFile{ID: "openai-y", Provider: "openai", AccessToken: "opaque"}, "")
 	if secret.AccountID != "" {
 		t.Fatalf("opaque token yielded account id %q", secret.AccountID)
+	}
+}
+
+func TestStoreDocumentKeepsFilesInsideTheAuthDirectory(t *testing.T) {
+	for id, valid := range map[string]bool{"openai-x": true, "../x": false, `..\x`: false, `a\b`: false, "..": false} {
+		body, _ := json.Marshal(authFile{ID: id, Provider: "openai", APIKey: "key"})
+		_, err := StoreDocument(t.TempDir(), body)
+		if valid != (err == nil) || (!valid && err.Error() != "accounts: invalid account id") {
+			t.Errorf("id %q: err = %v", id, err)
+		}
 	}
 }
