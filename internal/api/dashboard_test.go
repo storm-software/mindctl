@@ -49,7 +49,7 @@ func TestDashboardServesPageAndReferencedAssets(t *testing.T) {
 		}
 		refs++
 	}
-	// Without `nx run dashboard:build`, the tracked fallback page says so.
+	// Without `nx run web:build`, the tracked fallback page says so.
 	if refs == 0 && dashboardBuilt() {
 		t.Fatal("page references no assets")
 	}
@@ -100,7 +100,7 @@ func TestDashboardBuildIsEmbeddedForRelease(t *testing.T) {
 	// binary serves each file.
 	raw, err := os.ReadFile("dashboard/dist/.vite/manifest.json")
 	if err != nil {
-		t.Fatalf("dashboard build is missing (%v); run nx run dashboard:build before packaging mindctl", err)
+		t.Fatalf("dashboard build is missing (%v); run nx run web:build before packaging mindctl", err)
 	}
 	var manifest map[string]struct {
 		File        string

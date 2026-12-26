@@ -1,4 +1,6 @@
 # Environment-variable names are configuration; do not put secret values here.
+# Optional: name this computer in log lines and in `mindctl report`.
+# computer_id: my-laptop
 debug: false
 # Save raw bodies of failed requests beside the trace (contains prompt content).
 debug_bodies: false
@@ -160,6 +162,12 @@ routing:
 #   # is accepted for loopback hosts only. Empty keeps the API same-origin.
 #   allowed_origins:
 #     - https://dashboard.example.com
+#   # Optional: run Claude Code, Codex, Cursor and OpenCode on this machine and
+#   # control them from the dashboard. Anyone with management access can then
+#   # run commands as the user that runs mindctl. This also lets other machines
+#   # join this router with a pairing code, and is needed on those machines too.
+#   control:
+#     enabled: false
 # plugins:
 #   enabled: false
 

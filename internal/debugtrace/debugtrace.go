@@ -30,7 +30,8 @@ func LogDirectory() (string, error) {
 }
 
 // Open creates a private per-process trace file in the user cache directory.
-func Open() (*Trace, error) {
+// A non-empty computerID is added to every event as computer_id.
+func Open(computerID string) (*Trace, error) {
 	directory, err := LogDirectory()
 	if err != nil {
 		return nil, err
@@ -48,6 +49,9 @@ func Open() (*Trace, error) {
 		return nil, fmt.Errorf("create debug log: %w", err)
 	}
 	logger := slog.New(slog.NewJSONHandler(file, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	if computerID != "" {
+		logger = logger.With("computer_id", computerID)
+	}
 	return &Trace{file: file, logger: logger, path: path}, nil
 }
 

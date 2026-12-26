@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/storm-software/mindctl/internal/config"
 	"github.com/storm-software/mindctl/internal/contentcrypto"
 	"github.com/storm-software/mindctl/internal/contextmode"
+	"github.com/storm-software/mindctl/internal/control"
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/debugtrace"
 	"github.com/storm-software/mindctl/internal/domain"
@@ -57,6 +60,16 @@ type App struct {
 	debugTrace           *debugtrace.Trace
 	compressionManager   *compression.Manager
 	compressionErr       error
+	control              *control.Manager
+	relay                relayClient
+}
+
+// relayClient connects this machine to the router it joined, if any.
+type relayClient struct {
+	path    string
+	handler http.Handler
+	stop    context.CancelFunc
+	done    chan struct{}
 }
 
 // New validates secret references again so callers need not use config.Load.
@@ -205,7 +218,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		return nil, errors.New("initialize SQLite storage failed")
 	}
 	if cfg.Debug {
-		a.debugTrace, err = debugtrace.Open()
+		a.debugTrace, err = debugtrace.Open(cfg.ComputerID)
 		if err != nil {
 			a.httpClient.CloseIdleConnections()
 			_ = a.store.Close()
@@ -383,9 +396,19 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 			}
 			managementAuth = append(managementAuth, signIn)
 		}
+		if cfg.Management.Control.Enabled {
+			if a.control, a.relay.path, err = newControl(a.store, cfg); err != nil {
+				_ = a.Close()
+				return nil, err
+			}
+		}
 		management := &api.Management{
-			ConfigPath: cfg.Path, AuthDir: cfg.OAuth.AuthDir, Config: cfg,
+			ConfigPath: cfg.Path, AuthDir: cfg.OAuth.AuthDir, Config: cfg, Control: a.control,
 			Pool: pool, Plugins: plugins, Models: append([]domain.Model(nil), a.catalog...), Usage: a.store.UsageReport,
+		}
+		if a.control != nil {
+			a.relay.handler = management.RelayHandler()
+			mux.Handle("/v8/relay/", api.Relay(a.control))
 		}
 		// Validate has rejected malformed origins; ParseOrigin canonicalizes
 		// them to the form browsers send.
@@ -569,6 +592,58 @@ func (a *App) Handler() http.Handler { return a.handler }
 // CompressionError reports why enabled compression failed to start, if it did.
 func (a *App) CompressionError() error { return a.compressionErr }
 
+// RunRelay keeps this machine connected to the router it joined with
+// `mindctl relay join`, now or later. It does nothing without harness control.
+func (a *App) RunRelay(logf func(string, ...any)) {
+	if a.relay.handler == nil || a.relay.stop != nil {
+		return
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	a.relay.stop, a.relay.done = stop, make(chan struct{})
+	go func() {
+		defer close(a.relay.done)
+		control.RunRelay(ctx, a.relay.path, a.relay.handler, logf)
+	}()
+}
+
+// EndStreams closes long-lived event streams, which a graceful shutdown of the
+// HTTP server would otherwise wait for.
+func (a *App) EndStreams() {
+	if a.control != nil {
+		a.control.EndSubscriptions()
+	}
+}
+
+// newControl starts harness control. Agents get mindctl's environment without
+// its secrets, except for the gateway token, which harnesses set up to use
+// this gateway need.
+func newControl(store *sqlite.DB, cfg config.Config) (manager *control.Manager, relay string, err error) {
+	providers, err := config.ProvidersPath()
+	if err != nil {
+		return nil, "", err
+	}
+	dir := filepath.Join(filepath.Dir(providers), "control")
+	name := cfg.ComputerID
+	if name == "" {
+		name, _ = os.Hostname() // The manager has a name for one without.
+	}
+	secrets := []string{cfg.Management.TokenEnv, cfg.ClientAuth.Introspection.ClientSecretEnv, cfg.Classifier.TokenEnv}
+	for _, provider := range cfg.Providers {
+		secrets = append(secrets, provider.APIKeyEnv, provider.CredentialEnv)
+	}
+	for _, name := range cfg.Encryption.Keys {
+		secrets = append(secrets, name)
+	}
+	secrets = slices.DeleteFunc(secrets, func(name string) bool { return name == cfg.ClientAuth.TokenEnv })
+	manager, err = control.New(control.Options{
+		Store: store, Dir: dir, Name: name, Environ: os.Environ(), Secrets: secrets,
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("start harness control: %w", err)
+	}
+	return manager, control.RelayPath(dir), nil
+}
+
 func (a *App) ready(ctx context.Context) error {
 	if err := a.store.Ready(ctx); err != nil {
 		return err
@@ -583,11 +658,18 @@ func (a *App) ready(ctx context.Context) error {
 // when called concurrently. The HTTP server must drain requests first.
 func (a *App) Close() error {
 	a.closeOnce.Do(func() {
+		if a.relay.stop != nil {
+			a.relay.stop()
+			<-a.relay.done
+		}
+		if a.control != nil {
+			a.closeErr = a.control.Close()
+		}
 		if a.maintenance != nil {
 			a.maintenance.Close()
 		}
 		if a.compressionManager != nil {
-			a.closeErr = a.compressionManager.Close()
+			a.closeErr = errors.Join(a.closeErr, a.compressionManager.Close())
 		}
 		a.httpClient.CloseIdleConnections()
 		a.closeErr = errors.Join(a.closeErr, a.store.Close())

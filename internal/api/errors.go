@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/storm-software/mindctl/internal/compression"
+	"github.com/storm-software/mindctl/internal/control"
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/inference"
 	"github.com/storm-software/mindctl/internal/provider"
@@ -48,7 +49,12 @@ func WriteError(w http.ResponseWriter, err error) {
 }
 
 func errorDetail(err error) (int, ErrorDetail) {
+	var controlErr *control.Error
 	switch {
+	case errors.As(err, &controlErr) && controlErr.NotFound:
+		return http.StatusNotFound, ErrorDetail{Message: controlErr.Message, Type: "invalid_request_error", Code: "not_found"}
+	case controlErr != nil:
+		return http.StatusBadRequest, ErrorDetail{Message: controlErr.Message, Type: "invalid_request_error", Code: "control_failed"}
 	case errors.Is(err, ErrMethodNotAllowed):
 		return http.StatusMethodNotAllowed, ErrorDetail{Message: "method not allowed", Type: "invalid_request_error", Code: "method_not_allowed"}
 	case errors.Is(err, ErrBodyTooLarge):

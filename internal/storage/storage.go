@@ -345,3 +345,12 @@ type Repository interface {
 	DeleteExpiredSessions(context.Context, time.Duration, time.Time) (int64, error)
 	Ready(context.Context) error
 }
+
+// ControlDocument is one project, thread or transcript item of the harness
+// control plane. A nil Body deletes it.
+type ControlDocument struct {
+	Kind, Parent, ID string
+	Seq              int64
+	UpdatedAt        time.Time
+	Body             []byte
+}

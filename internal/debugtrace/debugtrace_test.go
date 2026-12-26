@@ -12,7 +12,7 @@ func TestOpenCreatesPrivateJSONLTraceInXDGCache(t *testing.T) {
 	cacheHome := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cacheHome)
 
-	trace, err := Open()
+	trace, err := Open("laptop")
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -48,14 +48,14 @@ func TestOpenCreatesPrivateJSONLTraceInXDGCache(t *testing.T) {
 	if err := json.Unmarshal(body, &event); err != nil {
 		t.Fatalf("trace is not JSONL: %v\n%s", err, body)
 	}
-	if event["msg"] != "route.test" || event["model"] != "gpt-test" {
+	if event["msg"] != "route.test" || event["model"] != "gpt-test" || event["computer_id"] != "laptop" {
 		t.Fatalf("trace event = %#v", event)
 	}
 }
 
 func TestSaveBodyWritesPrivateFileBesideTrace(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	trace, err := Open()
+	trace, err := Open("")
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

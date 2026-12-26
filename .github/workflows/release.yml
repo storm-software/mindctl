@@ -33,7 +33,7 @@ on:
       - "config.example.yaml"
       - "LICENSE"
       - "packages/npm/**"
-      - "apps/dashboard/**"
+      - "apps/web/**"
       - "pnpm-lock.yaml"
       - ".github/workflows/release.yml"
       - "README.md"
@@ -233,7 +233,7 @@ jobs:
       - run: go test ./...
       - run: pnpm exec playwright install --with-deps chromium
       # Builds the dashboard and the router, then drives the built binary.
-      - run: pnpm nx run dashboard:e2e
+      - run: pnpm nx run web:e2e
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

@@ -1056,6 +1056,14 @@ func writeConfig(t *testing.T, contents string) string {
 	return path
 }
 
+func TestValidateManagementControlNeedsManagement(t *testing.T) {
+	cfg := validConfig()
+	cfg.Management.Control.Enabled = true
+	if err := cfg.Validate(testEnv); err == nil || !strings.Contains(err.Error(), "management control requires management") {
+		t.Fatalf("control without management: %v", err)
+	}
+}
+
 func TestValidateManagementAllowedOrigins(t *testing.T) {
 	cfg := validConfig()
 	cfg.Management = ManagementConfig{Enabled: true, TokenEnv: "MINDCTL_MANAGEMENT_TOKEN", AllowedOrigins: []string{

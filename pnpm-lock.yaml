@@ -209,20 +209,44 @@ catalogs:
       specifier: ^0.6.162
       version: 0.6.162
     '@cyclone-ui/helpers':
-      specifier: 0.3.172
-      version: 0.3.172
+      specifier: 0.3.176
+      version: 0.3.176
+    '@cyclone-ui/shiki':
+      specifier: 0.0.163
+      version: 0.0.163
     '@cyclone-ui/state':
-      specifier: ^0.0.174
-      version: 0.0.174
+      specifier: ^0.0.178
+      version: 0.0.178
     '@cyclone-ui/tokens':
       specifier: ^0.3.158
       version: 0.3.158
     '@cyclone-ui/vite':
       specifier: ^0.0.140
       version: 0.0.140
+    '@file-viewer/pptx':
+      specifier: 3.3.6
+      version: 3.3.6
+    '@file-viewer/react':
+      specifier: 3.3.6
+      version: 3.3.6
+    '@file-viewer/renderer-pptx':
+      specifier: 3.3.6
+      version: 3.3.6
+    '@file-viewer/renderer-spreadsheet':
+      specifier: 3.3.6
+      version: 3.3.6
+    '@file-viewer/renderer-word':
+      specifier: 3.3.6
+      version: 3.3.6
     '@ls-lint/ls-lint':
       specifier: ^2.3.2
       version: 2.3.2
+    '@maskito/core':
+      specifier: ^3.11.1
+      version: 3.11.1
+    '@maskito/kit':
+      specifier: ^3.11.1
+      version: 3.11.1
     '@number-flow/react':
       specifier: ^0.4.4
       version: 0.4.4
@@ -304,6 +328,9 @@ catalogs:
     '@storm-software/workspace-tools':
       specifier: ^1.297.35
       version: 1.297.35
+    '@stryke/string-format':
+      specifier: ^0.17.60
+      version: 0.17.60
     '@stryke/type-checks':
       specifier: ^0.6.51
       version: 0.6.51
@@ -319,6 +346,15 @@ catalogs:
     '@tamagui/animate-presence':
       specifier: 3.3.2
       version: 3.3.2
+    '@tamagui/avatar':
+      specifier: 3.3.2
+      version: 3.3.2
+    '@tamagui/checkbox':
+      specifier: 3.3.2
+      version: 3.3.2
+    '@tamagui/checkbox-headless':
+      specifier: 3.3.2
+      version: 3.3.2
     '@tamagui/collapsible':
       specifier: 3.3.2
       version: 3.3.2
@@ -328,6 +364,18 @@ catalogs:
     '@tamagui/core':
       specifier: 3.3.2
       version: 3.3.2
+    '@tamagui/create-context':
+      specifier: 3.3.2
+      version: 3.3.2
+    '@tamagui/dialog':
+      specifier: 3.3.2
+      version: 3.3.2
+    '@tamagui/dismissable':
+      specifier: 3.3.2
+      version: 3.3.2
+    '@tamagui/floating':
+      specifier: 3.3.2
+      version: 3.3.2
     '@tamagui/focusable':
       specifier: 3.3.2
       version: 3.3.2
@@ -335,6 +383,9 @@ catalogs:
       specifier: 3.3.2
       version: 3.3.2
     '@tamagui/get-font-sized':
+      specifier: 3.3.2
+      version: 3.3.2
+    '@tamagui/get-token':
       specifier: 3.3.2
       version: 3.3.2
     '@tamagui/group':
@@ -349,6 +400,15 @@ catalogs:
     '@tamagui/helpers-tamagui':
       specifier: 3.3.2
       version: 3.3.2
+    '@tamagui/image':
+      specifier: 3.3.2
+      version: 3.3.2
+    '@tamagui/label':
+      specifier: 3.3.2
+      version: 3.3.2
+    '@tamagui/linear-gradient':
+      specifier: 3.3.2
+      version: 3.3.2
     '@tamagui/popover':
       specifier: 3.3.2
       version: 3.3.2
@@ -361,7 +421,19 @@ catalogs:
     '@tamagui/react-native-types':
       specifier: 3.3.2
       version: 3.3.2
+    '@tamagui/scroll-view':
+      specifier: 3.3.2
+      version: 3.3.2
+    '@tamagui/slider':
+      specifier: 3.3.2
+      version: 3.3.2
     '@tamagui/stacks':
+      specifier: 3.3.2
+      version: 3.3.2
+    '@tamagui/switch':
+      specifier: 3.3.2
+      version: 3.3.2
+    '@tamagui/switch-headless':
       specifier: 3.3.2
       version: 3.3.2
     '@tamagui/tabs':
@@ -371,6 +443,9 @@ catalogs:
       specifier: 3.3.2
       version: 3.3.2
     '@tamagui/tooltip':
+      specifier: 3.3.2
+      version: 3.3.2
+    '@tamagui/use-controllable-state':
       specifier: 3.3.2
       version: 3.3.2
     '@tamagui/web':
@@ -406,12 +481,18 @@ catalogs:
     log4brains:
       specifier: ^1.1.0
       version: 1.1.0
+    marked:
+      specifier: ^15.0.12
+      version: 15.0.12
     motion:
       specifier: ^11.18.2
       version: 11.18.2
     nx:
       specifier: 23.3.0
       version: 23.3.0
+    pdfjs-dist:
+      specifier: 4.8.69
+      version: 4.8.69
     prettier:
       specifier: ^3.10.3
       version: 3.10.3
@@ -430,12 +511,18 @@ catalogs:
     react-native-web:
       specifier: 0.19.12
       version: 0.19.12
+    react-pdf:
+      specifier: ^9.2.1
+      version: 9.2.1
     recharts:
       specifier: 3.8.0
       version: 3.8.0
     rimraf:
       specifier: ^6.1.5
       version: 6.1.5
+    shiki:
+      specifier: ^4.6.1
+      version: 4.8.2
     tsdown:
       specifier: ^0.22.14
       version: 0.22.14
@@ -607,20 +694,47 @@ importers:
         specifier: 'catalog:'
         version: 8.8.5
 
-  apps/dashboard:
+  apps/web:
     dependencies:
       '@cyclone-ui/helpers':
         specifier: 'catalog:'
-        version: 0.3.172(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+        version: 0.3.176(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@cyclone-ui/shiki':
+        specifier: 'catalog:'
+        version: 0.0.163
       '@cyclone-ui/state':
         specifier: 'catalog:'
-        version: 0.0.174(jotai@2.20.3(@babel/core@8.1.9)(@babel/template@8.1.5)(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)(zod@4.6.7)
+        version: 0.0.178(jotai@2.20.3(@babel/core@8.1.9)(@babel/template@8.1.5)(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)(zod@4.6.7)
       '@cyclone-ui/tokens':
         specifier: 'catalog:'
         version: 0.3.158(react-dom@19.3.1(react@19.3.1))(react-native-reanimated@4.8.1(react-native-worklets@0.14.2(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@file-viewer/pptx':
+        specifier: 'catalog:'
+        version: 3.3.6
+      '@file-viewer/react':
+        specifier: 'catalog:'
+        version: 3.3.6(react@19.3.1)
+      '@file-viewer/renderer-pptx':
+        specifier: 'catalog:'
+        version: 3.3.6
+      '@file-viewer/renderer-spreadsheet':
+        specifier: 'catalog:'
+        version: 3.3.6
+      '@file-viewer/renderer-word':
+        specifier: 'catalog:'
+        version: 3.3.6
+      '@maskito/core':
+        specifier: 'catalog:'
+        version: 3.11.1
+      '@maskito/kit':
+        specifier: 'catalog:'
+        version: 3.11.1(@maskito/core@3.11.1)
       '@number-flow/react':
         specifier: 'catalog:'
         version: 0.4.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@stryke/string-format':
+        specifier: 'catalog:'
+        version: 0.17.60
       '@stryke/type-checks':
         specifier: 'catalog:'
         version: 0.6.51
@@ -636,6 +750,15 @@ importers:
       '@tamagui/animate-presence':
         specifier: 'catalog:'
         version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/avatar':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/checkbox':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/checkbox-headless':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@tamagui/collapsible':
         specifier: 'catalog:'
         version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
@@ -645,6 +768,18 @@ importers:
       '@tamagui/core':
         specifier: 'catalog:'
         version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/create-context':
+        specifier: 'catalog:'
+        version: 3.3.2(react@19.3.1)
+      '@tamagui/dialog':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/dismissable':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/floating':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@tamagui/focusable':
         specifier: 'catalog:'
         version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
@@ -652,6 +787,9 @@ importers:
         specifier: 'catalog:'
         version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@tamagui/get-font-sized':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/get-token':
         specifier: 'catalog:'
         version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@tamagui/group':
@@ -666,6 +804,15 @@ importers:
       '@tamagui/helpers-tamagui':
         specifier: 'catalog:'
         version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/image':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/label':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/linear-gradient':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@tamagui/popover':
         specifier: 'catalog:'
         version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
@@ -678,7 +825,19 @@ importers:
       '@tamagui/react-native-types':
         specifier: 'catalog:'
         version: 3.3.2(react@19.3.1)
+      '@tamagui/scroll-view':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/slider':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@tamagui/stacks':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/switch':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/switch-headless':
         specifier: 'catalog:'
         version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@tamagui/tabs':
@@ -690,15 +849,24 @@ importers:
       '@tamagui/tooltip':
         specifier: 'catalog:'
         version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/use-controllable-state':
+        specifier: 'catalog:'
+        version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@tamagui/web':
         specifier: 'catalog:'
         version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       jotai:
         specifier: 'catalog:'
         version: 2.20.3(@babel/core@8.1.9)(@babel/template@8.1.5)(@types/react@19.3.4)(react@19.3.1)
+      marked:
+        specifier: 'catalog:'
+        version: 15.0.12
       motion:
         specifier: 'catalog:'
         version: 11.18.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      pdfjs-dist:
+        specifier: 'catalog:'
+        version: 4.8.69
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -714,9 +882,15 @@ importers:
       react-native-web:
         specifier: 'catalog:'
         version: 0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react-pdf:
+        specifier: 'catalog:'
+        version: 9.2.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       recharts:
         specifier: 'catalog:'
         version: 3.8.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)(redux@5.0.1)
+      shiki:
+        specifier: 'catalog:'
+        version: 4.8.2
     devDependencies:
       '@cyclone-ui/cli':
         specifier: 'catalog:'
@@ -1997,8 +2171,8 @@ packages:
     resolution: {integrity: sha512-eSUj2vOQfJoR1dqe/EwncShRry8bMESlLbe9+yjTWiGCNk8v8Xpf4BYvDVKhluNj+zMawPa7y01E6jxMLL+8yQ==}
     hasBin: true
 
-  '@cyclone-ui/helpers@0.3.172':
-    resolution: {integrity: sha512-M1QxAp9inPsfqb6EdkXxQFjucn422JyBQa/xM5RbgjjqxFld9kqI1vzjdNlQ2gfmUw15uMXWK4bZlQY8zaDelA==}
+  '@cyclone-ui/helpers@0.3.176':
+    resolution: {integrity: sha512-OGzmRkEV1dB67aimGIwOXMEbrArgwcNXNjPxHSKaHXK5X68hKY6cXswW0ZibeK52HFEfJtUyFzMzvJYStl185Q==}
     peerDependencies:
       react: ^19.3.1
 
@@ -2010,8 +2184,11 @@ packages:
       '@cloudflare/workers-types':
         optional: true
 
-  '@cyclone-ui/state@0.0.174':
-    resolution: {integrity: sha512-5DQO8vf6rYHvzzNzImXTmDKC6WoOeyx4oa7iRP+Ykb7kKINuzI/dOFYW4fw2JaXuOE1fmxepXuvZbSB4YMe+7w==}
+  '@cyclone-ui/shiki@0.0.163':
+    resolution: {integrity: sha512-szj0Ml8WhAMp5uZDsmvLjwYFHitX6IdjP2XKFEc6MO9HdyS/vhI69ZV1mgniFC24340YVMkEdBqdE1QcOCca9Q==}
+
+  '@cyclone-ui/state@0.0.178':
+    resolution: {integrity: sha512-HbLnetktrmTVeinw/LbIu18TPeeuUPfrqmIBxvHd0IQwS1px/LHdOD78/L9HlhzZW9A3tx+NBSEyVpraMZyv2g==}
     peerDependencies:
       jotai: ^2.20.3
       react: ^19.3.1
@@ -2639,6 +2816,32 @@ packages:
     engines: {node: '>= 16'}
     hasBin: true
 
+  '@file-viewer/core@3.3.6':
+    resolution: {integrity: sha512-yyu/rFJEPjZ9IBZeJAdFeHRKR7tPFN2dNAVkaQCa/9BNM3UqQdqA8kq3TEOrKwcC6JE5VTtjWt7Ad0IbiHt/yg==}
+
+  '@file-viewer/doc@3.3.6':
+    resolution: {integrity: sha512-FKSi3Ji73n6MfZUR12Xi02COBhKWoMvNCNl0zukWdY9U0woE5p6cqNb9/y/VrB0A4WTct5D/Z7SAt4jfdOYrjg==}
+
+  '@file-viewer/docx@0.3.42':
+    resolution: {integrity: sha512-tmqxWONZ6Z3jX9IF8YrdnkC+4V+3aiT06H9e6ashxngaBZWP5Ay2hRL54qujNahC401znbTxUdg+6WAvNYpT2A==}
+
+  '@file-viewer/pptx@3.3.6':
+    resolution: {integrity: sha512-IUTvi4/7HCnSWdIyHXCtZBBZ1uzEbLGq74wXNEnQJVguRhXxQw2XJ+fzGXRSB1AwzBLkj697AMj2XVleOi/qcA==}
+
+  '@file-viewer/react@3.3.6':
+    resolution: {integrity: sha512-BAd5bXDJrQZdpfLN1Nax1X6wXB19E+lVJe+jep07CViErEZAvxIgPVBghvnxqd9As68obkVJJRDpp2chLnIyEQ==}
+    peerDependencies:
+      react: '>=17 <20'
+
+  '@file-viewer/renderer-pptx@3.3.6':
+    resolution: {integrity: sha512-Xi52WXzquD3q7jj2V2lW3afCvjENGD2kNnwBojoB1KB5b0VRuqhliV/AdM5oucSIJcUURn4xp7Fz+0kJ0JLeKw==}
+
+  '@file-viewer/renderer-spreadsheet@3.3.6':
+    resolution: {integrity: sha512-pfDe8GVlJgIGbPY0ckYj2voEdvODqBaeNbcmeztu9eSzQJ4TWTTh+u14KqgLTuQQza8X+B6nJuuE46BDjKcsiA==}
+
+  '@file-viewer/renderer-word@3.3.6':
+    resolution: {integrity: sha512-pXaj0VCW8qbcJBBucHY6FG2H42T4RXPHV+YksnkfW+fU5OjxZ5uTzDxTA+yem76Qh4AwZCEh6uQyEZRAfhpaRA==}
+
   '@floating-ui/core@1.8.1':
     resolution: {integrity: sha512-ICELHXRERaMRzWhB8/3NbOyS+2C/bCmb1xblaZnXoI8Uv5L1vRLtw7ZHKKWC3OXstsWfBxQQRYFWnJbE4pR1lA==}
 
@@ -3151,6 +3354,11 @@ packages:
 
   '@maskito/core@3.11.1':
     resolution: {integrity: sha512-zN5k/BiZXblo8mEFhsGnnXBCqKMkjEGArorOOcpB1/ymZyqF12Dk6IipEsSE6abMnWw4YF2tukzfq73BFZKz8A==}
+
+  '@maskito/kit@3.11.1':
+    resolution: {integrity: sha512-KOBUqxRz383xJWCoe+Emwxv2oAzUrZobIN+Gntmi5Py2S10XbqYnGX/6W7QHN8CUK2Nx11d3HsxbEQaq5Hinjg==}
+    peerDependencies:
+      '@maskito/core': ^3.11.1
 
   '@maskito/react@3.11.1':
     resolution: {integrity: sha512-Euqlm2mafBs1h9SPME0UEm8S/7CY1WwGusZSLScQoHx1dNCU+XVZl9cTDhnNI2/Ly+CnmcG/plgsGoeprabBHQ==}
@@ -4961,6 +5169,37 @@ packages:
   '@shell-shock/unified@0.2.37':
     resolution: {integrity: sha512-FCa8wafDsWwHav3CN5dHuxkR1sRVFhmY9mCrsHydDdFxTRC+IadEODptjdb+bdoLVxSi4bb/xjHhMf78N8QNTA==}
 
+  '@shikijs/core@4.8.2':
+    resolution: {integrity: sha512-rMESIYZqufQXLjyBv2L+wZyXLmzS7/GEs0+XMCbiVO9jEBSYWWXZ83HZvCMtJPyrDQ0yQgUafBGQQa2//Hd9Rg==}
+    engines: {node: '>=20'}
+
+  '@shikijs/engine-javascript@4.8.2':
+    resolution: {integrity: sha512-tcSrfkfTyEhDWTQfELVwN44Mnn0oDsjJ0mPEZlblkw7h+zlwusImgMnPqXHclwtoKBaClXJzgWLJj1BUPHarbQ==}
+    engines: {node: '>=20'}
+
+  '@shikijs/engine-oniguruma@4.8.2':
+    resolution: {integrity: sha512-gmzIrXk7LHQR7X8OzvLy18KKPNEPMySj9DRuwDWNJCEYCEpzBClj916FJBEPGo82tjWBiAT1LIWIvIsIbRC91Q==}
+    engines: {node: '>=20'}
+
+  '@shikijs/langs@4.8.2':
+    resolution: {integrity: sha512-DwvaeTvHw9wx3FpM6rhNWomAHaf2NdaLgip2vQPGPzisNBUdhw0M4Emg1ZxoqRRQ3KxrvEDdGcFiMgSxo6/0ow==}
+    engines: {node: '>=20'}
+
+  '@shikijs/primitive@4.8.2':
+    resolution: {integrity: sha512-ZN7mPn4grhOTThKby24l8YcztnZ7WRxTTI3SNTGsdLN6htm6RCy4eA2EstpeMdP785lDNQUCN5AUIl/y6PJUrA==}
+    engines: {node: '>=20'}
+
+  '@shikijs/themes@4.8.2':
+    resolution: {integrity: sha512-8B2Q36LFX7PoESCpaa72sf/xjLp3rCgji2i6KYLu3rDZqQ9Y3ZZZaahWDxxLp/uT5twpigBWnzY3ld829KrLzQ==}
+    engines: {node: '>=20'}
+
+  '@shikijs/types@4.8.2':
+    resolution: {integrity: sha512-j1C8J7ZlbQSzjye9hN28dYqO5NZw4D3ri8MQ8GdAThSqpk7Ib1QEKaV6s9LB3RZJfwFGeH4CGnaIWX8pBG90yA==}
+    engines: {node: '>=20'}
+
+  '@shikijs/vscode-textmate@10.1.0':
+    resolution: {integrity: sha512-cVBuhDQjBZaNMTwBquYfPydrUP+E3hE6oYGasx8h6ZrODIM7/r+gxLDXdd66oszbrggZHEntdE6j+5gYIVyMWQ==}
+
   '@sideway/address@4.1.5':
     resolution: {integrity: sha512-IqO/DUQHUkPeixNQ8n0JA6102hT9CmaljNTPmQ1u8MEhBo/R4Q8eKLN/vGZxuebwOroDB4cbpjheD4+/sKFK4Q==}
 
@@ -5478,6 +5717,21 @@ packages:
       react: '>=19'
       react-native-reanimated: '>=3.0.0'
 
+  '@tamagui/avatar@3.3.2':
+    resolution: {integrity: sha512-p6lG+oAqojVO4vbWJWCNgir0soTmWzh09wPUEnovWf/tGHKhjc6ggBkdRMYNbNQb4jIGwA+pqAzFUul0yOyvxA==}
+    peerDependencies:
+      react: '>=19'
+
+  '@tamagui/checkbox-headless@3.3.2':
+    resolution: {integrity: sha512-V9IVCuj/ofGMxQhjtmxZSMQhPQBzoaUHZVRSnREhDEEEI9H2Kh7+ZTxW++3lkDNk0rbkZYfQYcAQGImIYG6U/g==}
+    peerDependencies:
+      react: '>=19'
+
+  '@tamagui/checkbox@3.3.2':
+    resolution: {integrity: sha512-tn1FDx/2tbuvSzSYD7bB8bA9yQEIQJXvwi6n/b93GdRWHjmmsBT7VHnVokEQhaTHQWlIKshucYalJ7haWO2o+w==}
+    peerDependencies:
+      react: '>=19'
+
   '@tamagui/cli-color@3.3.2':
     resolution: {integrity: sha512-GQM3VAMT3sLcrGP7JEwl+T6OuBb7M+hNjX5jJSEYFInN8B5ydwgCTlJLCOLyjWk+9VmXTdS6NIgQcOJ/6U3pZg==}
 
@@ -5543,6 +5797,11 @@ packages:
 
   '@tamagui/cubic-bezier-animator@3.3.2':
     resolution: {integrity: sha512-LAIaFc9JaCXH7v/ENh2FtkC4z7yv8xpEO0gAh/bVXV/A1Nl5tJnBeyYIEQBaHW+7fmS7OXmlke1VfRJmy6DJXw==}
+
+  '@tamagui/dialog@3.3.2':
+    resolution: {integrity: sha512-lJTlM46RpZy6WYEgT1lelnr0a7lfMRvNowF5f8QK8vLOQNHoxyPCvcGHiJt4WvRqS9xCLuezA/Qeemt2JAL7GQ==}
+    peerDependencies:
+      react: '>=19'
 
   '@tamagui/dismissable@3.3.2':
     resolution: {integrity: sha512-33sh4Flx5e2P0AyTB8ydKoIT0Y1cUqmX4p/A2YXs1EcodMn/6BD78LDlDC/3YSkciapSB3na1V6Sb/VUWdW36A==}
@@ -5631,6 +5890,12 @@ packages:
     peerDependencies:
       react: '>=19'
 
+  '@tamagui/image@3.3.2':
+    resolution: {integrity: sha512-3qgt/iDQHAPBHBVQ+m5gpfe1pv/IDr6nKY5z9iplITDTG9/bwW7EDyrmW1bs5L1MKQWcS2nwVmzYiyxqw6N85A==}
+    peerDependencies:
+      react: '>=19'
+      react-native-web: '*'
+
   '@tamagui/is-equal-shallow@2.7.7':
     resolution: {integrity: sha512-eOvn4fyuPhCAGoUn6fNEE8Ov8fQt7m0lJNDy7cwpVdhzWJXO/ZuS040yIcTkv4WC3H/6+RNSw2a47czTfDiwpQ==}
     peerDependencies:
@@ -5640,6 +5905,17 @@ packages:
     resolution: {integrity: sha512-RttshiMzA8aq+AkLnszRmHPni07LS4egclDGvwHg4PkLjBcr0RrW31/D83jN6RSUnHH0c5QhqekRkKuYw9AynA==}
     peerDependencies:
       react: '>=19'
+
+  '@tamagui/label@3.3.2':
+    resolution: {integrity: sha512-6HWpjv+qb9ZbzCAQZ/HWJqOidrVPEUOAyr/UkfFgK1Nbj0kcY4jDD6llBh0c9f+xg7h/sHvWwGdZs4Ft/AoUTQ==}
+    peerDependencies:
+      react: '>=19'
+
+  '@tamagui/linear-gradient@3.3.2':
+    resolution: {integrity: sha512-vOkgklA+FdQyXX9/WooMJ4Qw85u0SGd4RkI7PGonfvPoiZSyq1Q8HznBMPbTWia0Mwg3pqjRNzq1dpjIbpe5/A==}
+    peerDependencies:
+      react: '>=19'
+      react-native-web: '*'
 
   '@tamagui/native@2.7.7':
     resolution: {integrity: sha512-4XX9DZwVonsPx0Hscb+Em0t9kIK56DrsTuygZ22vNo4u0SPCCydVxExFUMBP94DJvtqjWj5IqPAxyxYmVfUSVA==}
@@ -5782,6 +6058,11 @@ packages:
     peerDependencies:
       react: '>=19'
 
+  '@tamagui/shapes@3.3.2':
+    resolution: {integrity: sha512-jhyPsoYyOf/13688LQNQ7COSCHLY25Qd75sd3mzhpoFrVYwsyeKYR+3+frPNL6Zm51uArVx1HsL5207PFxb2QQ==}
+    peerDependencies:
+      react: '>=19'
+
   '@tamagui/sheet@3.3.2':
     resolution: {integrity: sha512-ZAD2iIezRqz2S6k59wnEsiflq6209PU+rXD8x2z4KXY1uHl90hgURf0gA1oQywK6TLlUy7HWMs1wNds7yK8qSA==}
     peerDependencies:
@@ -5801,6 +6082,12 @@ packages:
   '@tamagui/simple-hash@3.3.2':
     resolution: {integrity: sha512-5OTTJgpsSFlyKSA/E2vQfDORYbb7q0AiQIcajf0WeJjFjy4O8fCB9c6mLf6HO9lDDqAlm+rBh7Oe8bUz6Em8Mg==}
 
+  '@tamagui/slider@3.3.2':
+    resolution: {integrity: sha512-u5ZaxC2Sgz/Jb3+SUhDR+U5DPFHhcwr1vQ42qZatQHfcOs7p2wCaLopjjhD3s/EbIEoMeQpYZNeZJzpzm/tTuw==}
+    peerDependencies:
+      react: '>=19'
+      react-native-web: '*'
+
   '@tamagui/stacks@3.3.2':
     resolution: {integrity: sha512-K0ssYMTXM4W/xdt/aQLL3ooDa5gXDYWnBmPTs4axu7YLDTFpdMZntFxql77ToBgQtrX+VASufGAo5Vei5TjI4A==}
     peerDependencies:
@@ -5818,6 +6105,16 @@ packages:
 
   '@tamagui/style-grammar@3.3.2':
     resolution: {integrity: sha512-UDHIY9I0/rq94nROHt2RNSvCtVMPZ/B3+aRsHhC9tx756u0jjXMlhkvqpJpEJVTt1Iz29ZrFohbyypzR10A87Q==}
+
+  '@tamagui/switch-headless@3.3.2':
+    resolution: {integrity: sha512-9fuZojM2PeryCnMi/LUwHeHspYvdmGtb6i8gVYw7TcVhUe9fXKY/XqOw5ncSw1LgP0TVWPszCfv1eZEQsNn+Ig==}
+    peerDependencies:
+      react: '>=19'
+
+  '@tamagui/switch@3.3.2':
+    resolution: {integrity: sha512-u9HN+dXPkZ2r0K8DRgMF3gQnyZd7awJ+pqNnsTZy1x6vRPDczZQnK0O1mUta5K8NgSVXSlOSfaysAD0lUkKI2g==}
+    peerDependencies:
+      react: '>=19'
 
   '@tamagui/tabs-headless@3.3.2':
     resolution: {integrity: sha512-xSEaeTpuYnT7enOSgEmDG0i7kugNJbVrg0YXRGQN6ctFbIbU6NtVr0khQzFKGAOVHwzIHza6r8tq9vaOdf5exg==}
@@ -5879,6 +6176,11 @@ packages:
     peerDependencies:
       react: '>=19'
 
+  '@tamagui/use-debounce@3.3.2':
+    resolution: {integrity: sha512-wwTTRxki4kB0T5SqdixlcuatMhqNaLT2ndAWNjoEgeRB8/qbv4Zx/Dh7a35/iXeeka3gnltO9ycp4+mQnKuYzA==}
+    peerDependencies:
+      react: '>=19'
+
   '@tamagui/use-did-finish-ssr@2.7.7':
     resolution: {integrity: sha512-JtSoMQifU172ECEFDlMjGxSUL0j7RR4lXOOIykF57yPXvHN/InAFdC79dOX5Vf247hf7Plw+QpMcTuRqbo7arw==}
     peerDependencies:
@@ -5926,6 +6228,11 @@ packages:
 
   '@tamagui/use-presence@3.3.2':
     resolution: {integrity: sha512-7DD3V2iWBfSbBlu3hMr93j3qdmiXfdQ/Obc7tDB9CIxBWOF0eXJ749bCv8TGFSfv7PvkQUmTctGPik5c9poJQw==}
+    peerDependencies:
+      react: '>=19'
+
+  '@tamagui/use-previous@3.3.2':
+    resolution: {integrity: sha512-ACSTHgxLefJrKwnBFtoBmCmz+H4EL7ajkw6VRmwdEokn3Gg9q/4IeKN2FqG6j1TZVLTQlmSe9HY5k1nrPkJ/qw==}
     peerDependencies:
       react: '>=19'
 
@@ -6205,6 +6512,9 @@ packages:
 
   '@types/supports-color@8.1.3':
     resolution: {integrity: sha512-Hy6UMpxhE3j1tLpl27exp1XqHD7n8chAiNPzWfz16LPZoMMoSc4dzLl6w9qijkEb/r5O1ozdu1CWGA2L83ZeZg==}
+
+  '@types/trusted-types@2.0.7':
+    resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
 
   '@types/unist@2.0.11':
     resolution: {integrity: sha512-CmBKiL6NNo/OqgmMn95Fk9Whlp2mtvIv+KNpQKN2F4SjvrEesubTRWGYSg+BnWZOnlCaSTU1sMpsBOzgbYhnsA==}
@@ -6628,6 +6938,10 @@ packages:
 
   '@xml-tools/parser@1.0.12':
     resolution: {integrity: sha512-YNIPbmr/7ClPpWyk0MLImLBLyVLgW+BeOkbd4UDp8w0tCcgU8lmA4karXBF9EQwaQzDTzaBbJtmSA0G2NKKlPA==}
+
+  '@xmldom/xmldom@0.9.12':
+    resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
+    engines: {node: '>=14.6'}
 
   '@yarnpkg/lockfile@1.1.0':
     resolution: {integrity: sha512-GpSwvyXOcOOlV70vbnzjj4fW5xW/FdUF6nQEt1ENy7m4ZCczi1+/buVUPAqmGfqznsORNFzUMjctTIp8a9tuCQ==}
@@ -7678,6 +7992,10 @@ packages:
   caniuse-lite@1.0.30001835:
     resolution: {integrity: sha512-IG9v1v4TDMba/t3JZ1D1z1N+t2WIkFg3OnHbYwKR0tgbFbDK86BjYKUF1tPV4AzSESzvrSEDCPHvNs6oL5oyww==}
 
+  canvas@3.2.5:
+    resolution: {integrity: sha512-29wkEs6kyjECzDHL/wX+aAnuA6HXTuqSe8KnYcv+nZQw3q8c6m4hXbaxVFc9GfXU64XUfCsTp5upiTinvY4gVg==}
+    engines: {node: ^18.12.0 || >= 20.9.0}
+
   caseless@0.12.0:
     resolution: {integrity: sha512-4tYFyifaFfGacoiObjJegolkwSU4xQNGbVgUiNYVUxbQ2x2lUsFvY4hVgVzGiIe6WLOPqycWXA40l+PWsxthUw==}
 
@@ -7783,6 +8101,9 @@ packages:
   chokidar@5.0.0:
     resolution: {integrity: sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw==}
     engines: {node: '>= 20.19.0'}
+
+  chownr@1.1.4:
+    resolution: {integrity: sha512-jJ0bqzaylmJtVnNgzTeSOs8DPavpbYgEr/b0YL8/2GO3xJEhInFmhKMUnEJQjZumK7KXGFhUy89PrsJWlakBVg==}
 
   chownr@2.0.0:
     resolution: {integrity: sha512-bIomtDF5KGpdogkLd9VspvFzk9KfpyyGlS8YFVZl7TGPBHL5snIOnxeshwVgPteQ9b4Eydl+pVbIyE1DcvCWgQ==}
@@ -8425,6 +8746,10 @@ packages:
     resolution: {integrity: sha512-oj7KWToJuuxlPr7VV0vabvxEIiqNMo+q0NueIiL3XhtwC6FVOX7Hr1c0C4eD0bmf7Zr+S/dSf2xvkH3Ad6sU3Q==}
     engines: {node: '>=20'}
 
+  decompress-response@6.0.0:
+    resolution: {integrity: sha512-aW35yZM6Bb/4oJlZncMH2LCoZtJXTRxES17vE3hoRiowU2kWHaJKFkSBDnDR+cm9J+9QhXmREyIfv0pji9ejCQ==}
+    engines: {node: '>=10'}
+
   dedent@1.7.2:
     resolution: {integrity: sha512-WzMx3mW98SN+zn3hgemf4OzdmyNhhhKz5Ay0pUfQiMQ3e1g+xmTJWp/pKdwKVXhdSkAEGIIzqeuWrL3mV/AXbA==}
     peerDependencies:
@@ -8569,6 +8894,9 @@ packages:
   diffie-hellman@5.0.3:
     resolution: {integrity: sha512-kqag/Nl+f3GwyK25fhUMYj81BUOrZ9IuJsjIcDE5icNM9FJHAVm3VcUDxdLPoQtTuUylWm6ZIknYJwwaPxsUzg==}
 
+  dingbat-to-unicode@1.0.2:
+    resolution: {integrity: sha512-R0bRerYzy/EZP6QzD3Hkl6JjUDA1Mnn+pd928w0nWjPzihnbAR6dcjGJGiRyznj5E4S1duEKzWrTqw02DPcdzg==}
+
   dir-glob@3.0.1:
     resolution: {integrity: sha512-WkrWp9GR4KXfKGYzOLmTuGVi1UWFfws377n9cc55/tb6DuqyF6pcQ5AbiHEshaDpY9v6oaSr2XCDidGmMwdzIA==}
     engines: {node: '>=8'}
@@ -8602,6 +8930,9 @@ packages:
   domhandler@5.0.3:
     resolution: {integrity: sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w==}
     engines: {node: '>= 4'}
+
+  dompurify@3.4.18:
+    resolution: {integrity: sha512-ofe3wI/uNm68HInABYFJYqQxRw1EaKAjNdrFVKqjUY+UZurvNd2L/HuQe097s/4RivWiZyP6tT7aoT8atjfhwg==}
 
   domutils@1.5.1:
     resolution: {integrity: sha512-gSu5Oi/I+3wDENBsOWBiRK1eoGxcywYSqg3rR960/+EfY0CF4EX1VPkgHOZ3WiS/Jg2DtliF6BhWcHlfpYUcGw==}
@@ -8663,6 +8994,9 @@ packages:
 
   duplexify@3.7.1:
     resolution: {integrity: sha512-07z8uv2wMyS51kKhD1KsdXJg5WQ6t93RneqRxUHnskXVtlYYkLqM0gqStQZ3pj073g687jPCHrqNfCzawLYh5g==}
+
+  e-virt-table@1.4.18:
+    resolution: {integrity: sha512-t6EipswGvN/tBzrhZCY1QHv/XkcPNTZDNmO2cuEJQi66nbgMq5YeaaPMfmvNKNRCHHrkNVRr9+fFBefRjHm6mQ==}
 
   eastasianwidth@0.2.0:
     resolution: {integrity: sha512-I88TYZWc9XiYHRQ4/3c5rjjfgkjhLyW2luGIheGERbNQ6OY7yTybanSpDXZa8y7VUP9YmDcYa+eyq4ca7iLqWA==}
@@ -9174,6 +9508,10 @@ packages:
     resolution: {integrity: sha512-AFASGfIlnIbkKPQwX1yHaDjFvh/1gyKJODme52V6IORh69uEYgZp0o9C+qsIGNVEiuuhQU0CSSl++Rlegg1qvA==}
     engines: {node: '>=0.10.0'}
 
+  expand-template@2.0.3:
+    resolution: {integrity: sha512-XYfuKMvj4O35f/pOXLObndIRvyQ+/+6AhODh+OKWj9S9498pHHn/IMszH+gt0fBCRWMNfk1ZSp5x3AifmnI2vg==}
+    engines: {node: '>=6'}
+
   expect-type@1.4.0:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
@@ -9620,6 +9958,9 @@ packages:
   git-url-parse@11.6.0:
     resolution: {integrity: sha512-WWUxvJs5HsyHL6L08wOusa/IXYtMuCAhrMmnTjQPpBU0TTHyDhnOATNH3xNQz7YOQUsqIIPTGr4xiVti1Hsk5g==}
 
+  github-from-package@0.0.0:
+    resolution: {integrity: sha512-SyHy3T1v2NUXn29OsWdxmK6RwHD+vkj3v8en8AOBZ1wBQ/hCAQ5bAQTD02kW4W9tUp/3Qh6J8r9EvntiyCmOOw==}
+
   github-slugger@2.0.0:
     resolution: {integrity: sha512-IaOQ9puYtjrkq7Y0Ygl9KDZnrf/aiUJYUpVf89y8kyaxbRG7Y1SrX/jaumrv81vc61+kiMempujsM3Yw7w5qcw==}
 
@@ -9870,6 +10211,9 @@ packages:
   hast-util-phrasing@3.0.1:
     resolution: {integrity: sha512-6h60VfI3uBQUxHqTyMymMZnEbNl1XmEGtOxxKYL7stY2o601COo62AWAYBQR9lZbYXYSBoxag8UpPRXK+9fqSQ==}
 
+  hast-util-to-html@9.0.7:
+    resolution: {integrity: sha512-HYNDA3qdnzUPitY/LcQm1nWs8z0cWFNH1Nz09jdI/tXifAqF7h3+jrLl4S/b9Mi4VSjn0Dsn54ctuTV6zhBthA==}
+
   hast-util-to-nlcst@2.2.0:
     resolution: {integrity: sha512-BFBvuoEo9yCHklUSCz6+JG/FAkr+qCVaW1bE0/Y8+SBhuaz7s+suHDpkyQxH7FF2kqctYRhquLRCcmn+PS0IUQ==}
 
@@ -9947,6 +10291,9 @@ packages:
 
   html-escaper@2.0.2:
     resolution: {integrity: sha512-H2iMtd0I4Mt5eYiapRdIDjp+XzelXQ0tFE4JS7YFwFevXXMmOp9myNrUvCg0D6ws8iqkRPBfKHgbwig1SmlLfg==}
+
+  html-void-elements@3.0.0:
+    resolution: {integrity: sha512-bEqo66MRXsUGxWHV5IP0PUiAWwoEjba4VCzg0LjFJBpchPaTfyfCKTG6bc5F8ucKec3q5y6qOdGyYTSBEvhCrg==}
 
   htmlparser2@10.1.0:
     resolution: {integrity: sha512-VTZkM9GWRAtEpveh7MSF6SjjrpNVNNVJfFup7xTY3UpFtm67foy9HDVXneLtFVt4pMz5kZtgNcvCniNFb1hlEQ==}
@@ -10047,6 +10394,9 @@ packages:
   ignore@7.0.6:
     resolution: {integrity: sha512-BAg6QkE8W+TuQLrrw0Ugr7HegXduRuuj8/ti2kSOc+jz1dmx8/WNcjr6XGnq5YpDWxFwwaavqD0+jIUOKelTsw==}
     engines: {node: '>= 4'}
+
+  immediate@3.0.6:
+    resolution: {integrity: sha512-XXOFtyqDjNDAQxVfYxuF7g9Il/IbWmmlQg2MYKOH8ExIT1qg6xc4zyS3HaEEATgs1btfzxq15ciUiY7gjSXRGQ==}
 
   immer@10.2.0:
     resolution: {integrity: sha512-d/+XTN3zfODyjr89gM3mPq1WNX2B8pYsu7eORitdwyA2sBubnTl3laYlBk4sXY5FUa5qTZGBDPJICVbvqzjlbw==}
@@ -10793,6 +11143,9 @@ packages:
     resolution: {integrity: sha512-ZZow9HBI5O6EPgSJLUb8n2NKgmVWTwCvHGwFuJlMjvLFqlGG6pjirPhtdsseaLZjSibD8eegzmYpUZwoIlj2cQ==}
     engines: {node: '>=4.0'}
 
+  jszip@3.10.2:
+    resolution: {integrity: sha512-3l+rb15IOWtUhU0H5MFqES/T6Kh7abYwjosBey/vD6hDt8zoEffkSC5Ws5SGtgVw3gBx2NEbhTeSW1+kWkpyTQ==}
+
   jwa@1.4.2:
     resolution: {integrity: sha512-eeH5JO+21J78qMvTIDdBXidBd6nG2kZjg5Ohz/1fpa28Z4CcsWUzJ1ZZyFq/3z3N17aZy+ZuBoHljASbL1WfOw==}
 
@@ -10908,6 +11261,9 @@ packages:
   levn@0.4.1:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
     engines: {node: '>= 0.8.0'}
+
+  lie@3.3.0:
+    resolution: {integrity: sha512-UaiMJzeWRlEujzAuw5LokY1L5ecNQYZKfmyZ9L7wDHb/p5etKaxXhohBcrw0EYby+G/NA52vRSN4N39dxHAIwQ==}
 
   lighthouse-logger@1.4.2:
     resolution: {integrity: sha512-gPWxznF6TKmUHrOQjlVo2UbaL2EJ71mb2CCeRs/2qBpi4L/g4LUVc9+3lKQ6DTUZwJswfM7ainGrLO1+fOqa2g==}
@@ -11176,6 +11532,9 @@ packages:
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
 
+  make-cancellable-promise@1.3.2:
+    resolution: {integrity: sha512-GCXh3bq/WuMbS+Ky4JBPW1hYTOU+znU+Q5m9Pu+pI8EoUqIHk9+tviOKC6/qhHh8C4/As3tzJ69IF32kdz85ww==}
+
   make-dir@3.1.0:
     resolution: {integrity: sha512-g3FeP20LNwhALb/6Cz6Dd4F2ngze0jz7tbzrD2wAV+o9FeNHe4rL+yK2md0J/fiSf1sa1ADhXqi5+oVwOM/eGw==}
     engines: {node: '>=8'}
@@ -11183,6 +11542,9 @@ packages:
   make-dir@4.0.0:
     resolution: {integrity: sha512-hXdUTZYIVOt1Ex//jAQi+wTZZpUpwBj/0QsOzqegb3rGMMeJiSEu5xLHnYfBrRV4RH2+OCSOO95Is/7x1WJ4bw==}
     engines: {node: '>=10'}
+
+  make-event-props@1.6.2:
+    resolution: {integrity: sha512-iDwf7mA03WPiR8QxvcVHmVWEPfMY1RZXerDVNCRYW7dUr2ppH3J58Rwb39/WG39yTZdRSxr3x+2v22tvI0VEvA==}
 
   map-obj@1.0.1:
     resolution: {integrity: sha512-7N/q3lyZ+LVCp7PzuxrJr4KMbBE2hW7BT7YNia330OFxIf4d3r5zVpicP2650l7CPN6RM9zOJRl3NGpqSiw3Eg==}
@@ -11270,6 +11632,11 @@ packages:
   markdownlint@0.40.0:
     resolution: {integrity: sha512-UKybllYNheWac61Ia7T6fzuQNDZimFIpCg2w6hHjgV1Qu0w1TV0LlSgryUGzM0bkKQCBhy2FDhEELB73Kb0kAg==}
     engines: {node: '>=20'}
+
+  marked@15.0.12:
+    resolution: {integrity: sha512-8dD6FusOQSrpv9Z1rdNMdlSgQOIP880DHqnohobOmYLElGEqAL/JvxvuxZO16r4HtjTlfPRDC1hbvxC9dPN2nA==}
+    engines: {node: '>= 18'}
+    hasBin: true
 
   marky@1.3.0:
     resolution: {integrity: sha512-ocnPZQLNpvbedwTy9kNrQEsknEfgvcLMvOtz3sFeWApDq1MXH1TqkCIx58xlpESsfwQOnuBO9beyQuNGzVvuhQ==}
@@ -11401,6 +11768,9 @@ packages:
   mdast-util-phrasing@4.1.0:
     resolution: {integrity: sha512-TqICwyvJJpBwvGAMZjj4J2n0X8QWp21b9l0o7eXyVJ25YNWYbJDVIyD1bZXE6WtV6RmKJVYmQAKWa0zWOABz2w==}
 
+  mdast-util-to-hast@13.2.2:
+    resolution: {integrity: sha512-l2pnmOuqs+SGLVpTVXnRLQu5v1AzvDe181404fbXzzqObVxrAnnVxapAP27pUwzLBL/ABIkgUhGlPVU7QSvIFg==}
+
   mdast-util-to-markdown@0.6.5:
     resolution: {integrity: sha512-XeV9sDE7ZlOQvs45C9UKMtfTcctcaj/pGwH8YLbMHoMOXNNCn2LsqVQOqrF1+/NU8lKDAqozme9SCXWyo9oAcQ==}
 
@@ -11457,6 +11827,14 @@ packages:
 
   merge-descriptors@1.0.3:
     resolution: {integrity: sha512-gaNvAS7TZ897/rVaZ0nMtAyxNyi/pdbjbAwUpFQpN70GqnVfOiXpeUUMKRBmzXaSQ8DdTX4/0ms62r2K+hE6mQ==}
+
+  merge-refs@1.3.0:
+    resolution: {integrity: sha512-nqXPXbso+1dcKDpPCXvwZyJILz+vSLqGGOnDrYHQYE+B8n9JTCekVLC65AfCpR4ggVyA/45Y0iR9LDyS2iI+zA==}
+    peerDependencies:
+      '@types/react': ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   merge-stream@2.0.0:
     resolution: {integrity: sha512-abv/qOcuPfk3URPfDzmZU1LKmuw8kT+0nIHvKrKgFrwifol/doWcdA4ZqsWQ8ENrFKkd67Mfpo/LovbIUsbt3w==}
@@ -11907,6 +12285,10 @@ packages:
     resolution: {integrity: sha512-OqbOk5oEQeAZ8WXWydlu9HJjz9WVdEIvamMCcXmuqUYjTknH/sqsWvhQ3vgwKFRR1HpjvNBKQ37nbJgYzGqGcg==}
     engines: {node: '>=6'}
 
+  mimic-response@3.1.0:
+    resolution: {integrity: sha512-z0yWI+4FDrrweS8Zmt4Ej5HdJmky15+L2e6Wgn3+iK5fWzb6T3fhNFq2+MeTRb064c6Wr4N/wv0DzQTjNzHNGQ==}
+    engines: {node: '>=10'}
+
   mimic-response@4.0.0:
     resolution: {integrity: sha512-e5ISH9xMYU0DzrT+jl8q2ze9D6eWBto+I8CNpe+VI+K2J/F/k3PdkdTdz4wvGVH4NTpo+NRYTVIuMQEMMcsLqg==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
@@ -11970,6 +12352,9 @@ packages:
   mixin-deep@1.3.2:
     resolution: {integrity: sha512-WRoDn//mXBiJ1H40rqa3vH0toePwSsGb45iInWlTySa+Uu4k3tYUSxa2v1KqAiLtvlrSzaExqS1gtk96A9zvEA==}
     engines: {node: '>=0.10.0'}
+
+  mkdirp-classic@0.5.3:
+    resolution: {integrity: sha512-gKLcREMhtuZRwRAfqP3RFW+TK4JqApVBtOIftVgjuABpAtpxhPGaDcfvbhNvD0B8iD1oUr/txX35NjcaY6Ns/A==}
 
   mkdirp@1.0.4:
     resolution: {integrity: sha512-vVqVZQyf3WLx2Shd0qJ9xuvqgAyKPLAiqITEtqW0oIUjzo3PePDd6fW9iFz30ef7Ysp/oiWqbhszeGWW2T6Gzw==}
@@ -12074,6 +12459,9 @@ packages:
   nanotar@0.2.1:
     resolution: {integrity: sha512-MUrzzDUcIOPbv7ubhDV/L4CIfVTATd9XhDE2ixFeCrM5yp9AlzUpn91JrnN0HD6hksdxvz9IW9aKANz0Bta0GA==}
 
+  napi-build-utils@2.0.0:
+    resolution: {integrity: sha512-GEbrYkbfF7MoNaoh2iGG84Mnf/WZfB0GdGEsM8wz7Expx/LlWf5U8t9nvJKXSp3qr5IsEbK04cBGhol/KwOsWA==}
+
   napi-postinstall@0.3.8:
     resolution: {integrity: sha512-dHbDC5V1g/EI8OLEtL4Iuwbu0fgzmyykxenn2KnlsX9XdhTXL3gWnfbbP+ab+oUcgV6CFpb8QGyQt/ZXA0UXig==}
     engines: {node: ^12.20.0 || ^14.18.0 || >=16.0.0}
@@ -12160,6 +12548,10 @@ packages:
 
   no-case@3.0.4:
     resolution: {integrity: sha512-fgAN3jGAh+RoxUGZHTSOLJIqUc2wmoBwGR4tbpNAKmmovFoWq0OdRkb0VkldReO2a2iBT/OEulG9XSUc10r3zg==}
+
+  node-abi@3.107.0:
+    resolution: {integrity: sha512-9rVZaxaRpY989jQiFYX0MApfv+WClSEQRf3iVk0fDCRmXLvhDhs8JxY0pW7YZZTkuTFeTpteCUAYWnx23w4IBA==}
+    engines: {node: '>=10'}
 
   node-addon-api@7.1.1:
     resolution: {integrity: sha512-5m3bsyrjFWE1xf7nz7YXdN4udnVtXK6/Yfgn5qnahL6bCkf2yKt4k3nuTKAtT4r3IG8JNR2ncsIMdZuAzJjHQQ==}
@@ -12381,6 +12773,12 @@ packages:
   onetime@5.1.2:
     resolution: {integrity: sha512-kbpaSSGJTWdAY5KPVeMOKXSrPtr8C8C7wodJbcsd51jRnmD+GZu8Y0VoU6Dm5Z4vWr0Ig/1NKuWRKf7j5aaYSg==}
     engines: {node: '>=6'}
+
+  oniguruma-parser@0.12.2:
+    resolution: {integrity: sha512-6HVa5oIrgMC6aA6WF6XyyqbhRPJrKR02L20+2+zpDtO5QAzGHAUGw5TKQvwi5vctNnRHkJYmjAhRVQF2EKdTQw==}
+
+  oniguruma-to-es@4.3.6:
+    resolution: {integrity: sha512-csuQ9x3Yr0cEIs/Zgx/OEt9iBw9vqIunAPQkx19R/fiMq2oGVTgcMqO/V3Ybqefr1TBvosI6jU539ksaBULJyA==}
 
   open@10.1.0:
     resolution: {integrity: sha512-mnkeQ1qP5Ue2wd+aivTD3NHd/lZ96Lu0jgf0pwktLPtx6cTZiH7tyeGRRHs0zX0rbrahXPnXlUnbeXyaBBuIaw==}
@@ -12650,6 +13048,10 @@ packages:
   path-unified@0.2.0:
     resolution: {integrity: sha512-MNKqvrKbbbb5p7XHXV6ZAsf/1f/yJQa13S/fcX0uua8ew58Tgc6jXV+16JyAbnR/clgCH+euKDxrF2STxMHdrg==}
 
+  path2d@0.2.2:
+    resolution: {integrity: sha512-+vnG6S4dYcYxZd+CZxzXCNKdELYZSKfohrk98yajCo1PtRoDgCTrrwOvK1GT0UoAdVszagDVllQc0U1vaX4NUQ==}
+    engines: {node: '>=6'}
+
   path@0.12.7:
     resolution: {integrity: sha512-aXXC6s+1w7otVF9UletFkFcDsJeO7lSZBPUQhtb5O0xJe8LtYhj/GxldoL09bBj9+ZmE2hNoHqQSFMN5fikh4Q==}
 
@@ -12662,6 +13064,10 @@ packages:
   pbkdf2@3.1.7:
     resolution: {integrity: sha512-nS4mvFgVwUrecPTRdpdseM2fwpdfnX0/HibA8DgBRQtihUAzHQYJFU2l+OlEtiXtpqkrMvCPDwyXMUnASDt6Qw==}
     engines: {node: '>= 0.10'}
+
+  pdfjs-dist@4.8.69:
+    resolution: {integrity: sha512-IHZsA4T7YElCKNNXtiLgqScw4zPd3pG9do8UrznC757gMd7UPeHSL2qwNNMJo4r79fl8oj1Xx+1nh2YkzdMpLQ==}
+    engines: {node: '>=18'}
 
   peek-stream@1.1.3:
     resolution: {integrity: sha512-FhJ+YbOSBb9/rIl2ZeE/QHEsWn7PqNYt8ARAY3kIgNGOk13g9FGyIY6JIl/xB/3TFRVoTv5as0l11weORrTekA==}
@@ -12765,6 +13171,12 @@ packages:
 
   powerlines@0.47.220:
     resolution: {integrity: sha512-4UWjRkjBID34IUdPwRy4HWBQfxLnI/vmqz4gU6G3ufbdXIHm3qzj3THv68Hh4arzm4y7R9Ib7I8OFFsvEHf0gw==}
+
+  prebuild-install@7.1.3:
+    resolution: {integrity: sha512-8Mf2cbV7x1cXPUILADGI3wuhfqWvtiLA1iclTDbFRZkgRQS0NqsPZphna9V+HyTEadheuPmjaJMsbzKQFOzLug==}
+    engines: {node: '>=10'}
+    deprecated: No longer maintained. Please contact the author of the relevant native addon; alternatives are available.
+    hasBin: true
 
   prelude-ls@1.2.1:
     resolution: {integrity: sha512-vkcDPrRZo1QZLbn5RLGPpg/WmIQ65qoWWhcGKf/b5eplkkarX0m9z8ppCat4mlOqUsWpyNuYgO3VRyrYHSzX5g==}
@@ -13110,6 +13522,16 @@ packages:
       '@types/react':
         optional: true
 
+  react-pdf@9.2.1:
+    resolution: {integrity: sha512-AJt0lAIkItWEZRA5d/mO+Om4nPCuTiQ0saA+qItO967DTjmGjnhmF+Bi2tL286mOTfBlF5CyLzJ35KTMaDoH+A==}
+    peerDependencies:
+      '@types/react': ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+      react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
   react-redux@9.3.2:
     resolution: {integrity: sha512-epJxEu+axW2y3O8EwYmRoqYL9/rCc64hLuctha/jeuOIZZknev/n32liFE1gi3tOxJmZ9igUybStBNiNx/mCXg==}
     peerDependencies:
@@ -13238,6 +13660,15 @@ packages:
 
   regenerator-runtime@0.13.11:
     resolution: {integrity: sha512-kY1AZVr2Ra+t+piVaJ4gxaFaReZVH40AKNo7UCX6W+dEwBo/2oZJzqfuN1qLq1oL45o56cPaTXELwrTh8Fpggg==}
+
+  regex-recursion@6.0.2:
+    resolution: {integrity: sha512-0YCaSCq2VRIebiaUviZNs0cBz1kg5kVS2UKUfNIx8YVs1cN3AV7NTctO5FOKBA+UT2BPJIWZauYHPqJODG50cg==}
+
+  regex-utilities@2.3.0:
+    resolution: {integrity: sha512-8VhliFJAWRaUiVvREIiW2NXXTmHs4vMNnSzuJVhscgmGav3g9VDxLrQndI3dZZVVdp0ZO/5v0xmX516/7M9cng==}
+
+  regex@6.1.0:
+    resolution: {integrity: sha512-6VwtthbV4o/7+OaAF9I5L5V3llLEsoPyq9P1JVXkedTP33c7MfCG0/5NOPcSJn0TzXcG9YUrR0gQSWioew3LDg==}
 
   regexp-ast-analysis@0.7.1:
     resolution: {integrity: sha512-sZuz1dYW/ZsfG17WSAG7eS85r5a0dDsvg+7BiiYR5o6lKCAtUrEwdmRmaGF6rwVj3LcmAeYkOWKEPlbPzN3Y3A==}
@@ -13685,6 +14116,10 @@ packages:
     resolution: {integrity: sha512-PcByqNyT/38F2kDNi006HAMRJaULuBzq/FOsw3qdZvX/GA9W/jamDaRskgHjubHiftXK5sIFxLNkvrXUwcof6Q==}
     engines: {node: '>= 0.4'}
 
+  shiki@4.8.2:
+    resolution: {integrity: sha512-2lIsVqVzjo8jWNhjCFl1RHKDtDahUz/NhiTKxbOgGb708zUXQOaZDyYl84ADhYOo8KNnRmhp9rP9dsUNCffIqA==}
+    engines: {node: '>=20'}
+
   side-channel-list@1.0.1:
     resolution: {integrity: sha512-mjn/0bi/oUURjc5Xl7IaWi/OJJJumuoJFQJfDDyO46+hBWsfaVM65TBHq2eoZBhzl9EchxOijpkbRC8SVBQU0w==}
     engines: {node: '>= 0.4'}
@@ -13710,6 +14145,12 @@ packages:
   signal-exit@4.1.0:
     resolution: {integrity: sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==}
     engines: {node: '>=14'}
+
+  simple-concat@1.0.1:
+    resolution: {integrity: sha512-cSFtAPtRhljv69IK0hTVZQ+OfE9nePi/rtJmw5UjHeVyVroEqJXP1sFztKUy1qU+xvz3u/sfYJLa947b7nAN2Q==}
+
+  simple-get@4.0.1:
+    resolution: {integrity: sha512-brv7p5WgH0jmQJr1ZDDfKDOSeWWg+OVypG99A/5vYGPqJ6pxiaHLy8nxtFjBA7oMa01ebA9gfh1uMCFqOuXxvA==}
 
   simple-git@4.3.0:
     resolution: {integrity: sha512-/S0m9P14NxrmRWcf47f+17fX7DQpFiQDjR5OMUfOiKqy/W2FSBmioKSxJAfx1rmSXt6fxF9a1M/CKgqVnSC7ag==}
@@ -14068,6 +14509,11 @@ packages:
     engines: {node: '>=22.0.0'}
     hasBin: true
 
+  styled-exceljs@0.21.6:
+    resolution: {integrity: sha512-n3lHSH5rKn7wlu6+rBIv1/anXDDJd1+IAWI60iCfXW9QlYRDHQDEN6P2Vq9b/6TxT+hUiLTNFy9Hoo0TGk5t8g==}
+    engines: {node: '>=0.8'}
+    hasBin: true
+
   styled-jsx@3.3.2:
     resolution: {integrity: sha512-daAkGd5mqhbBhLd6jYAjYBa9LpxYCzsgo/f6qzPdFxVB8yoGbhxvzQgkC0pfmCVvW3JuAEBn0UzFLBfkHVZG1g==}
     peerDependencies:
@@ -14135,6 +14581,9 @@ packages:
   tapable@2.3.6:
     resolution: {integrity: sha512-PLvwBVHOkT+I3o03s88ZTNf9xid1+7kS5qGKxIXUsC8iEfpmvRYCzptLiajDcpbS8tVmMUlAFQk9NdgF1UUQWA==}
     engines: {node: '>=6'}
+
+  tar-fs@2.1.6:
+    resolution: {integrity: sha512-vsdruOmnweDIXJXWpfc5aszWMVOj6qFI+dXxNuprh6Kt+WrGJh1MQL/2xYUEzI3EX86o9b2Rop8ziIF5Ol/UoQ==}
 
   tar-stream@2.2.0:
     resolution: {integrity: sha512-ujeqbceABgwMZxEJnk2HDY2DlnUZ+9oEcb1KzTVfYHio0UE6dG71n60d8D2I4qNvleWrrXpmjpt7vZeF1LnMZQ==}
@@ -14317,6 +14766,9 @@ packages:
   tree-kill@1.2.2:
     resolution: {integrity: sha512-L0Orpi8qGpRG//Nd+H90vFB+3iHnue1zSSGmNOOCh1GLJ7rUKVwV2HvijphGQS2UmhUZewS9VgvxYIdgr+fG1A==}
     hasBin: true
+
+  trim-lines@3.0.1:
+    resolution: {integrity: sha512-kRj8B+YHZCc9kQYdWfJB2/oUl9rA99qbowYYBtr4ui4mZyAQ2JpvVBd/6U2YloATfqBhBTSMhTpgBHtU0Mf3Rg==}
 
   trim-newlines@4.1.1:
     resolution: {integrity: sha512-jRKj0n0jXWo6kh62nA5TEh3+4igKDXLvzBJcPpiizP7oOolUrYIxmVBG9TOtHYFHoddUk6YvAkGeGoSVTXfQXQ==}
@@ -14901,6 +15353,9 @@ packages:
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
+  utif@3.1.0:
+    resolution: {integrity: sha512-WEo4D/xOvFW53K5f5QTaTbbiORcm2/pCL9P6qmJnup+17eYfKaEhDeX9PeQkuyEoIxlbGklDuGl8xwuXYMrrXQ==}
+
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
 
@@ -15159,6 +15614,9 @@ packages:
   walkdir@0.4.1:
     resolution: {integrity: sha512-3eBwRyEln6E1MSzcxcVpQIhRG8Q1jLvEqRmCZqS3dsfXEDR/AhOF4d+jHg1qvDCpYaVRZjENPQyrVxAkQqxPgQ==}
     engines: {node: '>=6.0.0'}
+
+  warning@4.0.3:
+    resolution: {integrity: sha512-rpJyN222KWIvHJ/F53XSZv0Zl/accqHR8et1kpaMTD/fLCRxtV8iX8czMzY7sVZupTI3zcUTg8eycS2kNF9l6w==}
 
   watchpack@2.1.1:
     resolution: {integrity: sha512-Oo7LXCmc1eE1AjyuSBmtC3+Wy4HcV8PxWh2kP6fOl8yTlNS7r0K9l1ao2lrrUza7V39Y3D/BbJgY8VeSlc5JKw==}
@@ -17965,7 +18423,7 @@ snapshots:
       - webpack
       - zeego
 
-  '@cyclone-ui/helpers@0.3.172(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+  '@cyclone-ui/helpers@0.3.176(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@stryke/type-checks': 0.6.51
       '@stryke/types': 0.12.46
@@ -17999,9 +18457,11 @@ snapshots:
       - next
       - typescript
 
-  '@cyclone-ui/state@0.0.174(jotai@2.20.3(@babel/core@8.1.9)(@babel/template@8.1.5)(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)(zod@4.6.7)':
+  '@cyclone-ui/shiki@0.0.163': {}
+
+  '@cyclone-ui/state@0.0.178(jotai@2.20.3(@babel/core@8.1.9)(@babel/template@8.1.5)(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)(zod@4.6.7)':
     dependencies:
-      '@cyclone-ui/helpers': 0.3.172(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@cyclone-ui/helpers': 0.3.176(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@maskito/core': 3.11.1
       '@maskito/react': 3.11.1(@maskito/core@3.11.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@stryke/async': 0.1.46
@@ -18590,6 +19050,54 @@ snapshots:
       cross-spawn: 7.1.2
       inquirer: 9.2.12
       walkdir: 0.4.1
+
+  '@file-viewer/core@3.3.6':
+    dependencies:
+      dompurify: 3.4.18
+
+  '@file-viewer/doc@3.3.6':
+    dependencies:
+      dompurify: 3.4.18
+
+  '@file-viewer/docx@0.3.42':
+    dependencies:
+      '@xmldom/xmldom': 0.9.12
+      jszip: 3.10.2
+
+  '@file-viewer/pptx@3.3.6':
+    dependencies:
+      dingbat-to-unicode: 1.0.2
+      dompurify: 3.4.18
+      jszip: 3.10.2
+      tinycolor2: 1.6.0
+      utif: 3.1.0
+
+  '@file-viewer/react@3.3.6(react@19.3.1)':
+    dependencies:
+      '@file-viewer/core': 3.3.6
+      react: 19.3.1
+
+  '@file-viewer/renderer-pptx@3.3.6':
+    dependencies:
+      '@file-viewer/core': 3.3.6
+      '@file-viewer/pptx': 3.3.6
+
+  '@file-viewer/renderer-spreadsheet@3.3.6':
+    dependencies:
+      '@file-viewer/core': 3.3.6
+      '@xmldom/xmldom': 0.9.12
+      e-virt-table: 1.4.18
+      jszip: 3.10.2
+      styled-exceljs: 0.21.6
+      tinycolor2: 1.6.0
+      utif: 3.1.0
+
+  '@file-viewer/renderer-word@3.3.6':
+    dependencies:
+      '@file-viewer/core': 3.3.6
+      '@file-viewer/doc': 3.3.6
+      '@file-viewer/docx': 0.3.42
+      jszip: 3.10.2
 
   '@floating-ui/core@1.8.1':
     dependencies:
@@ -19248,6 +19756,10 @@ snapshots:
       - typescript
 
   '@maskito/core@3.11.1': {}
+
+  '@maskito/kit@3.11.1(@maskito/core@3.11.1)':
+    dependencies:
+      '@maskito/core': 3.11.1
 
   '@maskito/react@3.11.1(@maskito/core@3.11.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -20960,7 +21472,7 @@ snapshots:
       ts-morph: 27.0.2
       undici: 7.30.5
       unplugin: 3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
-      unplugin-combine: 2.4.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@25.9.13)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+      unplugin-combine: 2.4.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
     transitivePeerDependencies:
       - '@emnapi/core'
       - '@emnapi/runtime'
@@ -24108,6 +24620,46 @@ snapshots:
       - webpack
       - zod
 
+  '@shikijs/core@4.8.2':
+    dependencies:
+      '@shikijs/primitive': 4.8.2
+      '@shikijs/types': 4.8.2
+      '@shikijs/vscode-textmate': 10.1.0
+      '@types/hast': 3.0.5
+      hast-util-to-html: 9.0.7
+
+  '@shikijs/engine-javascript@4.8.2':
+    dependencies:
+      '@shikijs/types': 4.8.2
+      '@shikijs/vscode-textmate': 10.1.0
+      oniguruma-to-es: 4.3.6
+
+  '@shikijs/engine-oniguruma@4.8.2':
+    dependencies:
+      '@shikijs/types': 4.8.2
+      '@shikijs/vscode-textmate': 10.1.0
+
+  '@shikijs/langs@4.8.2':
+    dependencies:
+      '@shikijs/types': 4.8.2
+
+  '@shikijs/primitive@4.8.2':
+    dependencies:
+      '@shikijs/types': 4.8.2
+      '@shikijs/vscode-textmate': 10.1.0
+      '@types/hast': 3.0.5
+
+  '@shikijs/themes@4.8.2':
+    dependencies:
+      '@shikijs/types': 4.8.2
+
+  '@shikijs/types@4.8.2':
+    dependencies:
+      '@shikijs/vscode-textmate': 10.1.0
+      '@types/hast': 3.0.5
+
+  '@shikijs/vscode-textmate@10.1.0': {}
+
   '@sideway/address@4.1.5':
     dependencies:
       '@hapi/hoek': 9.3.0
@@ -25135,6 +25687,78 @@ snapshots:
       - react-native-worklets-core
       - zeego
 
+  '@tamagui/avatar@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tamagui/core': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/create-context': 3.3.2(react@19.3.1)
+      '@tamagui/helpers': 3.3.2(react@19.3.1)
+      '@tamagui/image': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/shapes': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/stacks': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/text': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@expo/ui'
+      - burnt
+      - one
+      - react-dom
+      - react-native
+      - react-native-gesture-handler
+      - react-native-keyboard-controller
+      - react-native-safe-area-context
+      - react-native-teleport
+      - react-native-web
+      - react-native-worklets-core
+      - zeego
+
+  '@tamagui/checkbox-headless@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tamagui/compose-refs': 3.3.2(react@19.3.1)
+      '@tamagui/constants': 3.3.2(react@19.3.1)
+      '@tamagui/create-context': 3.3.2(react@19.3.1)
+      '@tamagui/focusable': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/helpers': 3.3.2(react@19.3.1)
+      '@tamagui/label': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/react-native-types': 3.3.2(react@19.3.1)
+      '@tamagui/use-controllable-state': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/use-previous': 3.3.2(react@19.3.1)
+      '@tamagui/web': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@expo/ui'
+      - burnt
+      - one
+      - react-dom
+      - react-native
+      - react-native-gesture-handler
+      - react-native-keyboard-controller
+      - react-native-safe-area-context
+      - react-native-teleport
+      - react-native-web
+      - react-native-worklets-core
+      - zeego
+
+  '@tamagui/checkbox@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tamagui/checkbox-headless': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/core': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/focusable': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/use-controllable-state': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@expo/ui'
+      - burnt
+      - one
+      - react-dom
+      - react-native
+      - react-native-gesture-handler
+      - react-native-keyboard-controller
+      - react-native-safe-area-context
+      - react-native-teleport
+      - react-native-web
+      - react-native-worklets-core
+      - zeego
+
   '@tamagui/cli-color@3.3.2': {}
 
   '@tamagui/collapsible@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
@@ -25343,6 +25967,42 @@ snapshots:
   '@tamagui/create-theme@3.3.2': {}
 
   '@tamagui/cubic-bezier-animator@3.3.2': {}
+
+  '@tamagui/dialog@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tamagui/adapt': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/animate': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/animate-presence': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/compose-refs': 3.3.2(react@19.3.1)
+      '@tamagui/constants': 3.3.2(react@19.3.1)
+      '@tamagui/core': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/create-context': 3.3.2(react@19.3.1)
+      '@tamagui/dismissable': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/focus-scope': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/get-font-sized': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/helpers': 3.3.2(react@19.3.1)
+      '@tamagui/polyfill-dev': 3.3.2
+      '@tamagui/portal': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/remove-scroll': 3.3.2(react@19.3.1)
+      '@tamagui/sheet': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/stacks': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/text': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/use-controllable-state': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/z-index-stack': 3.3.2(react@19.3.1)
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@expo/ui'
+      - burnt
+      - one
+      - react-dom
+      - react-native
+      - react-native-gesture-handler
+      - react-native-keyboard-controller
+      - react-native-safe-area-context
+      - react-native-teleport
+      - react-native-web
+      - react-native-worklets-core
+      - zeego
 
   '@tamagui/dismissable@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -25572,6 +26232,27 @@ snapshots:
       '@tamagui/style-grammar': 3.3.2
       react: 19.3.1
 
+  '@tamagui/image@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tamagui/constants': 3.3.2(react@19.3.1)
+      '@tamagui/core': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/react-native-types': 3.3.2(react@19.3.1)
+      '@tamagui/web': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      react: 19.3.1
+      react-native-web: 0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    transitivePeerDependencies:
+      - '@expo/ui'
+      - burnt
+      - one
+      - react-dom
+      - react-native
+      - react-native-gesture-handler
+      - react-native-keyboard-controller
+      - react-native-safe-area-context
+      - react-native-teleport
+      - react-native-worklets-core
+      - zeego
+
   '@tamagui/is-equal-shallow@2.7.7(react@19.3.1)':
     dependencies:
       react: 19.3.1
@@ -25579,6 +26260,50 @@ snapshots:
   '@tamagui/is-equal-shallow@3.3.2(react@19.3.1)':
     dependencies:
       react: 19.3.1
+
+  '@tamagui/label@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tamagui/compose-refs': 3.3.2(react@19.3.1)
+      '@tamagui/constants': 3.3.2(react@19.3.1)
+      '@tamagui/create-context': 3.3.2(react@19.3.1)
+      '@tamagui/focusable': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/get-font-sized': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/text': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/web': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@expo/ui'
+      - burnt
+      - one
+      - react-dom
+      - react-native
+      - react-native-gesture-handler
+      - react-native-keyboard-controller
+      - react-native-safe-area-context
+      - react-native-teleport
+      - react-native-web
+      - react-native-worklets-core
+      - zeego
+
+  '@tamagui/linear-gradient@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tamagui/core': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/react-native-types': 3.3.2(react@19.3.1)
+      '@tamagui/stacks': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      react: 19.3.1
+      react-native-web: 0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    transitivePeerDependencies:
+      - '@expo/ui'
+      - burnt
+      - one
+      - react-dom
+      - react-native
+      - react-native-gesture-handler
+      - react-native-keyboard-controller
+      - react-native-safe-area-context
+      - react-native-teleport
+      - react-native-worklets-core
+      - zeego
 
   '@tamagui/native@2.7.7(react@19.3.1)':
     dependencies:
@@ -25878,6 +26603,26 @@ snapshots:
       - react-native-worklets-core
       - zeego
 
+  '@tamagui/shapes@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tamagui/core': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/stacks': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/web': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@expo/ui'
+      - burnt
+      - one
+      - react-dom
+      - react-native
+      - react-native-gesture-handler
+      - react-native-keyboard-controller
+      - react-native-safe-area-context
+      - react-native-teleport
+      - react-native-web
+      - react-native-worklets-core
+      - zeego
+
   '@tamagui/sheet@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@tamagui/adapt': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
@@ -25956,6 +26701,35 @@ snapshots:
 
   '@tamagui/simple-hash@3.3.2': {}
 
+  '@tamagui/slider@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tamagui/compose-refs': 3.3.2(react@19.3.1)
+      '@tamagui/constants': 3.3.2(react@19.3.1)
+      '@tamagui/core': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/create-context': 3.3.2(react@19.3.1)
+      '@tamagui/get-token': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/helpers': 3.3.2(react@19.3.1)
+      '@tamagui/react-native-types': 3.3.2(react@19.3.1)
+      '@tamagui/react-native-use-responder-events': 3.3.2(react@19.3.1)
+      '@tamagui/stacks': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/use-controllable-state': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/use-debounce': 3.3.2(react@19.3.1)
+      '@tamagui/use-direction': 3.3.2(react@19.3.1)
+      react: 19.3.1
+      react-native-web: 0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    transitivePeerDependencies:
+      - '@expo/ui'
+      - burnt
+      - one
+      - react-dom
+      - react-native
+      - react-native-gesture-handler
+      - react-native-keyboard-controller
+      - react-native-safe-area-context
+      - react-native-teleport
+      - react-native-worklets-core
+      - zeego
+
   '@tamagui/stacks@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@tamagui/core': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
@@ -26025,6 +26799,51 @@ snapshots:
       - zeego
 
   '@tamagui/style-grammar@3.3.2': {}
+
+  '@tamagui/switch-headless@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tamagui/compose-refs': 3.3.2(react@19.3.1)
+      '@tamagui/constants': 3.3.2(react@19.3.1)
+      '@tamagui/helpers': 3.3.2(react@19.3.1)
+      '@tamagui/label': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/react-native-types': 3.3.2(react@19.3.1)
+      '@tamagui/use-previous': 3.3.2(react@19.3.1)
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@expo/ui'
+      - burnt
+      - one
+      - react-dom
+      - react-native
+      - react-native-gesture-handler
+      - react-native-keyboard-controller
+      - react-native-safe-area-context
+      - react-native-teleport
+      - react-native-web
+      - react-native-worklets-core
+      - zeego
+
+  '@tamagui/switch@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tamagui/core': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/focusable': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/react-native-types': 3.3.2(react@19.3.1)
+      '@tamagui/switch-headless': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@tamagui/use-controllable-state': 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@expo/ui'
+      - burnt
+      - one
+      - react-dom
+      - react-native
+      - react-native-gesture-handler
+      - react-native-keyboard-controller
+      - react-native-safe-area-context
+      - react-native-teleport
+      - react-native-web
+      - react-native-worklets-core
+      - zeego
 
   '@tamagui/tabs-headless@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -26207,6 +27026,10 @@ snapshots:
       - react-native-worklets-core
       - zeego
 
+  '@tamagui/use-debounce@3.3.2(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+
   '@tamagui/use-did-finish-ssr@2.7.7(react@19.3.1)':
     dependencies:
       react: 19.3.1
@@ -26281,6 +27104,10 @@ snapshots:
       - react-native-web
       - react-native-worklets-core
       - zeego
+
+  '@tamagui/use-previous@3.3.2(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
 
   '@tamagui/visually-hidden@3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9))(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -26666,6 +27493,9 @@ snapshots:
   '@types/stack-utils@2.0.3': {}
 
   '@types/supports-color@8.1.3': {}
+
+  '@types/trusted-types@2.0.7':
+    optional: true
 
   '@types/unist@2.0.11': {}
 
@@ -27145,6 +27975,8 @@ snapshots:
   '@xml-tools/parser@1.0.12':
     dependencies:
       chevrotain: 7.1.1
+
+  '@xmldom/xmldom@0.9.12': {}
 
   '@yarnpkg/lockfile@1.1.0': {}
 
@@ -28227,6 +29059,12 @@ snapshots:
 
   caniuse-lite@1.0.30001835: {}
 
+  canvas@3.2.5:
+    dependencies:
+      node-addon-api: 7.1.1
+      prebuild-install: 7.1.3
+    optional: true
+
   caseless@0.12.0: {}
 
   ccount@1.1.0: {}
@@ -28345,6 +29183,9 @@ snapshots:
   chokidar@5.0.0:
     dependencies:
       readdirp: 5.1.1
+
+  chownr@1.1.4:
+    optional: true
 
   chownr@2.0.0: {}
 
@@ -29079,6 +29920,11 @@ snapshots:
     dependencies:
       mimic-response: 4.0.0
 
+  decompress-response@6.0.0:
+    dependencies:
+      mimic-response: 3.1.0
+    optional: true
+
   dedent@1.7.2(babel-plugin-macros@3.1.0):
     optionalDependencies:
       babel-plugin-macros: 3.1.0
@@ -29234,6 +30080,8 @@ snapshots:
       miller-rabin: 4.0.1
       randombytes: 2.1.0
 
+  dingbat-to-unicode@1.0.2: {}
+
   dir-glob@3.0.1:
     dependencies:
       path-type: 4.0.0
@@ -29269,6 +30117,10 @@ snapshots:
   domhandler@5.0.3:
     dependencies:
       domelementtype: 2.3.0
+
+  dompurify@3.4.18:
+    optionalDependencies:
+      '@types/trusted-types': 2.0.7
 
   domutils@1.5.1:
     dependencies:
@@ -29334,6 +30186,10 @@ snapshots:
       inherits: 2.0.4
       readable-stream: 2.3.8
       stream-shift: 1.0.3
+
+  e-virt-table@1.4.18:
+    dependencies:
+      '@floating-ui/dom': 1.8.1
 
   eastasianwidth@0.2.0: {}
 
@@ -30097,6 +30953,9 @@ snapshots:
     dependencies:
       fill-range: 2.2.4
 
+  expand-template@2.0.3:
+    optional: true
+
   expect-type@1.4.0: {}
 
   expect@30.5.2:
@@ -30594,6 +31453,9 @@ snapshots:
     dependencies:
       git-up: 4.0.5
 
+  github-from-package@0.0.0:
+    optional: true
+
   github-slugger@2.0.0: {}
 
   glob-parent@5.1.2:
@@ -30928,6 +31790,20 @@ snapshots:
       hast-util-is-body-ok-link: 3.0.1
       hast-util-is-element: 3.0.0
 
+  hast-util-to-html@9.0.7:
+    dependencies:
+      '@types/hast': 3.0.5
+      '@types/unist': 3.0.3
+      ccount: 2.0.1
+      comma-separated-tokens: 2.0.3
+      hast-util-whitespace: 3.0.0
+      html-void-elements: 3.0.0
+      mdast-util-to-hast: 13.2.2
+      property-information: 7.2.0
+      space-separated-tokens: 2.0.2
+      stringify-entities: 4.0.5
+      zwitch: 2.0.4
+
   hast-util-to-nlcst@2.2.0:
     dependencies:
       '@types/hast': 2.3.10
@@ -31031,6 +31907,8 @@ snapshots:
   html-entities@2.6.0: {}
 
   html-escaper@2.0.2: {}
+
+  html-void-elements@3.0.0: {}
 
   htmlparser2@10.1.0:
     dependencies:
@@ -31144,6 +32022,8 @@ snapshots:
   ignore@7.0.5: {}
 
   ignore@7.0.6: {}
+
+  immediate@3.0.6: {}
 
   immer@10.2.0: {}
 
@@ -32052,6 +32932,13 @@ snapshots:
       object.assign: 4.1.7
       object.values: 1.2.1
 
+  jszip@3.10.2:
+    dependencies:
+      lie: 3.3.0
+      pako: 1.0.11
+      readable-stream: 2.3.8
+      setimmediate: 1.0.5
+
   jwa@1.4.2:
     dependencies:
       buffer-equal-constant-time: 1.0.1
@@ -32167,6 +33054,10 @@ snapshots:
     dependencies:
       prelude-ls: 1.2.1
       type-check: 0.4.0
+
+  lie@3.3.0:
+    dependencies:
+      immediate: 3.0.6
 
   lighthouse-logger@1.4.2:
     dependencies:
@@ -32438,6 +33329,8 @@ snapshots:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
+  make-cancellable-promise@1.3.2: {}
+
   make-dir@3.1.0:
     dependencies:
       semver: 6.3.2
@@ -32445,6 +33338,8 @@ snapshots:
   make-dir@4.0.0:
     dependencies:
       semver: 7.8.6
+
+  make-event-props@1.6.2: {}
 
   map-obj@1.0.1: {}
 
@@ -32550,6 +33445,8 @@ snapshots:
       string-width: 8.1.0
     transitivePeerDependencies:
       - supports-color
+
+  marked@15.0.12: {}
 
   marky@1.3.0: {}
 
@@ -32904,6 +33801,18 @@ snapshots:
       '@types/mdast': 4.0.4
       unist-util-is: 6.0.1
 
+  mdast-util-to-hast@13.2.2:
+    dependencies:
+      '@types/hast': 3.0.5
+      '@types/mdast': 4.0.4
+      '@ungap/structured-clone': 1.4.0
+      devlop: 1.1.0
+      micromark-util-sanitize-uri: 2.0.1
+      trim-lines: 3.0.1
+      unist-util-position: 5.0.0
+      unist-util-visit: 5.2.0
+      vfile: 6.0.3
+
   mdast-util-to-markdown@0.6.5:
     dependencies:
       '@types/unist': 2.0.11
@@ -33017,6 +33926,10 @@ snapshots:
   meow@13.2.0: {}
 
   merge-descriptors@1.0.3: {}
+
+  merge-refs@1.3.0(@types/react@19.3.4):
+    optionalDependencies:
+      '@types/react': 19.3.4
 
   merge-stream@2.0.0: {}
 
@@ -34134,6 +35047,9 @@ snapshots:
 
   mimic-fn@2.1.0: {}
 
+  mimic-response@3.1.0:
+    optional: true
+
   mimic-response@4.0.0: {}
 
   minimalistic-assert@1.0.1: {}
@@ -34194,6 +35110,9 @@ snapshots:
     dependencies:
       for-in: 1.0.2
       is-extendable: 1.0.1
+
+  mkdirp-classic@0.5.3:
+    optional: true
 
   mkdirp@1.0.4: {}
 
@@ -34264,6 +35183,9 @@ snapshots:
       picocolors: 1.1.1
 
   nanotar@0.2.1: {}
+
+  napi-build-utils@2.0.0:
+    optional: true
 
   napi-postinstall@0.3.8: {}
 
@@ -34400,6 +35322,11 @@ snapshots:
     dependencies:
       lower-case: 2.0.2
       tslib: 2.9.1
+
+  node-abi@3.107.0:
+    dependencies:
+      semver: 7.8.6
+    optional: true
 
   node-addon-api@7.1.1: {}
 
@@ -34879,6 +35806,14 @@ snapshots:
     dependencies:
       mimic-fn: 2.1.0
 
+  oniguruma-parser@0.12.2: {}
+
+  oniguruma-to-es@4.3.6:
+    dependencies:
+      oniguruma-parser: 0.12.2
+      regex: 6.1.0
+      regex-recursion: 6.0.2
+
   open@10.1.0:
     dependencies:
       default-browser: 5.2.1
@@ -35246,6 +36181,9 @@ snapshots:
 
   path-unified@0.2.0: {}
 
+  path2d@0.2.2:
+    optional: true
+
   path@0.12.7:
     dependencies:
       process: 0.11.10
@@ -35265,6 +36203,11 @@ snapshots:
       safe-buffer: 5.2.1
       sha.js: 2.4.12
       to-buffer: 1.2.2
+
+  pdfjs-dist@4.8.69:
+    optionalDependencies:
+      canvas: 3.2.5
+      path2d: 0.2.2
 
   peek-stream@1.1.3:
     dependencies:
@@ -35536,6 +36479,22 @@ snapshots:
       - vue-tsc
       - webpack
       - zod
+
+  prebuild-install@7.1.3:
+    dependencies:
+      detect-libc: 2.1.2
+      expand-template: 2.0.3
+      github-from-package: 0.0.0
+      minimist: 1.2.8
+      mkdirp-classic: 0.5.3
+      napi-build-utils: 2.0.0
+      node-abi: 3.107.0
+      pump: 3.0.4
+      rc: 1.2.8
+      simple-get: 4.0.1
+      tar-fs: 2.1.6
+      tunnel-agent: 0.6.0
+    optional: true
 
   prelude-ls@1.2.1: {}
 
@@ -35945,6 +36904,21 @@ snapshots:
       - supports-color
       - utf-8-validate
 
+  react-pdf@9.2.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+    dependencies:
+      clsx: 2.1.1
+      dequal: 2.0.3
+      make-cancellable-promise: 1.3.2
+      make-event-props: 1.6.2
+      merge-refs: 1.3.0(@types/react@19.3.4)
+      pdfjs-dist: 4.8.69
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+      tiny-invariant: 1.3.3
+      warning: 4.0.3
+    optionalDependencies:
+      '@types/react': 19.3.4
+
   react-redux@9.3.2(@types/react@19.3.4)(react@19.3.1)(redux@5.0.1):
     dependencies:
       react: 19.3.1
@@ -36111,6 +37085,16 @@ snapshots:
   regenerate@1.5.0: {}
 
   regenerator-runtime@0.13.11: {}
+
+  regex-recursion@6.0.2:
+    dependencies:
+      regex-utilities: 2.3.0
+
+  regex-utilities@2.3.0: {}
+
+  regex@6.1.0:
+    dependencies:
+      regex-utilities: 2.3.0
 
   regexp-ast-analysis@0.7.1:
     dependencies:
@@ -36758,6 +37742,17 @@ snapshots:
 
   shell-quote@1.12.0: {}
 
+  shiki@4.8.2:
+    dependencies:
+      '@shikijs/core': 4.8.2
+      '@shikijs/engine-javascript': 4.8.2
+      '@shikijs/engine-oniguruma': 4.8.2
+      '@shikijs/langs': 4.8.2
+      '@shikijs/themes': 4.8.2
+      '@shikijs/types': 4.8.2
+      '@shikijs/vscode-textmate': 10.1.0
+      '@types/hast': 3.0.5
+
   side-channel-list@1.0.1:
     dependencies:
       es-errors: 1.3.0
@@ -36791,6 +37786,16 @@ snapshots:
   signal-exit@3.0.7: {}
 
   signal-exit@4.1.0: {}
+
+  simple-concat@1.0.1:
+    optional: true
+
+  simple-get@4.0.1:
+    dependencies:
+      decompress-response: 6.0.0
+      once: 1.4.0
+      simple-concat: 1.0.1
+    optional: true
 
   simple-git@4.3.0:
     dependencies:
@@ -37231,6 +38236,8 @@ snapshots:
       prettier: 3.10.3
       tinycolor2: 1.6.0
 
+  styled-exceljs@0.21.6: {}
+
   styled-jsx@3.3.2(react@17.0.2):
     dependencies:
       '@babel/types': 7.8.3
@@ -37297,6 +38304,14 @@ snapshots:
   tagged-tag@1.0.0: {}
 
   tapable@2.3.6: {}
+
+  tar-fs@2.1.6:
+    dependencies:
+      chownr: 1.1.4
+      mkdirp-classic: 0.5.3
+      pump: 3.0.4
+      tar-stream: 2.2.0
+    optional: true
 
   tar-stream@2.2.0:
     dependencies:
@@ -37482,6 +38497,8 @@ snapshots:
       tslib: 2.9.1
 
   tree-kill@1.2.2: {}
+
+  trim-lines@3.0.1: {}
 
   trim-newlines@4.1.1: {}
 
@@ -37969,12 +38986,12 @@ snapshots:
       unplugin: 3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@25.9.13)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
       vite: 8.4.4(@types/node@25.9.13)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
 
-  unplugin-combine@2.4.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@25.9.13)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)):
+  unplugin-combine@2.4.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)):
     optionalDependencies:
       esbuild: 0.28.2
       rolldown: 1.5.1
       rollup: 4.71.1
-      unplugin: 3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@25.9.13)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+      unplugin: 3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
       vite: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
 
   unplugin-utils@0.3.2:
@@ -38115,6 +39132,10 @@ snapshots:
   use-sync-external-store@1.7.0(react@19.3.1):
     dependencies:
       react: 19.3.1
+
+  utif@3.1.0:
+    dependencies:
+      pako: 1.0.11
 
   util-deprecate@1.0.2: {}
 
@@ -38490,6 +39511,10 @@ snapshots:
   walk-up-path@4.0.0: {}
 
   walkdir@0.4.1: {}
+
+  warning@4.0.3:
+    dependencies:
+      loose-envify: 1.4.0
 
   watchpack@2.1.1:
     dependencies:

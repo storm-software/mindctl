@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+// A stand-in for Claude Code in the browser tests. It speaks just enough of the
+// stream-json protocol, and picks what to do by a word in the message.
+import { writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+
+const say = frame => process.stdout.write(`${JSON.stringify(frame)}\n`);
+let count = 0;
+
+function answer(text) {
+  const id = `m${++count}`;
+  const stream = event => say({ type: "stream_event", event });
+  stream({ type: "message_start", message: { id } });
+  stream({
+    type: "content_block_start",
+    index: 0,
+    content_block: { type: "text" }
+  });
+  for (const part of text.split(/(?<= )/))
+    stream({
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "text_delta", text: part }
+    });
+  say({
+    type: "assistant",
+    uuid: `head-${process.pid}-${count}`,
+    message: {
+      id,
+      content: [{ type: "text", text }],
+      usage: { input_tokens: 21000, output_tokens: 300 }
+    }
+  });
+}
+const end = () =>
+  say({
+    type: "result",
+    subtype: "success",
+    total_cost_usd: 0.05,
+    usage: { input_tokens: 21000, output_tokens: 300 },
+    modelUsage: { x: { contextWindow: 200000 } }
+  });
+const ask = (request_id, tool_name, input, permission_suggestions = []) =>
+  say({
+    type: "control_request",
+    request_id,
+    request: { subtype: "can_use_tool", tool_name, input, permission_suggestions }
+  });
+
+let pending = "";
+for await (const line of createInterface({ input: process.stdin })) {
+  const frame = JSON.parse(line);
+  if (frame.type === "control_request") {
+    if (frame.request.subtype === "interrupt") {
+      say({
+        type: "result",
+        subtype: "success",
+        is_error: true,
+        terminal_reason: "aborted_streaming"
+      });
+      continue;
+    }
+    say({
+      type: "control_response",
+      response: {
+        request_id: frame.request_id,
+        response: {
+          commands: [{ name: "compact", description: "Shorten the history" }],
+          models: [
+            {
+              value: "fast",
+              displayName: "Fast model",
+              supportedEffortLevels: ["low", "high"]
+            }
+          ]
+        }
+      }
+    });
+  } else if (frame.type === "control_response") {
+    const { behavior, message, updatedInput } = frame.response.response;
+    if (pending === "Bash" && behavior === "allow") {
+      writeFileSync("built.txt", "one\ntwo\n");
+      say({
+        type: "user",
+        message: {
+          content: [
+            { type: "tool_result", tool_use_id: "call", content: "build ok" }
+          ]
+        }
+      });
+    }
+    answer(
+      behavior === "deny"
+        ? `Denied: ${message}`
+        : pending === "AskUserQuestion"
+          ? `You chose ${Object.values(updatedInput.answers).join("; ")}.`
+          : `All **done**. <img src=x onerror=alert(1)>`
+    );
+    end();
+  } else if (frame.type === "user") {
+    say({ type: "system", subtype: "init", session_id: "native" });
+    const text = frame.message.content.at(-1).text;
+    if (text.includes("build")) {
+      const input = { command: "make build" };
+      say({
+        type: "assistant",
+        uuid: `tool-${++count}`,
+        message: {
+          id: `t${count}`,
+          content: [{ type: "tool_use", id: "call", name: "Bash", input }]
+        }
+      });
+      pending = "Bash";
+      ask(`r${count}`, "Bash", input, [
+        { type: "addRules", destination: "localSettings" }
+      ]);
+    } else if (text.includes("question")) {
+      pending = "AskUserQuestion";
+      ask(`r${++count}`, "AskUserQuestion", {
+        questions: [
+          {
+            question: "Which database?",
+            header: "Database",
+            options: [
+              { label: "SQLite", description: "One file" },
+              { label: "Postgres" }
+            ]
+          }
+        ]
+      });
+    } else if (text.includes("plan")) {
+      pending = "ExitPlanMode";
+      ask(`r${++count}`, "ExitPlanMode", { plan: "# Steps\n\n1. Do it" });
+    } else if (text.includes("wait")) {
+      answer("Working on it.");
+    } else {
+      answer(`You said: ${text}`);
+      end();
+    }
+  }
+}

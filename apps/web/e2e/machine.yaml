@@ -1,0 +1,36 @@
+# A second machine for the thread tests (see playwright.config.ts). It joins the
+# router of router.yaml through the relay.
+listen: "127.0.0.1:18791"
+client_auth:
+  token_env: E2E_GATEWAY_TOKEN
+# Its runtime is a download that would outlast the start-up limit.
+compression:
+  enabled: false
+classifier:
+  endpoint: http://127.0.0.1:9
+  token_env: E2E_CLASSIFIER_TOKEN
+sqlite:
+  path: ../../tmp/web-e2e/machine.db
+encryption:
+  active_key_id: primary
+  keys:
+    primary: E2E_ENCRYPTION_KEY
+routing:
+  min_tier: T0
+  max_tier: T6
+management:
+  enabled: true
+  token_env: E2E_MANAGEMENT_TOKEN
+  control:
+    enabled: true
+providers:
+  - id: openai
+    base_url: https://127.0.0.1:9
+    api_key_env: E2E_PROVIDER_KEY
+models:
+  - id: gpt-e2e
+    provider: openai
+    tier: T4
+    available: true
+    capabilities: [chat]
+    context_window: 32000

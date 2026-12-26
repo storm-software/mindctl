@@ -5,7 +5,9 @@ go 1.26.0
 toolchain go1.26.7
 
 require (
+	github.com/coder/websocket v1.8.17
 	github.com/coreos/go-oidc/v3 v3.21.0
+	github.com/creack/pty v1.1.24
 	github.com/jedib0t/go-pretty/v6 v6.8.3
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0

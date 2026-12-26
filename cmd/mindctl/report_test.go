@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,13 @@ import (
 
 func TestReportCommandPrintsLimitsAndUsageWithoutContent(t *testing.T) {
 	path := mainConfig(t)
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, bytes.Replace(body, []byte(`computer_id: ""`), []byte("computer_id: laptop"), 1), 0600); err != nil {
+		t.Fatal(err)
+	}
 	cfg, err := config.Read(path)
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +62,7 @@ func TestReportCommandPrintsLimitsAndUsageWithoutContent(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Version != 1 || len(got.Limits) != 1 || got.Limits[0].UsedPercent != 61 || len(got.Recent) != 1 ||
+	if got.Version != 1 || got.ComputerID != "laptop" || len(got.Limits) != 1 || got.Limits[0].UsedPercent != 61 || len(got.Recent) != 1 ||
 		len(got.Usage["24h"].Rows) != 1 || len(got.Usage["30d"].Rows) != 1 || got.Usage["30d"].BucketSeconds != 86400 || len(got.Models) == 0 {
 		t.Fatalf("report=%s", stdout.String())
 	}

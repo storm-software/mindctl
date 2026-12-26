@@ -182,6 +182,7 @@ func newRootCommand(ctx context.Context, stdout, stderr io.Writer) *cobra.Comman
 		newVertexCommand(),
 		newDiscoverCommand(),
 		newDashboardCommand(ctx, stderr),
+		newRelayCommand(ctx),
 	)
 
 	return root
@@ -1309,7 +1310,11 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 
 	defer listener.Close()
 
-	logger := log.New(stderr, "mindctl: ", 0)
+	prefix := "mindctl: "
+	if cfg.ComputerID != "" {
+		prefix = "mindctl[" + cfg.ComputerID + "]: "
+	}
+	logger := log.New(stderr, prefix, 0)
 	if cfg.SQLite.Retention == 0 {
 		logger.Print("raw-content retention=unlimited; disk usage can grow without bound; review storage and governance requirements")
 	} else {
@@ -1346,6 +1351,8 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 		// HTTP internals can include peer-controlled data in diagnostics.
 		ErrorLog: log.New(io.Discard, "", 0),
 	}
+	server.RegisterOnShutdown(application.EndStreams)
+	application.RunRelay(logger.Printf)
 
 	return serve(ctx, server, listener, 5*time.Second)
 }

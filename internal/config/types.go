@@ -34,7 +34,10 @@ const (
 
 // Config is the complete gateway configuration loaded from YAML.
 type Config struct {
-	Debug bool `yaml:"debug"`
+	// ComputerID names this computer in log lines and in mindctl report. Empty
+	// leaves it out.
+	ComputerID string `yaml:"computer_id"`
+	Debug      bool   `yaml:"debug"`
 	// DebugBodies also saves the raw body of each failed request next to the
 	// debug trace. It has no effect unless Debug is on.
 	DebugBodies    bool                 `yaml:"debug_bodies"`
@@ -340,7 +343,15 @@ type ManagementConfig struct {
 	// `mindctl dashboard serve` on another machine, that may call the
 	// management API and OIDC sign-in from the browser. Empty keeps them
 	// same-origin only.
-	AllowedOrigins []string `yaml:"allowed_origins"`
+	AllowedOrigins []string      `yaml:"allowed_origins"`
+	Control        ControlConfig `yaml:"control"`
+}
+
+// ControlConfig lets clients of the management API run coding harnesses such
+// as Claude Code and Codex on this machine. It is off by default because it
+// lets anyone with management access run commands as the user mindctl runs as.
+type ControlConfig struct {
+	Enabled bool `yaml:"enabled"`
 }
 
 // OIDCConfig signs dashboard users in with an external OpenID Connect issuer
@@ -731,6 +742,9 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 		}
 	} else if cfg.Management.Enabled {
 		requireEnv("management", cfg.Management.TokenEnv)
+	}
+	if cfg.Management.Control.Enabled && !cfg.Management.Enabled {
+		errs = append(errs, errors.New("management control requires management to be enabled"))
 	}
 	for _, origin := range cfg.Management.AllowedOrigins {
 		if _, err := ParseOrigin(origin); err != nil {

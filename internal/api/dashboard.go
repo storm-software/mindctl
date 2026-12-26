@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// dashboard holds a fallback page and, once `nx run dashboard:build` has
+// dashboard holds a fallback page and, once `nx run web:build` has
 // run, the built client in dashboard/dist. Dot-directories such as the Vite
 // manifest are not embedded.
 //

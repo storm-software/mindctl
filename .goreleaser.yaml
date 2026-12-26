@@ -5,7 +5,7 @@ project_name: mindctl
 # once for every target, then refuse to package without each built file.
 before:
   hooks:
-    - pnpm nx run dashboard:build
+    - pnpm nx run web:build
     - env MINDCTL_REQUIRE_DASHBOARD=1 go test ./internal/api -run TestDashboardBuildIsEmbeddedForRelease
 
 builds:

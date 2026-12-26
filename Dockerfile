@@ -14,7 +14,7 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY migrations ./migrations
 # The router embeds the dashboard from internal/api/dashboard/dist, so build it
-# first (pnpm nx run dashboard:build). This fails when any built file is missing.
+# first (pnpm nx run web:build). This fails when any built file is missing.
 RUN MINDCTL_REQUIRE_DASHBOARD=1 go test ./internal/api -run TestDashboardBuildIsEmbeddedForRelease
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
   -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
