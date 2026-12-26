@@ -21,7 +21,7 @@ import {
 } from "../icons";
 import type { ClientFileResult } from "@cyclone-ui/state";
 import type { ViewProps } from "@tamagui/core";
-import { Text, Theme, View } from "@tamagui/core";
+import { isWeb, Text, Theme, View } from "@tamagui/core";
 import { Image } from "@tamagui/image";
 import { useEffect, useState } from "react";
 
@@ -58,7 +58,7 @@ const useObjectUrl = (file?: File) => {
   const [url, setUrl] = useState<string>();
 
   useEffect(() => {
-    if (!file || typeof URL.createObjectURL !== "function") {
+    if (!isWeb || !file || typeof URL.createObjectURL !== "function") {
       return;
     }
 
@@ -68,6 +68,12 @@ const useObjectUrl = (file?: File) => {
 
     return () => URL.revokeObjectURL(next);
   }, [file]);
+
+  // Native can't make one (Expo's throws), but `pickNativeFiles` keeps the
+  // file's own `uri` on it.
+  if (!isWeb) {
+    return (file as { uri?: string } | undefined)?.uri;
+  }
 
   return file ? url : undefined;
 };

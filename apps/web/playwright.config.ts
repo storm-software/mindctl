@@ -31,6 +31,8 @@ export const MACHINE = {
 
 export default defineConfig({
   testDir: "e2e",
+  // The thread tests take up to 20 seconds on a fast machine.
+  timeout: 60_000,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   use: {

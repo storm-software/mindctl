@@ -9,7 +9,7 @@ import { BackupRestore, Diff, ForkRight } from "../icons";
 import { Modal } from "../modal";
 import { PromptMessage } from "../prompt-message";
 import { Trace } from "../trace";
-import { View } from "@tamagui/core";
+import { isWeb, View } from "@tamagui/core";
 import { useState } from "react";
 import { ActionButton, ChangeCount, useAgentThreads } from "./parts";
 import type { AgentThread, AgentThreadTurn } from "./types";
@@ -123,7 +123,7 @@ export const Transcript = ({
   const working = thread.status === "working";
 
   return (
-    <Chat minHeight={120}>
+    <Chat minHeight={isWeb ? 120 : 0}>
       {thread.turns.length === 0 ? (
         <Chat.EmptyState>
           <Empty.Header>

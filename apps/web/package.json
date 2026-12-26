@@ -70,7 +70,12 @@
     "@tamagui/checkbox-headless": "catalog:",
     "marked": "catalog:",
     "@maskito/core": "catalog:",
-    "@maskito/kit": "catalog:"
+    "@maskito/kit": "catalog:",
+    "@stryke/date": "catalog:",
+    "@stryke/hooks": "catalog:",
+    "expo-document-picker": "catalog:",
+    "expo-image-picker": "catalog:",
+    "react-dropzone": "catalog:"
   },
   "devDependencies": {
     "@cyclone-ui/cli": "catalog:",

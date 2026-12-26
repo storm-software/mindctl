@@ -12,7 +12,7 @@ import { Dialog } from "../dialog";
 import { ArrowLeft, Close } from "../icons";
 import { ScrollView } from "../scroll-view";
 import type { GetProps } from "@tamagui/core";
-import { styled } from "@tamagui/core";
+import { isWeb, styled } from "@tamagui/core";
 import { DialogClose } from "@tamagui/dialog";
 import { withStaticProperties } from "@tamagui/helpers";
 import { XStack, YStack } from "@tamagui/stacks";
@@ -210,7 +210,8 @@ const ModalContent: FC<ModalContentProps> = ({ children, ...props }) => {
 const ModalTitle: FC<ModalTitleProps> = props => (
   <Dialog.Heading
     fontSize="2xl"
-    lineHeight="lg"
+    // Native clips a wrapped title to its line height.
+    lineHeight={isWeb ? "lg" : "2xl"}
     fontWeight="semibold"
     {...props}
   />

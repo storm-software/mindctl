@@ -5,9 +5,9 @@ packages:
   - docs/*
 catalog:
   "@cyclone-ui/cli": ^0.6.162
-  "@cyclone-ui/helpers": 0.3.176
-  "@cyclone-ui/shiki": 0.0.163
-  "@cyclone-ui/state": ^0.0.178
+  "@cyclone-ui/helpers": 0.3.177
+  "@cyclone-ui/shiki": 0.0.164
+  "@cyclone-ui/state": ^0.0.179
   "@cyclone-ui/tokens": ^0.3.158
   "@cyclone-ui/vite": ^0.0.140
   "@file-viewer/pptx": 3.3.6
@@ -45,6 +45,8 @@ catalog:
   "@storm-software/tsconfig": ^0.48.229
   "@storm-software/untyped": ^0.24.305
   "@storm-software/workspace-tools": ^1.297.35
+  "@stryke/date": ^0.0.30
+  "@stryke/hooks": ^0.4.135
   "@stryke/string-format": ^0.17.60
   "@stryke/type-checks": ^0.6.51
   "@stryke/types": ^0.12.46
@@ -98,6 +100,8 @@ catalog:
   copyfiles: ^2.4.1
   esbuild: ^0.27.7
   eslint: ^10.17.0
+  expo-document-picker: ^11.10.1
+  expo-image-picker: ^15.1.0
   jotai: ^2.20.3
   lefthook: ^1.13.6
   log4brains: ^1.1.0
@@ -108,6 +112,7 @@ catalog:
   prettier: ^3.10.3
   react: ^19.3.1
   react-dom: ^19.3.1
+  react-dropzone: ^14.4.1
   react-native: ^0.87.1
   react-native-svg: ^15.16.2
   react-native-web: 0.19.12
@@ -151,6 +156,8 @@ dedupePeerDependents: true
 allowBuilds:
   "@parcel/watcher": true
   "@swc/core": true
+  # pdfjs-dist only needs it to draw in Node.
+  canvas: false
   core-js: true
   esbuild: true
   lefthook: true
