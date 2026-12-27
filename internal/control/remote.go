@@ -95,6 +95,9 @@ func (m *Manager) AddServer(ctx context.Context, request NewServer) (DeviceView,
 		return DeviceView{}, fail("another server is being set up; try again when it is done")
 	}
 	defer m.adding.Unlock()
+	// Removing a server ends on the server itself, which must not undo this.
+	m.leaving.Lock()
+	defer m.leaving.Unlock()
 
 	// A port the server is unlikely to use. A clash fails the setup, and the
 	// next attempt picks another.
@@ -151,13 +154,25 @@ func (m *Manager) AddServer(ctx context.Context, request NewServer) (DeviceView,
 		return DeviceView{}, fail("the server did not join:\n" + lastLines(output.Bytes(), 12))
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	// A server that is added again joined anew, so what it was before is gone.
+	// Left in the list, removing that would stop the service of this one.
+	var replaced []*Link
+	for _, other := range m.devices {
+		if other != device && other.SSH == target {
+			replaced = append(replaced, m.forget(other))
+		}
+	}
 	if strings.Contains(output.String(), joinedMark+"direct") {
 		device.Port = 0
 	}
 	m.tunnel(device)
 	m.touchDevice(device)
-	return m.deviceView(device), nil
+	view := m.deviceView(device)
+	m.mu.Unlock()
+	for _, link := range replaced {
+		link.Close()
+	}
+	return view, m.flush()
 }
 
 // tunnel keeps the SSH tunnel of a server that needs one, and ends the one
@@ -196,6 +211,8 @@ func (m *Manager) tunnel(device *Device) {
 // service that was installed for it. The server may be unreachable by now.
 func (m *Manager) leave(target string) {
 	m.background(func() {
+		m.leaving.Lock()
+		defer m.leaving.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), leaveTimeout)
 		defer cancel()
 		go func() {

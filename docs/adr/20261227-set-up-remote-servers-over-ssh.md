@@ -48,6 +48,7 @@ An SSH library would need its own handling of configuration files, agents, jump 
 - The tunnel's port on the server is chosen at random. A clash fails the setup, and a later clash keeps the server offline until it is added again.
 - The service gets the `PATH` of the server's login shell. Agents installed elsewhere are not found.
 - A server set up this way runs the release of the router. A router built from source installs the latest release, which must be new enough to have `mindctl serve service`.
+- A LaunchAgent starts when its user logs in, so a restarted Mac is offline until then. Starting at boot needs a LaunchDaemon, and with it root.
 - The LaunchAgent file holds the server's generated secrets, because launchd has no environment file.
 - Windows servers are not supported.
 
