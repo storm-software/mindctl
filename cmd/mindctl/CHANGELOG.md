@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.84](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.84) (12/27/2026)
+
+### Bug Fixes
+
+- **mindctl:** Use the cache lifetime Claude Code reports in cache-manager ([cc00fcd](https://github.com/storm-software/mindctl/commit/cc00fcd))
+
 ## [0.1.75](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.75) (12/25/2026)
 
 ### Features
