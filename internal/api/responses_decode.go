@@ -138,6 +138,8 @@ type wireContentPart struct {
 	Text             string          `json:"text"`
 	EncryptedContent string          `json:"encrypted_content"`
 	ImageURL         json.RawMessage `json:"image_url"`
+	// Codex sends it with every image.
+	Detail string `json:"detail"`
 }
 
 func (wire responseRequest) request() (inference.Request, error) {
@@ -273,7 +275,7 @@ func decodeAgentMessage(wire wireInputItem) ([]inference.Item, error) {
 	}
 	for _, raw := range parts {
 		var part wireContentPart
-		if err := decodeStrict(raw, &part); err != nil {
+		if err := decodeStrict(raw, &part); err != nil || part.Detail != "" {
 			return nil, errors.New("agent message content contains an unknown or malformed field")
 		}
 		switch part.Type {
@@ -300,7 +302,8 @@ func decodeMessage(wire wireInputItem) ([]inference.Item, error) {
 	item := inference.Item{ID: wire.ID, Type: "message", Role: wire.Role}
 	for _, raw := range parts {
 		var part wireContentPart
-		if err := decodeStrict(raw, &part); err != nil {
+		// "detail" belongs to an image; on anything else it is still an unknown field.
+		if err := decodeStrict(raw, &part); err != nil || (part.Detail != "" && part.Type != "input_image") {
 			return nil, errors.New("message content contains an unknown or malformed field")
 		}
 		switch part.Type {
@@ -309,7 +312,7 @@ func decodeMessage(wire wireInputItem) ([]inference.Item, error) {
 			item.Text += part.Text
 		case "input_image":
 			imageURL := append(json.RawMessage(nil), part.ImageURL...)
-			item.Content = append(item.Content, inference.ContentPart{Type: part.Type, ImageURL: imageURL})
+			item.Content = append(item.Content, inference.ContentPart{Type: part.Type, ImageURL: imageURL, ImageDetail: part.Detail})
 			if len(item.ImageURL) == 0 {
 				item.ImageURL = append(json.RawMessage(nil), imageURL...)
 			}

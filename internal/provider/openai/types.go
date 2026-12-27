@@ -99,6 +99,7 @@ type responseContent struct {
 	Text             string          `json:"text,omitempty"`
 	EncryptedContent string          `json:"encrypted_content,omitempty"`
 	ImageURL         json.RawMessage `json:"image_url,omitempty"`
+	Detail           string          `json:"detail,omitempty"`
 }
 
 type responsesResponse struct {
@@ -222,6 +223,7 @@ func toResponseInput(item inference.Item) responseInputItem {
 					encoded.Text = part.Text
 				case "input_image":
 					encoded.ImageURL = append(json.RawMessage(nil), part.ImageURL...)
+					encoded.Detail = part.ImageDetail
 				}
 				content = append(content, encoded)
 			}

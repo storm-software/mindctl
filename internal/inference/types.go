@@ -109,6 +109,9 @@ type ContentPart struct {
 	Text             string
 	EncryptedContent string
 	ImageURL         json.RawMessage `json:",omitempty"`
+	// ImageDetail is the resolution an input_image asks to be read at
+	// (Responses' "detail"), passed to OpenAI as it came.
+	ImageDetail string `json:",omitempty"`
 }
 
 // Tool describes a custom function tool.
