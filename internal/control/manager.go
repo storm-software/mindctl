@@ -85,7 +85,9 @@ type Manager struct {
 	agents      map[string]string // the thread of each agent token
 	closed      bool
 
-	adding  sync.Mutex // held while a server is set up
+	adding sync.Mutex // held while a server is set up
+	// leaving is held while a server is set up or told to leave.
+	leaving sync.Mutex
 	listen  string
 	version string
 

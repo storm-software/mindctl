@@ -220,20 +220,28 @@ func (m *Manager) DeleteDevice(id string) error {
 		m.mu.Unlock()
 		return errNoDevice
 	}
-	link, device := m.links[id], m.devices[id]
-	device.Enabled = false
-	m.tunnel(device)
-	delete(m.devices, id)
-	delete(m.expected, id)
-	m.unlink(id)
-	m.dirty[document{"device", "", id}] = true
-	m.publish("", map[string]any{"type": "deviceDeleted", "id": id})
+	device := m.devices[id]
+	link := m.forget(device)
 	m.mu.Unlock()
 	link.Close()
 	if device.SSH != "" {
 		m.leave(device.SSH)
 	}
 	return m.flush()
+}
+
+// forget drops a machine and its tunnel, and returns its link for the caller
+// to close. The caller holds mu.
+func (m *Manager) forget(device *Device) *Link {
+	link := m.links[device.ID]
+	device.Enabled = false
+	m.tunnel(device)
+	delete(m.devices, device.ID)
+	delete(m.expected, device.ID)
+	m.unlink(device.ID)
+	m.dirty[document{"device", "", device.ID}] = true
+	m.publish("", map[string]any{"type": "deviceDeleted", "id": device.ID})
+	return link
 }
 
 // AuthorizeDevice checks the token a machine connects with.
