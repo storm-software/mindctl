@@ -8,18 +8,23 @@ import { ContextMenu } from "./components/ui/context-menu";
 import { Close } from "./components/ui/icons/icons/Close";
 import { DotsHorizontal } from "./components/ui/icons/icons/DotsHorizontal";
 import type { ControlClient, GitStatus, Thread } from "./control";
-import { attempt, Choice, Dialog, TextForm } from "./ui";
+import { pullSummary, SHIP, SHIP_EACH, SPLIT } from "./control";
+import { Review } from "./Review";
+import { attempt, Choice, Dialog, TextForm, useLoad } from "./ui";
 
-type Open = "rename" | "issue" | "branch" | null;
+type Open = "rename" | "issue" | "branch" | "review" | "race" | null;
 
 export function ThreadBar({
   client,
   thread,
+  agents,
   git,
   onGitChange
 }: {
   client: ControlClient;
   thread: Thread;
+  /** The agents another thread could run the same task with. */
+  agents: { id: string; name: string }[];
   git?: GitStatus;
   onGitChange: () => void;
 }) {
@@ -33,9 +38,53 @@ export function ThreadBar({
     onGitChange();
     setOpen(null);
   };
+  // Asked again when a turn ends, since the agent may have pushed or opened
+  // a pull request itself.
+  const repos = thread.repos ?? [];
+  const canPublish =
+    git?.canOpenPullRequest ||
+    Boolean(thread.pullRequest) ||
+    repos.some(({ pullRequest }) => pullRequest);
+  // The router keeps the answer on the thread, and asks again itself while
+  // the pull request is open.
+  useLoad(
+    async () => (canPublish ? client.pullRequest(id) : undefined),
+    "Could not read the pull request",
+    [client, id, canPublish, thread.status, thread.pullRequest, git?.branch]
+  );
+  // One for each repository of a thread that works across several.
+  const pulls = [
+    ...(thread.pull ? [{ name: "", pull: thread.pull }] : []),
+    ...repos.flatMap(({ name, pull }) => (pull ? [{ name, pull }] : []))
+  ];
+  const watching = pulls.some(({ pull }) => pull.state === "OPEN");
   const items: Record<string, () => void> = {
     Rename: () => setOpen("rename"),
     "Link an issue": () => setOpen("issue"),
+    ...(git?.repository && { "Review changes": () => setOpen("review") }),
+    // A worker cannot start workers.
+    ...(!thread.parent && {
+      "Split into workers": () =>
+        void attempt(() => client.send(id, SPLIT, [], false))
+    }),
+    ...(agents.length > 0 && {
+      "Try with another agent": () => setOpen("race")
+    }),
+    ...(git?.repository &&
+      (git.changed > 0 || git.ahead > 0) && {
+        "Ship with the agent": () =>
+          void attempt(() =>
+            client.send(id, repos.length > 0 ? SHIP_EACH : SHIP, [], false)
+          )
+      }),
+    ...(pulls.some(({ pull }) => pull.failed > 0) && {
+      "Fix failing checks": () =>
+        void attempt(() => client.feedback(id, "checks"))
+    }),
+    ...(watching && {
+      "Address review feedback": () =>
+        void attempt(() => client.feedback(id, "reviews"))
+    }),
     ...(git &&
       !thread.worktree && { "Switch branch": () => setOpen("branch") }),
     "End agent session": () => void attempt(() => client.stop(id))
@@ -78,6 +127,24 @@ export function ThreadBar({
           </Button>
         </XStack>
       ))}
+      {pulls.map(({ name, pull }) =>
+        pull.state ? (
+          <Button
+            key={name}
+            variant="outlined"
+            size="sm"
+            flexGrow={0}
+            render="a"
+            role="link"
+            href={safeLink(pull.url)}
+            target="_blank"
+            rel="noreferrer">
+            <Button.Text>
+              Pull request{name && ` in ${name}`}: {pullSummary(pull)}
+            </Button.Text>
+          </Button>
+        ) : null
+      )}
       {thread.paused && thread.queue.length > 0 && (
         <Button
           size="sm"
@@ -118,7 +185,7 @@ export function ThreadBar({
             </Button.Icon>
           </Button>
         </ContextMenu.Trigger>
-        <ContextMenu.Content width={240}>
+        <ContextMenu.Content width={300}>
           <ContextMenu.Content.ScrollView>
             {Object.keys(items).map(label => (
               <ContextMenu.Item key={label} aria-label={label} value={label}>
@@ -128,6 +195,33 @@ export function ThreadBar({
           </ContextMenu.Content.ScrollView>
         </ContextMenu.Content>
       </ContextMenu>
+      {open === "race" && (
+        <Dialog
+          title="Try with another agent"
+          description="Gives this thread's first message to another agent, in a new thread on a branch of its own, so you can compare the results."
+          onClose={() => setOpen(null)}>
+          <XStack gap="$2xl" flexWrap="wrap">
+            {agents.map(agent => (
+              <Button
+                key={agent.id}
+                size="sm"
+                variant="outlined"
+                flexGrow={0}
+                onPress={() =>
+                  void attempt(async () => {
+                    await client.race(id, agent.id);
+                    setOpen(null);
+                  })
+                }>
+                <Button.Text>{agent.name}</Button.Text>
+              </Button>
+            ))}
+          </XStack>
+        </Dialog>
+      )}
+      {open === "review" && (
+        <Review client={client} thread={id} onClose={() => setOpen(null)} />
+      )}
       {open === "rename" && (
         <Dialog title="Rename thread" onClose={() => setOpen(null)}>
           <TextForm

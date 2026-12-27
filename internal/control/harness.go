@@ -1,9 +1,11 @@
 package control
 
 import (
+	"context"
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 )
 
 // harness is a kind of agent mindctl knows how to run.
@@ -35,9 +37,18 @@ func cutAtTurn(items []*Item, index int) string {
 
 var allPermissions = []Permission{Supervised, AutoEdit, Auto, FullAccess}
 
+// ACP has no reviewer of its own, so it offers no Auto.
+var acpPermissions = []Permission{Supervised, AutoEdit, FullAccess}
+
+// ACPAgent is an agent that is started as a command and speaks the Agent
+// Client Protocol.
+type ACPAgent struct {
+	ID, Name, Command string
+	Args              []string
+}
+
 func defaultHarnesses() []harness {
-	// ACP has no reviewer of its own, so it offers no Auto.
-	acp := []Permission{Supervised, AutoEdit, FullAccess}
+	acp := acpPermissions
 	return []harness{
 		{Harness: Harness{ID: "claude", Name: "Claude Code", Permissions: allPermissions, Plan: true, Steer: true},
 			command: "claude", open: openClaude, probe: probeClaude, cut: cutAtHead},
@@ -93,6 +104,32 @@ func (m *Manager) Harnesses(refresh bool) []Harness {
 	group.Wait()
 	m.probed = found
 	return found
+}
+
+// Tool is a program that threads need to publish their work.
+type Tool struct {
+	ID        string `json:"id"`
+	Installed bool   `json:"installed"`
+	// Error says what is wrong with an installed tool.
+	Error string `json:"error,omitempty"`
+}
+
+// Tools reports whether this machine can commit, push and open pull
+// requests, so that a missing login shows before a thread needs it.
+func (m *Manager) Tools() []Tool {
+	tools := []Tool{{ID: "git"}, {ID: "gh"}}
+	for index := range tools {
+		_, err := exec.LookPath(tools[index].ID)
+		tools[index].Installed = err == nil
+	}
+	if tools[1].Installed {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if _, err := run(ctx, m.dir, m.env, "gh", "auth", "status"); err != nil {
+			tools[1].Error = "not signed in to GitHub; run `gh auth login` on this machine"
+		}
+	}
+	return tools
 }
 
 // ambient are variables a Claude Code session sets for its children. An agent

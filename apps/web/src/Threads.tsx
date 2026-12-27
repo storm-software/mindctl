@@ -24,6 +24,7 @@ import type {
 import { AgentThreads } from "./components/ui/agent-threads";
 import { BodyText } from "./components/ui/body-text";
 import { Button } from "./components/ui/button";
+import { Bell } from "./components/ui/icons/icons/Bell";
 import { Folder } from "./components/ui/icons/icons/Folder";
 import { Refresh } from "./components/ui/icons/icons/Refresh";
 import { Search } from "./components/ui/icons/icons/Search";
@@ -40,7 +41,13 @@ import type {
   Item,
   Thread
 } from "./control";
-import { createControlClient, emptyState, LOCAL } from "./control";
+import {
+  createControlClient,
+  emptyState,
+  LOCAL,
+  SCHEDULE_TEMPLATES,
+  threadNews
+} from "./control";
 import type { ManagementClient } from "./management";
 import { RequestError, Unauthorized } from "./management";
 import { Projects, SearchMessages } from "./Projects";
@@ -163,9 +170,23 @@ export default function Threads({
     return () => abort.abort();
   }, [clientFor, threadId, on]);
 
-  const waiting = Object.values(state?.machines ?? {})
-    .flatMap(({ threads }) => threads)
-    .filter(({ status }) => status === "waiting").length;
+  const everyThread = Object.values(state?.machines ?? {}).flatMap(
+    ({ threads }) => threads
+  );
+  const waiting = everyThread.filter(
+    ({ status }) => status === "waiting"
+  ).length;
+  // Tells someone who looks at another tab that a thread stopped for them.
+  const [mayNotify, setMayNotify] = useState(
+    typeof Notification === "undefined" ? "denied" : Notification.permission
+  );
+  const seen = useRef<Thread[]>([]);
+  useEffect(() => {
+    if (mayNotify === "granted" && document.hidden)
+      for (const { id, title, body } of threadNews(seen.current, everyThread))
+        new Notification(title, { body, tag: id });
+    seen.current = everyThread;
+  });
   useEffect(() => {
     const title = document.title;
     if (waiting) document.title = `(${waiting}) ${title}`;
@@ -215,7 +236,7 @@ export default function Threads({
     const status = isOpen ? work.git : undefined;
     return {
       id: thread.id,
-      title: thread.title || "New thread",
+      title: `${thread.parent ? "↳ " : ""}${thread.title || "New thread"}`,
       projectId: thread.projectId,
       settings: toAgentSettings(thread),
       status:
@@ -407,6 +428,15 @@ export default function Threads({
         <BarButton icon={<Search />} onPress={() => setDialog("search")}>
           Search messages
         </BarButton>
+        {mayNotify === "default" && (
+          <BarButton
+            icon={<Bell />}
+            onPress={() =>
+              void Notification.requestPermission().then(setMayNotify)
+            }>
+            Notify me
+          </BarButton>
+        )}
         {harnesses.length === 0 && (
           <>
             <BodyText size="sm" role="status">
@@ -424,6 +454,7 @@ export default function Threads({
             key={open.id}
             client={clientFor(on)}
             thread={open}
+            agents={harnesses.filter(({ installed }) => installed)}
             git={work.git}
             onGitChange={work.reload}
           />
@@ -467,6 +498,7 @@ export default function Threads({
           projectId,
           worktree,
           base,
+          members,
           settings,
           message
         }) => {
@@ -477,7 +509,8 @@ export default function Threads({
             ...fromAgentSettings(settings, harnesses),
             projectId,
             worktree,
-            base: base ?? ""
+            base: base ?? "",
+            members
           });
           made.current.set(id, device);
           try {
@@ -596,6 +629,7 @@ export default function Threads({
           }
         }}
         onTerminalInput={(thread, data) => at(thread).terminal(thread.id, data)}
+        scheduleTemplates={SCHEDULE_TEMPLATES}
         schedules={machines.flatMap(([, { schedules }]) =>
           schedules.map(schedule => ({
             ...schedule,
@@ -638,6 +672,7 @@ export default function Threads({
         <Projects
           state={state}
           clientFor={clientFor}
+          router={new URL(api.router || "/", location.href).origin}
           adding={dialog === "add"}
           onClose={() => setDialog(null)}
         />

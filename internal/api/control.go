@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/storm-software/mindctl/internal/config"
 	"github.com/storm-software/mindctl/internal/control"
 )
 
@@ -63,6 +64,15 @@ var errNoRoute = &control.Error{NotFound: true, Message: "unknown control operat
 func (m *Management) readControl(r *http.Request, parts []string) (any, error) {
 	query := r.URL.Query()
 	switch {
+	case len(parts) == 1 && parts[0] == "devices":
+		return map[string]any{"devices": m.Control.Devices()}, nil
+	case len(parts) == 1 && parts[0] == "workers":
+		threads, err := m.Control.Workers("")
+		return map[string]any{"threads": threads}, err
+	case len(parts) == 2 && parts[0] == "workers":
+		return m.Control.Worker("", parts[1])
+	case len(parts) == 1 && parts[0] == "tools":
+		return map[string]any{"tools": m.Control.Tools()}, nil
 	case len(parts) == 1 && parts[0] == "harnesses":
 		return map[string]any{"harnesses": m.Control.Harnesses(query.Has("refresh"))}, nil
 	case len(parts) == 1 && parts[0] == "folders":
@@ -71,7 +81,7 @@ func (m *Management) readControl(r *http.Request, parts []string) (any, error) {
 		matches, err := m.Control.Search(r.Context(), query.Get("q"))
 		return map[string]any{"matches": matches}, err
 	case len(parts) == 3 && parts[0] == "projects" && parts[2] == "branches":
-		branches, err := m.Control.Branches(parts[1])
+		branches, err := m.Control.Branches(parts[1], query.Get("repo"))
 		return map[string]any{"branches": branches}, err
 	case len(parts) == 3 && parts[0] == "projects" && parts[2] == "files":
 		files, err := m.Control.ProjectFiles(parts[1], query.Get("q"))
@@ -84,6 +94,8 @@ func (m *Management) readControl(r *http.Request, parts []string) (any, error) {
 		return map[string]any{"files": files}, err
 	case len(parts) == 3 && parts[0] == "threads" && parts[2] == "git":
 		return m.Control.Status(parts[1])
+	case len(parts) == 3 && parts[0] == "threads" && parts[2] == "pull-request":
+		return m.Control.PullRequest(parts[1])
 	case len(parts) == 3 && parts[0] == "threads" && parts[2] == "diff":
 		turn, err := strconv.Atoi(query.Get("turn"))
 		if query.Get("turn") != "" && (err != nil || turn < 1) {
@@ -125,8 +137,27 @@ func (m *Management) changeControl(w http.ResponseWriter, r *http.Request, parts
 			return nil, err
 		}
 		return m.Control.SaveSchedule(request)
+	case len(parts) == 1 && parts[0] == "workers":
+		var request control.NewWorker
+		if err := decode(&request); err != nil {
+			return nil, err
+		}
+		return m.Control.StartWorker("", request)
 	case len(parts) == 2 && parts[0] == "devices" && parts[1] == "pair":
 		return m.Control.StartPairing(), nil
+	case len(parts) == 2 && parts[0] == "devices" && parts[1] == "ssh":
+		var request control.NewServer
+		if err := decode(&request); err != nil {
+			return nil, err
+		}
+		if request.Router != "" {
+			if request.Router, err = config.ParseOrigin(request.Router); err != nil {
+				return nil, &control.Error{Message: err.Error()}
+			}
+		}
+		// Not the request's context: a closed browser tab must not leave a
+		// server half set up.
+		return m.Control.AddServer(context.WithoutCancel(r.Context()), request)
 	case len(parts) == 2:
 	case len(parts) == 3:
 		action = parts[2]
@@ -202,6 +233,18 @@ func (m *Management) changeControl(w http.ResponseWriter, r *http.Request, parts
 			return nil, err
 		}
 		return nil, m.Control.Terminal(id, request.Input)
+	case "threads/race":
+		var request struct{ Harness string }
+		if err := decode(&request); err != nil {
+			return nil, err
+		}
+		return m.Control.Race(id, request.Harness)
+	case "threads/feedback":
+		var request struct{ Kind string }
+		if err := decode(&request); err != nil {
+			return nil, err
+		}
+		return nil, m.Control.Feedback(id, request.Kind)
 	case "schedules/run":
 		return m.Control.RunSchedule(id)
 	case "schedules/delete":

@@ -1,12 +1,23 @@
 import { expect, test, vi } from "vitest";
-import type { ControlState, Device, Item, Thread } from "./control";
+import type {
+  ControlState,
+  Device,
+  Item,
+  PullRequest,
+  Thread
+} from "./control";
 import {
   applyEvent,
   createControlClient,
   emptyState,
   LOCAL,
+  patchLines,
+  pullSummary,
   readEvents,
-  splitPatch
+  reviewMessage,
+  splitPatch,
+  threadNews,
+  toolProblems
 } from "./control";
 import { createManagementClient, Unauthorized } from "./management";
 
@@ -231,4 +242,121 @@ test("a patch splits by file", () => {
   expect(
     splitPatch("diff --git a/x b/x\n+1\ndiff --git a/y b/y\n+diff --git \n")
   ).toEqual(["diff --git a/x b/x\n+1\n", "diff --git a/y b/y\n+diff --git \n"]);
+});
+
+test("a machine says what keeps its threads from publishing", () => {
+  expect(
+    toolProblems([
+      { id: "git", installed: true },
+      { id: "gh", installed: true }
+    ])
+  ).toEqual([]);
+  expect(
+    toolProblems([
+      { id: "git", installed: false },
+      { id: "gh", installed: true, error: "not signed in to GitHub" }
+    ])
+  ).toEqual(["Git is not installed", "not signed in to GitHub"]);
+  expect(toolProblems([{ id: "gh", installed: false }])[0]).toContain(
+    "cannot open pull requests"
+  );
+});
+
+test("a pull request is summed up with the worst news first", () => {
+  const pull = {
+    url: "https://github.com/o/r/pull/7",
+    state: "OPEN" as const,
+    draft: false,
+    review: "",
+    passed: 3,
+    failed: 0,
+    pending: 0
+  };
+  expect(pullSummary(pull)).toBe("checks pass");
+  expect(pullSummary({ ...pull, pending: 2, review: "APPROVED" })).toBe(
+    "2 running · approved"
+  );
+  expect(
+    pullSummary({ ...pull, failed: 1, pending: 2, review: "CHANGES_REQUESTED" })
+  ).toBe("1 failing · changes requested");
+  expect(pullSummary({ ...pull, passed: 0, draft: true })).toBe("draft");
+  expect(pullSummary({ ...pull, state: "MERGED", failed: 1 })).toBe("merged");
+});
+
+test("review notes name the file and line they are about", () => {
+  const patch = [
+    "diff --git a/src/a.ts b/src/a.ts",
+    "index 1..2 100644",
+    "--- a/src/a.ts",
+    "+++ b/src/a.ts",
+    "@@ -10,3 +10,4 @@ function f() {",
+    " const a = 1;",
+    "-const b = 2;",
+    "+const b = 3;",
+    "+const c = 4;",
+    " return a;",
+    "diff --git a/gone.txt b/gone.txt",
+    "deleted file mode 100644",
+    "--- a/gone.txt",
+    "+++ /dev/null",
+    "@@ -1 +0,0 @@",
+    "-bye",
+    "\\ No newline at end of file",
+    ""
+  ].join("\n");
+  const lines = patchLines(patch);
+  expect(lines.map(({ file, line, kind }) => `${file}:${line}${kind}`)).toEqual(
+    [
+      "src/a.ts:10 ",
+      "src/a.ts:11-",
+      "src/a.ts:11+",
+      "src/a.ts:12+",
+      "src/a.ts:13 ",
+      "gone.txt:1-"
+    ]
+  );
+  expect(
+    reviewMessage([{ ...lines[3]!, note: "Why 4?\nUse a name." }])
+  ).toContain("- src/a.ts:12 `const c = 4;`\n  Why 4?\n  Use a name.");
+});
+
+test("only threads that just stopped are news", () => {
+  const before = [
+    thread({ id: "a", status: "running", title: "Fix it" }),
+    thread({ id: "b", status: "running" }),
+    thread({ id: "c", status: "running" }),
+    thread({ id: "d", status: "idle" })
+  ];
+  const after = [
+    thread({ id: "a", status: "waiting", title: "Fix it" }),
+    thread({ id: "b", status: "idle", error: "boom" }),
+    thread({ id: "c", status: "running" }),
+    thread({ id: "d", status: "idle" }),
+    thread({ id: "e", status: "idle", title: "New" })
+  ];
+  expect(threadNews(before, after)).toEqual([
+    { id: "a", title: "Fix it", body: "Needs your answer" },
+    { id: "b", title: "Thread", body: "Failed" }
+  ]);
+  const pull = (fields: Partial<PullRequest>) =>
+    thread({
+      pull: {
+        url: "u",
+        state: "OPEN",
+        draft: false,
+        review: "",
+        passed: 0,
+        failed: 0,
+        pending: 1,
+        ...fields
+      }
+    });
+  expect(threadNews([pull({})], [pull({ failed: 1 })])[0]?.body).toBe(
+    "A check failed on the pull request"
+  );
+  expect(
+    threadNews([pull({})], [pull({ review: "CHANGES_REQUESTED" })])[0]?.body
+  ).toBe("Changes were requested on the pull request");
+  // What a first look finds is no news.
+  expect(threadNews([thread({})], [pull({ failed: 1 })])).toEqual([]);
 });

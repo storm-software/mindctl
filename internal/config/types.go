@@ -60,6 +60,9 @@ type Config struct {
 	Models         []ModelConfig        `yaml:"models"`
 	// Path is the file New was given. It is not part of the YAML document.
 	Path string `yaml:"-"`
+	// Version is the release of this build, which servers set up over SSH
+	// install.
+	Version string `yaml:"-"`
 }
 
 // CompressionConfig controls the locally managed compression sidecar. It is on
@@ -352,6 +355,18 @@ type ManagementConfig struct {
 // lets anyone with management access run commands as the user mindctl runs as.
 type ControlConfig struct {
 	Enabled bool `yaml:"enabled"`
+	// Harnesses adds agents that speak the Agent Client Protocol on their
+	// standard input and output, beside the built-in ones.
+	Harnesses []HarnessConfig `yaml:"harnesses"`
+}
+
+// HarnessConfig is an agent that harness control starts as a command.
+type HarnessConfig struct {
+	ID   string `yaml:"id"`
+	Name string `yaml:"name"`
+	// Command is the program and Args what puts it in ACP mode.
+	Command string   `yaml:"command"`
+	Args    []string `yaml:"args"`
 }
 
 // OIDCConfig signs dashboard users in with an external OpenID Connect issuer
@@ -742,6 +757,13 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 		}
 	} else if cfg.Management.Enabled {
 		requireEnv("management", cfg.Management.TokenEnv)
+	}
+	harnessIDs := map[string]bool{"claude": true, "codex": true, "cursor": true, "opencode": true}
+	for _, harness := range cfg.Management.Control.Harnesses {
+		if harness.ID == "" || harness.Command == "" || harnessIDs[harness.ID] {
+			errs = append(errs, fmt.Errorf("management control harness %q needs a command and an id of its own", harness.ID))
+		}
+		harnessIDs[harness.ID] = true
 	}
 	if cfg.Management.Control.Enabled && !cfg.Management.Enabled {
 		errs = append(errs, errors.New("management control requires management to be enabled"))

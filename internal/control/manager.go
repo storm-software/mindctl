@@ -43,6 +43,11 @@ type Options struct {
 	Name string
 	// Environ is the environment of the agents, without the names in Secrets.
 	Environ, Secrets []string
+	// Listen is the address this router listens on, which the SSH tunnel of
+	// a server leads to. Version is the release that servers install.
+	Listen, Version string
+	// Agents are more agents that speak the Agent Client Protocol.
+	Agents []ACPAgent
 
 	harnesses []harness
 }
@@ -75,7 +80,14 @@ type Manager struct {
 	linked      chan struct{} // closed and replaced when links change
 	expected    map[string]time.Time
 	pairing     Pairing
+	setup       serverPairing // of the server that AddServer sets up now
+	tunnels     map[string]context.CancelFunc
+	agents      map[string]string // the thread of each agent token
 	closed      bool
+
+	adding  sync.Mutex // held while a server is set up
+	listen  string
+	version string
 
 	stop chan struct{}
 	work sync.WaitGroup
@@ -94,8 +106,9 @@ type thread struct {
 	byID     map[string]*Item
 	loaded   bool
 	attached *attachment
-	capture  int  // the ended turn whose changes are not recorded yet
-	keepOn   bool // continue with the queue after an interrupt
+	token    string // lets the thread's agent start workers; see threadEnv
+	capture  int    // the ended turn whose changes are not recorded yet
+	keepOn   bool   // continue with the queue after an interrupt
 	lastUsed time.Time
 	terminal terminal
 }
@@ -120,9 +133,17 @@ func New(options Options) (*Manager, error) {
 		subscribers: map[*Subscription]bool{}, stop: make(chan struct{}),
 		schedules: map[string]*Schedule{}, devices: map[string]*Device{},
 		links: map[string]*Link{}, linked: make(chan struct{}), expected: map[string]time.Time{},
+		tunnels: map[string]context.CancelFunc{}, agents: map[string]string{}, listen: options.Listen, version: options.Version,
 	}
 	if m.kinds == nil {
 		m.kinds = defaultHarnesses()
+		for _, agent := range options.Agents {
+			command := append([]string{agent.Command}, agent.Args...)
+			m.kinds = append(m.kinds, harness{
+				Harness: Harness{ID: agent.ID, Name: firstNonEmpty(agent.Name, agent.ID), Permissions: acpPermissions, Plan: true},
+				command: agent.Command, open: openACP(command...), probe: probeACP(command...),
+			})
+		}
 	}
 	if err := os.MkdirAll(m.dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create the control directory: %w", err)
@@ -151,7 +172,11 @@ func New(options Options) (*Manager, error) {
 		}
 		m.settle(t, turnResult{Error: "mindctl stopped while the agent was working."})
 	}
+	for _, device := range m.devices {
+		m.tunnel(device)
+	}
 	m.work.Go(m.maintain)
+	m.work.Go(m.watchPulls)
 	return m, nil
 }
 
@@ -299,6 +324,9 @@ func (m *Manager) Close() error {
 	for _, link := range m.links {
 		ends = append(ends, link.Close)
 	}
+	for _, stop := range m.tunnels {
+		stop()
+	}
 	m.mu.Unlock()
 	m.EndSubscriptions()
 	for _, end := range ends {
@@ -402,7 +430,7 @@ func (m *Manager) settle(t *thread, result turnResult) {
 // checkpoints reports whether the thread works in a Git repository.
 func (m *Manager) checkpoints(t *thread) bool {
 	project := m.projects[t.ProjectID]
-	return project != nil && project.Git
+	return len(t.Repos) > 0 || project != nil && project.Git
 }
 
 // handle applies one event of a session.
@@ -579,6 +607,13 @@ func (m *Manager) advance(t *thread) {
 	defer t.op.Unlock()
 	m.record(t)
 	m.mu.Lock()
+	// A turn that ended since is recorded before the next one starts, or its
+	// changes would have no turn to belong to.
+	for t.capture != 0 {
+		m.mu.Unlock()
+		m.record(t)
+		m.mu.Lock()
+	}
 	if m.closed || m.threads[t.ID] != t || t.Status != StatusIdle || t.Paused || len(t.Queue) == 0 {
 		m.mu.Unlock()
 		return
@@ -618,19 +653,31 @@ func title(message Message) string {
 // The caller holds op.
 func (m *Manager) record(t *thread) {
 	m.mu.Lock()
-	turn, cwd := t.capture, t.Cwd
+	turn, copied := t.capture, t.Thread
 	t.capture = 0
 	m.mu.Unlock()
 	if turn == 0 {
 		return
 	}
-	top, ok := repo{cwd, m.env}.top()
+	trees := m.checkoutsOf(copied)
 	start, end := checkpoint(t.ID, turn, "start"), checkpoint(t.ID, turn, "end")
-	if !ok || !top.has(start) || top.snapshot(end) != nil {
-		return
+	files, recorded := []ChangedFile{}, false
+	for _, top := range trees {
+		if !top.has(start) || top.snapshot(end) != nil {
+			continue
+		}
+		changed, err := top.counts(start, end)
+		if err != nil {
+			continue
+		}
+		for index := range changed {
+			if top.name != "" {
+				changed[index].Path = top.name + "/" + changed[index].Path
+			}
+		}
+		files, recorded = append(files, changed...), true
 	}
-	files, err := top.counts(start, end)
-	if err != nil {
+	if !recorded {
 		return
 	}
 	m.mu.Lock()
@@ -648,7 +695,7 @@ func (m *Manager) record(t *thread) {
 // caller holds op.
 func (m *Manager) begin(t *thread, message Message) error {
 	m.mu.Lock()
-	settings, cwd, turn, git := t.Settings, t.Cwd, t.Turn, m.checkpoints(t)
+	settings, cwd, turn, git, copied := t.Settings, t.Cwd, t.Turn, m.checkpoints(t), t.Thread
 	attached := t.attached
 	stale := attached != nil && attached.settings != settings
 	m.mu.Unlock()
@@ -660,11 +707,12 @@ func (m *Manager) begin(t *thread, message Message) error {
 		return fail("the thread's folder " + cwd + " no longer exists")
 	}
 	if git {
-		if top, ok := (repo{cwd, m.env}).top(); ok {
+		for _, top := range m.checkoutsOf(copied) {
 			if err := top.snapshot(checkpoint(t.ID, turn, "start")); err != nil {
 				m.mu.Lock()
 				m.addItem(t, Item{Kind: "notice", Status: itemDone, Text: "This turn has no checkpoint: " + err.Error()})
 				m.mu.Unlock()
+				break
 			}
 		}
 	}
@@ -711,7 +759,7 @@ func (m *Manager) open(t *thread, kind harness, settings Settings) (*attachment,
 			return nil, fail("the turn was stopped")
 		}
 		t.attached = attached
-		options := openOptions{Settings: settings, Context: ctx, Cwd: t.Cwd, Env: m.env, Resume: t.Native, ResumeAt: t.ResumeAt, Fork: t.Fork}
+		options := openOptions{Settings: settings, Context: ctx, Cwd: t.Cwd, Env: m.threadEnv(t), Resume: t.Native, ResumeAt: t.ResumeAt, Fork: t.Fork}
 		attached.resumed = t.Native != ""
 		m.mu.Unlock()
 		opened, err := kind.open(options, func(e event) { m.handle(t, attached, e) })

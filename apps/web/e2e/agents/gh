@@ -1,0 +1,16 @@
+#!/bin/sh
+# A stand-in for the GitHub CLI in the browser tests: one open pull request
+# with a failing check and a review.
+view='{"url":"https://github.com/acme/app/pull/7","state":"OPEN","isDraft":false,"reviewDecision":"CHANGES_REQUESTED"}'
+case "$*" in
+"auth status") ;;
+"pr view --json url"* | "pr view https://github.com/acme/app/pull/7 --json url"*) echo "$view" ;;
+"pr view https://github.com/acme/app/pull/7 --json reviews,comments")
+  echo '{"reviews":[{"author":{"login":"ann"},"body":"Rename it","state":"CHANGES_REQUESTED"}],"comments":[]}' ;;
+"pr checks "*)
+  echo '[{"name":"lint","bucket":"fail","link":"https://github.com/acme/app/actions/runs/11/job/22"},{"name":"unit","bucket":"pass","link":""}]'
+  exit 1 ;;
+"run view "*) echo "lint	step	unused variable x" ;;
+"api "*) echo '[{"user":{"login":"ann"},"path":"readme.md","line":1,"body":"Say more"}]' ;;
+*) echo "unexpected: gh $*" >&2; exit 2 ;;
+esac

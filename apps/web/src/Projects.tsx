@@ -8,7 +8,7 @@ import { Input } from "./components/ui/input";
 import { NavigationSidebar } from "./components/ui/navigation-sidebar";
 import { ScrollView } from "./components/ui/scroll-view";
 import type { ControlClient, ControlState, Device, Thread } from "./control";
-import { LOCAL } from "./control";
+import { LOCAL, toolProblems } from "./control";
 import {
   attempt,
   Choice,
@@ -32,22 +32,44 @@ interface Entry {
 export function Projects({
   state,
   clientFor,
+  router,
   adding,
   onClose
 }: {
   state: ControlState;
   clientFor: (device: string) => ControlClient;
+  /** The origin at which other machines may reach this router. */
+  router: string;
   /** Whether it opens at the folder browser. */
   adding: boolean;
   onClose: () => void;
 }) {
   const [add, setAdd] = useState(adding);
+  const [server, setServer] = useState(false);
   const [device, setDevice] = useState(LOCAL);
   const [renaming, setRenaming] = useState<Entry | null>(null);
   const [removing, setRemoving] = useState<Entry | null>(null);
   const online = state.devices.filter(({ status }) => status === "online");
   const nameOf = (id: string) =>
     state.devices.find(entry => entry.id === id)?.name ?? id;
+  const onlineIds = online.map(({ id }) => id).join();
+  // A machine that runs an older mindctl cannot say, and shows no problems.
+  const { data: problems = [] } = useLoad(
+    async () =>
+      (
+        await Promise.all(
+          online.map(async ({ id, name }) =>
+            toolProblems(
+              await clientFor(id)
+                .tools()
+                .catch(() => [])
+            ).map(problem => `${name}: ${problem}`)
+          )
+        )
+      ).flat(),
+    "Could not check the machines",
+    [onlineIds]
+  );
 
   const projects = Object.entries(state.machines).flatMap(([id, machine]) =>
     machine.projects.map((project): Entry => ({
@@ -68,11 +90,12 @@ export function Projects({
     .map((entry: Device): Entry => ({
       key: entry.id,
       name: entry.name,
-      detail: entry.status,
+      detail: entry.ssh ? `${entry.status} · ${entry.ssh}` : entry.status,
       rename: name => clientFor(LOCAL).updateDevice(entry.id, { name }),
       remove: () => clientFor(LOCAL).deleteDevice(entry.id),
-      warning:
-        "It can no longer connect, unless you pair it again. Its projects and threads stay on it."
+      warning: entry.ssh
+        ? "Mindctl on it leaves this router and its service is stopped. Its projects and threads stay on it."
+        : "It can no longer connect, unless you pair it again. Its projects and threads stay on it."
     }));
   const list = (entries: Entry[]) =>
     entries.map(entry => (
@@ -115,11 +138,33 @@ export function Projects({
         {removing.warning}
       </Confirm>
     );
+  if (server)
+    return (
+      <Dialog
+        title="Add a server"
+        description="Installs mindctl on the server over SSH, pairs it with this router and starts it there. This can take a minute. Agents then run on the server and publish with its own Git and GitHub logins."
+        onClose={() => setServer(false)}>
+        <TextForm
+          label="SSH destination"
+          placeholder="user@host"
+          action="Add"
+          onSubmit={async target => {
+            await clientFor(LOCAL).addServer(target, router);
+            setServer(false);
+          }}
+        />
+        <BodyText size="sm" color="$subtle">
+          The router signs in with its own SSH key or agent and never asks for a
+          password. Everyone with management access here can then run commands
+          on the server.
+        </BodyText>
+      </Dialog>
+    );
   if (add)
     return (
       <Dialog
         title="Add a project"
-        description="Pick a folder on the machine that runs the agents."
+        description="Pick a folder on the machine that runs the agents, or give a Git URL to clone there."
         onClose={onClose}>
         {online.length > 1 && (
           <XStack>
@@ -159,6 +204,11 @@ export function Projects({
     <Dialog title="Projects" onClose={onClose}>
       <ScrollView maxHeight={360}>
         <YStack gap="$2xl">
+          {problems.map(problem => (
+            <BodyText key={problem} size="sm" role="status">
+              {problem}
+            </BodyText>
+          ))}
           {list(projects)}
           {machines.length > 0 && (
             <>
@@ -172,6 +222,9 @@ export function Projects({
       </ScrollView>
       <Button variant="primary" size="sm" onPress={() => setAdd(true)}>
         <Button.Text>Add a project</Button.Text>
+      </Button>
+      <Button variant="ghost" size="sm" onPress={() => setServer(true)}>
+        <Button.Text>Add a server over SSH</Button.Text>
       </Button>
     </Dialog>
   );
@@ -283,7 +336,7 @@ function FolderBrowser({
   return (
     <YStack gap="$4xl">
       <TextForm
-        label="Folder path"
+        label="Folder path or Git URL"
         placeholder="/home/me/code/app"
         action="Add"
         onSubmit={add}

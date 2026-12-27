@@ -173,6 +173,13 @@ routing:
 #   # join this router with a pairing code, and is needed on those machines too.
 #   control:
 #     enabled: false
+#     # Optional: more agents, each a command that speaks the Agent Client
+#     # Protocol (ACP) on its standard input and output.
+#     harnesses:
+#       - id: gemini
+#         name: Gemini CLI
+#         command: gemini
+#         args: [--acp]
 # plugins:
 #   enabled: false
 

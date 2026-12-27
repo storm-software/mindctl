@@ -1,0 +1,4 @@
+#!/bin/sh
+# A stand-in for ssh in the browser tests: a server that lets nobody in.
+echo "nobody@server.invalid: Permission denied (publickey)." >&2
+exit 255

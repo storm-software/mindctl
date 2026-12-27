@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -135,7 +136,24 @@ func TestRelay(t *testing.T) {
 	hub.until(lines, `"type":"remote"`, `"device":"`+relay.ID+`"`, `"type":"snapshot"`)
 
 	on := "on/" + relay.ID + "/"
-	folder, _ := json.Marshal(t.TempDir())
+	// The project is a repository with a remote, and gh is a stand-in.
+	work, origin := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\necho https://github.com/storm/example/pull/7\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, arguments := range [][]string{
+		{"init", "--quiet", "--bare", origin}, {"init", "--quiet", "--initial-branch=main", work},
+		{"-C", work, "config", "user.name", "Test"}, {"-C", work, "config", "user.email", "test@example.com"},
+		// Not the signing setup of whoever runs the test.
+		{"-C", work, "config", "commit.gpgsign", "false"},
+		{"-C", work, "commit", "--quiet", "--allow-empty", "--message", "Start"},
+		{"-C", work, "remote", "add", "origin", origin},
+	} {
+		if output, err := exec.Command("git", arguments...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", arguments, output)
+		}
+	}
+	folder, _ := json.Marshal(work)
 	var project, thread struct{ ID string }
 	if code := hub.call("POST", on+"projects", `{"path":`+string(folder)+`}`, &project); code != http.StatusOK {
 		t.Fatalf("project: %d", code)
@@ -159,6 +177,34 @@ func TestRelay(t *testing.T) {
 		t.Fatalf("message: %d", code)
 	}
 	hub.until(replies, `"type":"remote"`, "secret:.")
+
+	// The thread publishes its work with the machine's own Git and gh.
+	if err := os.WriteFile(filepath.Join(work, "made.txt"), []byte("by the agent\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var status control.GitStatus
+	git := on + "threads/" + thread.ID + "/git"
+	if code := hub.call("POST", git, `{"action":"commit","title":"Add a file"}`, &status); code != http.StatusOK || status.Changed != 0 || status.Ahead != 2 {
+		t.Fatalf("commit: %d %+v", code, status)
+	}
+	if code := hub.call("POST", git, `{"action":"pull-request","title":"Add a file"}`, &status); code != http.StatusOK || status.Ahead != 0 || status.Upstream != "origin/main" {
+		t.Fatalf("pull request: %d %+v", code, status)
+	}
+	hub.until(lines, `"type":"remote"`, `"pullRequest":"https://github.com/storm/example/pull/7"`)
+	if pushed, err := exec.Command("git", "-C", origin, "log", "--format=%s", "-1", "main").Output(); err != nil || strings.TrimSpace(string(pushed)) != "Add a file" {
+		t.Fatalf("the remote has %q: %v", pushed, err)
+	}
+
+	// Starting workers is for agents, which hold a token of their thread.
+	for _, token := range []string{"", "management-secret"} {
+		request, _ := http.NewRequestWithContext(ctx, "GET", hub.url+"/v8/agent/threads", nil)
+		request.Header.Set("Authorization", "Bearer "+token)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil || response.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("workers with the token %q: %v %v", token, response, err)
+		}
+		_ = response.Body.Close()
+	}
 
 	// The machine offers harness control only, and refuses in its own words.
 	var refused struct{ Error struct{ Message string } }

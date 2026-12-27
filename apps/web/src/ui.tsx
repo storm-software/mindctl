@@ -242,9 +242,7 @@ export function TextForm({
         try {
           await onSubmit(String(get(atoms.values).text ?? "").trim());
         } catch (failed) {
-          throw new FormSubmitError({
-            text: { message: (failed as Error).message, type: "danger" }
-          } as never);
+          throw new FormSubmitError({ text: (failed as Error).message });
         }
       }}>
       <XStack gap="$2xl" alignItems="flex-end">

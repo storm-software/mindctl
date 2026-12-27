@@ -36,11 +36,27 @@ const (
 
 // Project is a folder on this machine that threads work in.
 type Project struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Path      string    `json:"path"`
-	Git       bool      `json:"git"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Path string `json:"path"`
+	Git  bool   `json:"git"`
+	// Repos names the repositories directly inside a folder that is not one
+	// itself. A thread in such a project works across them.
+	Repos     []string  `json:"repos,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
+}
+
+// Repo is one of the repositories that a thread works across.
+type Repo struct {
+	Name string `json:"name"`
+	// Dir is its checkout: a worktree in the thread's folder, or the
+	// repository itself.
+	Dir    string `json:"dir"`
+	Branch string `json:"branch,omitempty"`
+	Base   string `json:"base,omitempty"`
+	// PullRequest and Pull are as on a thread with one repository.
+	PullRequest string       `json:"pullRequest,omitempty"`
+	Pull        *PullRequest `json:"pull,omitempty"`
 }
 
 // File is an attachment. URL is a data URL and is never sent back to clients.
@@ -74,12 +90,19 @@ type Thread struct {
 	Title     string `json:"title"`
 	Settings
 
+	// Parent is the thread whose agent started this one as a worker.
+	Parent string `json:"parent,omitempty"`
+
 	Cwd      string `json:"cwd"`
 	Branch   string `json:"branch,omitempty"`
 	Base     string `json:"base,omitempty"`
 	Worktree bool   `json:"worktree"`
 	// PullRequest is the URL of the pull request opened from this thread.
 	PullRequest string `json:"pullRequest,omitempty"`
+	// Pull is what was last learned about that pull request.
+	Pull *PullRequest `json:"pull,omitempty"`
+	// Repos are the repositories of a thread that works across several.
+	Repos []Repo `json:"repos,omitempty"`
 	// Issues are the issues the thread works on: those linked in its messages
 	// and those the user added.
 	Issues []Issue `json:"issues"`

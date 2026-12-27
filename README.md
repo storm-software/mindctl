@@ -831,7 +831,50 @@ Mindctl only keeps the links; it does not sign in to the tracker.
 day, weekday or week, in the time zone of the browser that created it. Mindctl
 must be running. A task missed by less than 12 hours runs once when it is back;
 one missed by more waits for its next time. A task is skipped while the thread
-of its last run still works or waits for an answer.
+of its last run still works or waits for an answer. A new task can start from a
+template, such as updating dependencies or triaging new issues, which fills in a
+name, a prompt and a time that you can change.
+
+**Pull requests.** With `gh`, the thread shows how its pull request stands:
+its checks and its review. It also finds a pull request that the agent opened
+for the thread's branch itself. From the thread's menu you can send the agent
+the failing checks with the end of their logs, or the reviewers' comments, and
+ask it to commit, push and open the pull request (**Ship with the agent**).
+**Review changes** shows the branch's changes; select lines to add notes, and
+the agent gets all of them in one message.
+
+**Workers.** An agent can hand parts of its task to workers with
+`mindctl thread create "<prompt>"`, and follow them with `mindctl thread wait`,
+`list` and `send`. **Split into workers** in the thread's menu asks it to. A
+worker is a thread of its own, in the same project and with the same
+permissions, on its own branch in a Git worktree. The agent gets a token that
+reaches its own workers only, not the management API. Up to 8 workers work at a
+time, and a worker cannot start workers. **Try with another agent** gives a
+thread's first message to another agent on a branch of its own, so you can
+compare the results.
+
+**Several repositories.** A project can be a folder that is not a repository
+itself but has repositories in it. A new thread then works in those you leave
+picked under **Repos**, or with `mindctl thread create --member <name>` for each;
+without a choice it is all of them. With **New worktree**, the thread gets a
+folder with a worktree of each picked repository, all on the same new branch,
+and links to whatever else the project folder has. If a repository has that
+branch already, choose another name. Changes, commits, pushes, pull requests,
+checkpoints and rewinds cover every repository of the thread, and paths start
+with the repository's name. Repositories added to the folder later are found
+when you start the next thread.
+
+**Worktree setup.** A new worktree gets the files that `.worktreeinclude` in the
+repository names, one path or pattern a line, such as `.env`. Then mindctl runs
+`.mindctl/worktree-setup` with `sh`, if the repository has one, for example to
+install dependencies. A setup that fails cancels the thread.
+
+**More agents.** Any agent that speaks the
+[Agent Client Protocol](https://agentclientprotocol.com) can be added under
+`management.control.harnesses` with its command; see `config.example.yaml`.
+
+**Notifications.** **Notify me** lets the dashboard tell you when a thread
+finishes or needs an answer while you look at another tab.
 
 **Permissions.** _Supervised_ asks before commands and edits, _Auto-accept
 edits_ asks before other actions, _Auto_ leaves routine approvals to the
@@ -878,6 +921,40 @@ it. Threads, transcripts and credentials stay on the machine they belong to.
 **Disconnect** in the dashboard ends the connection until you connect it again,
 and **Projects** can remove a machine for good. On the machine itself, run
 `mindctl relay leave`.
+
+### Servers over SSH
+
+Mindctl can set a server up for you. It installs mindctl there, pairs it and
+keeps it running as a service of your user:
+
+```sh
+mindctl remote add build@10.0.0.7 --name build-box
+mindctl remote add gpu --router https://router.example.com
+mindctl remote list
+mindctl remote remove build-box
+```
+
+The same is under **Projects > Add a server over SSH** in the dashboard. The
+router runs your `ssh`, so the destination can be an alias of `~/.ssh/config`.
+It never asks for a password: use a key or an agent, and connect once by hand to
+accept a new host key. The server needs `curl` or `wget`, and Linux with systemd
+or macOS.
+
+The server connects to `--router`, or to the dashboard's own address, if it can
+reach it. Otherwise the router keeps an SSH tunnel to the server open, so a
+router on a laptop works too. A server without a mindctl configuration gets one
+that only runs agents, with secrets made on the server.
+
+Agents, Git and `gh` must be installed and signed in on the server; **Projects**
+says when Git or `gh` is not ready. Add a project there by its folder or by a Git URL, which
+is cloned on the server. Threads then commit, push and open pull requests with
+the server's own logins. Removing the server makes it leave the router and
+stops the service. On any machine, `mindctl serve service install` and
+`uninstall` manage that service by hand.
+
+> [!WARNING]
+> Everyone with management access to the router can add servers that the
+> router's user can reach over SSH, and run commands on them.
 
 ## Session affinity
 

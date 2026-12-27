@@ -20,7 +20,8 @@ const (
 )
 
 // run executes a tool in dir and returns its stdout. A failure carries the
-// tool's own message, which is what the user needs to fix it.
+// tool's own message, which is what the user needs to fix it, and what the
+// tool printed before it failed.
 func run(ctx context.Context, dir string, env []string, name string, arguments ...string) (string, error) {
 	command := exec.CommandContext(ctx, name, arguments...)
 	command.Dir, command.Env = dir, append(append([]string{}, env...), "GIT_TERMINAL_PROMPT=0", "GH_PROMPT_DISABLED=1", "LC_ALL=C")
@@ -34,7 +35,8 @@ func run(ctx context.Context, dir string, env []string, name string, arguments .
 		if ctx.Err() != nil {
 			return "", fail(name + " " + arguments[0] + " took too long")
 		}
-		return "", fail(name + " " + arguments[0] + ": " + firstNonEmpty(strings.TrimSpace(stderr.String()), strings.TrimSpace(stdout.String()), err.Error()))
+		// With what it printed: gh reports failing checks as a failure.
+		return stdout.String(), fail(name + " " + arguments[0] + ": " + firstNonEmpty(strings.TrimSpace(stderr.String()), strings.TrimSpace(stdout.String()), err.Error()))
 	}
 	return stdout.String(), nil
 }
@@ -155,11 +157,24 @@ func (g repo) counts(from, to string) ([]ChangedFile, error) {
 }
 
 func (g repo) diff(from, to string) (Diff, error) {
+	return g.diffIn("", from, to)
+}
+
+// diffIn is diff with every path under folder, for a repository that is
+// shown as one of several.
+func (g repo) diffIn(folder, from, to string) (Diff, error) {
 	files, err := g.counts(from, to)
 	if err != nil {
 		return Diff{}, err
 	}
-	patch, err := g.git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", from, to)
+	arguments := []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames"}
+	if folder != "" {
+		for index := range files {
+			files[index].Path = folder + "/" + files[index].Path
+		}
+		arguments = append(arguments, "--src-prefix=a/"+folder+"/", "--dst-prefix=b/"+folder+"/")
+	}
+	patch, err := g.git(append(arguments, from, to)...)
 	if err != nil {
 		return Diff{}, err
 	}
@@ -175,11 +190,15 @@ const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 // uncommitted compares the files on disk with a commit.
 func (g repo) uncommitted(base string) (diff Diff, err error) {
+	return g.uncommittedIn("", base)
+}
+
+func (g repo) uncommittedIn(folder, base string) (diff Diff, err error) {
 	if base == "" || !g.has(base) {
 		base = emptyTree
 	}
 	err = g.withIndex(func(_ []string, tree string) error {
-		diff, err = g.diff(base, tree)
+		diff, err = g.diffIn(folder, base, tree)
 		return err
 	})
 	return diff, err

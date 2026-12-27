@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -46,8 +47,45 @@ func (m *Manager) Folders(path string) (Folder, error) {
 	return listing, nil
 }
 
-// AddProject registers a folder, or returns the project it already is.
+// A repository to clone: a URL, or the user@host:path form of SSH.
+var gitURL = regexp.MustCompile(`^(?:(?:https?|ssh|git)://|[\w.-]+@[\w.-]+:)[^\s]+$`)
+
+// clone fetches a repository into mindctl's own folder and returns where it
+// is. A repository that was cloned before is used as it is.
+func (m *Manager) clone(url string) (string, error) {
+	name := strings.TrimSuffix(filepath.Base(strings.TrimRight(url, "/")), ".git")
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\:`) {
+		return "", fail("that URL does not name a repository")
+	}
+	dir := filepath.Join(m.dir, "repos", name)
+	if _, err := os.Stat(dir); err == nil {
+		if (repo{dir, m.env}).line("remote", "get-url", "origin") == url {
+			return dir, nil
+		}
+		return "", fail("another repository called " + name + " was cloned already; add this one as a folder")
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), networkTimeout)
+	defer cancel()
+	if _, err := run(ctx, m.dir, m.env, "git", "clone", "--", url, dir); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", err
+	}
+	return dir, nil
+}
+
+// AddProject registers a folder, or returns the project it already is. A Git
+// URL is cloned first, with the Git login of this machine.
 func (m *Manager) AddProject(path, name string) (Project, error) {
+	if path = strings.TrimSpace(path); gitURL.MatchString(path) {
+		cloned, err := m.clone(path)
+		if err != nil {
+			return Project{}, err
+		}
+		path = cloned
+	}
 	if !filepath.IsAbs(path) {
 		return Project{}, fail("the path must be absolute")
 	}
@@ -67,6 +105,9 @@ func (m *Manager) AddProject(path, name string) (Project, error) {
 		}
 	}
 	project := &Project{ID: rand.Text(), Name: firstNonEmpty(strings.TrimSpace(name), filepath.Base(path)), Path: path, Git: git, CreatedAt: time.Now().UTC()}
+	if !git {
+		project.Repos = children(path)
+	}
 	m.projects[project.ID] = project
 	m.touchProject(project)
 	added := *project
@@ -140,12 +181,21 @@ func (m *Manager) DeleteProject(id string, force bool) error {
 }
 
 // Branches lists a project's local branches, the most recent first.
-func (m *Manager) Branches(projectID string) ([]string, error) {
+// For a project of several repositories it is those of the one named, and
+// asking looks for new repositories.
+func (m *Manager) Branches(projectID, name string) ([]string, error) {
 	project, err := m.project(projectID)
 	if err != nil {
 		return nil, err
 	}
-	return repo{project.Path, m.env}.branches(), nil
+	project = m.rescan(project)
+	if name == "" {
+		return repo{project.Path, m.env}.branches(), nil
+	}
+	if !slices.Contains(project.Repos, name) {
+		return nil, fail("the project has no repository called " + name)
+	}
+	return repo{filepath.Join(project.Path, name), m.env}.branches(), nil
 }
 
 // Commands lists the commands and skills of a harness, as its latest session
@@ -177,6 +227,12 @@ type NewThread struct {
 	Worktree bool   `json:"worktree"`
 	Base     string `json:"base"`
 	Branch   string `json:"branch"`
+	// Members names the repositories to work in, of a project that has
+	// several. Without any it is all of them. Bases gives a base for some.
+	Members []string          `json:"members"`
+	Bases   map[string]string `json:"bases"`
+	// Parent is the thread that starts this one as a worker.
+	Parent string `json:"-"`
 }
 
 // CreateThread adds an empty thread. Its agent starts with the first message.
@@ -190,13 +246,27 @@ func (m *Manager) CreateThread(request NewThread) (Thread, error) {
 	}
 	now := time.Now().UTC()
 	t := &thread{loaded: true, byID: map[string]*Item{}, Thread: Thread{
-		ID: rand.Text(), ProjectID: project.ID, Settings: request.Settings, Cwd: project.Path, Status: StatusIdle,
+		ID: rand.Text(), ProjectID: project.ID, Parent: request.Parent, Settings: request.Settings, Cwd: project.Path, Status: StatusIdle,
 		Queue: []Message{}, Requests: []Request{}, Todos: []Todo{}, CreatedAt: now, UpdatedAt: now,
 	}}
-	if request.Worktree {
-		if err := m.addWorktree(t, project, request); err != nil {
-			return Thread{}, err
+	project = m.rescan(project)
+	names, err := members(project, request.Members)
+	if err != nil {
+		return Thread{}, err
+	}
+	switch {
+	case request.Worktree && len(names) > 0:
+		err = m.addWorktrees(t, project, request, names)
+	case request.Worktree:
+		err = m.addWorktree(t, project, request)
+	default:
+		// Without worktrees it works in the repositories themselves.
+		for _, name := range names {
+			t.Repos = append(t.Repos, Repo{Name: name, Dir: filepath.Join(project.Path, name)})
 		}
+	}
+	if err != nil {
+		return Thread{}, err
 	}
 	m.mu.Lock()
 	m.threads[t.ID] = t
@@ -212,23 +282,90 @@ func (m *Manager) addWorktree(t *thread, project Project, request NewThread) err
 	if !ok {
 		return fail("a worktree needs a Git repository")
 	}
-	base := firstNonEmpty(request.Base, top.line("symbolic-ref", "--short", "--quiet", "HEAD"), "HEAD")
-	if strings.HasPrefix(base, "-") || !top.has(base+"^{commit}") {
-		return fail("there is no commit at " + base + " to start from")
-	}
 	short := strings.ToLower(t.ID[:8])
 	branch := firstNonEmpty(request.Branch, "mindctl/"+short)
-	if err := top.checkBranch(branch); err != nil {
-		return err
-	}
 	dir := filepath.Join(m.dir, "worktrees", filepath.Base(top.dir)+"-"+short)
-	if _, err := top.git("worktree", "add", "-b", branch, dir, base); err != nil {
+	base, err := m.worktree(top, dir, branch, request.Base)
+	if err != nil {
 		return err
 	}
 	// A project may be a folder inside its repository.
 	t.Cwd = filepath.Join(dir, filepath.FromSlash(source.line("rev-parse", "--show-prefix")))
 	t.Worktree, t.Branch, t.Base = true, branch, base
 	return nil
+}
+
+// worktree checks a new branch of the repository out in dir, from base or
+// from the branch that is checked out, and returns what it started from.
+func (m *Manager) worktree(source repo, dir, branch, base string) (string, error) {
+	top, ok := source.top()
+	if !ok {
+		return "", fail("a worktree needs a Git repository")
+	}
+	base = firstNonEmpty(base, top.line("symbolic-ref", "--short", "--quiet", "HEAD"), "HEAD")
+	if strings.HasPrefix(base, "-") || !top.has(base+"^{commit}") {
+		return "", fail("there is no commit at " + base + " to start from")
+	}
+	if err := top.checkBranch(branch); err != nil {
+		return "", err
+	}
+	if _, err := top.git("worktree", "add", "-b", branch, dir, base); err != nil {
+		return "", err
+	}
+	if err := m.prepare(top, dir); err != nil {
+		_, _ = top.git("worktree", "remove", "--force", dir)
+		_, _ = top.git("branch", "--delete", "--force", branch)
+		return "", err
+	}
+	return base, nil
+}
+
+// prepare gives a new worktree what Git does not carry. It copies the files
+// that the repository's .worktreeinclude names, one path or pattern a line,
+// such as .env. Then it runs .mindctl/worktree-setup, if the worktree has
+// one, to install dependencies and the like.
+func (m *Manager) prepare(top repo, dir string) error {
+	list, _ := os.ReadFile(filepath.Join(top.dir, ".worktreeinclude"))
+	for line := range strings.Lines(string(list)) {
+		pattern := strings.TrimSpace(line)
+		if pattern == "" || strings.HasPrefix(pattern, "#") || !filepath.IsLocal(pattern) {
+			continue
+		}
+		matches, _ := filepath.Glob(filepath.Join(top.dir, pattern))
+		for _, match := range matches {
+			relative, err := filepath.Rel(top.dir, match)
+			if err != nil {
+				continue
+			}
+			target := filepath.Join(dir, relative)
+			info, err := os.Lstat(match)
+			if _, exists := os.Lstat(target); err != nil || exists == nil {
+				continue // Git has it already.
+			}
+			switch {
+			case info.IsDir():
+				err = os.CopyFS(target, os.DirFS(match))
+			case info.Mode().IsRegular():
+				var body []byte
+				if body, err = os.ReadFile(match); err == nil {
+					if err = os.MkdirAll(filepath.Dir(target), 0o755); err == nil {
+						err = os.WriteFile(target, body, info.Mode().Perm())
+					}
+				}
+			}
+			if err != nil {
+				return fail("copy " + relative + " to the worktree: " + err.Error())
+			}
+		}
+	}
+	script := filepath.Join(dir, ".mindctl", "worktree-setup")
+	if _, err := os.Stat(script); err != nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), networkTimeout)
+	defer cancel()
+	_, err := run(ctx, dir, m.env, "sh", script)
+	return err
 }
 
 // Changes are the parts of a thread a client can set. Nil leaves one alone.
@@ -328,16 +465,18 @@ func (m *Manager) DeleteThread(id string, force bool) error {
 	for _, other := range m.threads {
 		shared = shared || other != t && other.Cwd == t.Cwd
 	}
-	cwd, worktree := t.Cwd, t.Worktree && !shared
+	cwd, worktree, copied, several := t.Cwd, t.Worktree && !shared, t.Thread, len(t.Repos) > 0
 	m.mu.Unlock()
-	tree, exists := repo{cwd, m.env}.top()
-	if worktree && exists && !force {
-		status, err := tree.status()
-		if err != nil {
-			return err
-		}
-		if status.Changed > 0 {
-			return fail("the thread's worktree has uncommitted changes")
+	trees := m.checkoutsOf(copied)
+	if worktree && !force {
+		for _, tree := range trees {
+			status, err := tree.status()
+			if err != nil {
+				return err
+			}
+			if status.Changed > 0 {
+				return fail("the thread's worktree has uncommitted changes")
+			}
 		}
 	}
 	if err := m.Stop(id); err != nil {
@@ -349,7 +488,7 @@ func (m *Manager) DeleteThread(id string, force bool) error {
 	closeTerminal()
 	t.op.Lock()
 	defer t.op.Unlock()
-	if exists {
+	for _, tree := range trees {
 		for _, ref := range strings.Fields(tree.line("for-each-ref", "--format=%(refname)", refRoot+id)) {
 			_, _ = tree.git("update-ref", "-d", ref)
 		}
@@ -360,6 +499,13 @@ func (m *Manager) DeleteThread(id string, force bool) error {
 			if _, err := main.git("worktree", "remove", "--force", tree.dir); err != nil {
 				return err
 			}
+		}
+	}
+	if worktree && several && filepath.Dir(cwd) == filepath.Join(m.dir, "worktrees") {
+		// What is left are the links to what the project's folder shares.
+		// RemoveAll removes a link and not what it points to.
+		if err := os.RemoveAll(cwd); err != nil {
+			return err
 		}
 	}
 	m.mu.Lock()
@@ -425,19 +571,27 @@ func (m *Manager) Rewind(id, itemID string, files bool) (Message, error) {
 	for _, other := range m.threads {
 		busy = busy || other != t && other.Cwd == t.Cwd && other.Status != StatusIdle
 	}
-	cwd := t.Cwd
+	copied := t.Thread
 	m.mu.Unlock()
+	trees := m.checkoutsOf(copied)
 	if files {
 		if busy {
 			return Message{}, fail("another agent is working in this folder; stop it before restoring files")
 		}
-		top, ok := repo{cwd, m.env}.top()
+		// All or none: repositories at different turns would not fit.
 		start := checkpoint(id, item.Turn, "start")
-		if !ok || !top.has(start) {
+		for _, top := range trees {
+			if !top.has(start) {
+				return Message{}, errNoCheckpoint
+			}
+		}
+		if len(trees) == 0 {
 			return Message{}, errNoCheckpoint
 		}
-		if err := top.restore(start, refRoot+t.ID+"/undo"); err != nil {
-			return Message{}, err
+		for _, top := range trees {
+			if err := top.restore(start, refRoot+t.ID+"/undo"); err != nil {
+				return Message{}, err
+			}
 		}
 	}
 	m.mu.Lock()
@@ -478,7 +632,11 @@ func (m *Manager) ForkThread(id, itemID string) (Thread, error) {
 	now := time.Now().UTC()
 	fork := &thread{Thread: source.Thread, loaded: true, byID: map[string]*Item{}}
 	fork.ID, fork.Title, fork.CreatedAt = rand.Text(), strings.TrimSpace(source.Title+" (fork)"), now
-	fork.Queue, fork.Paused, fork.Error, fork.PullRequest = []Message{}, false, "", ""
+	fork.Queue, fork.Paused, fork.Error, fork.PullRequest, fork.Pull = []Message{}, false, "", "", nil
+	fork.Repos = slices.Clone(source.Repos)
+	for index := range fork.Repos {
+		fork.Repos[index].PullRequest, fork.Repos[index].Pull = "", nil
+	}
 	fork.Pinned, fork.Settled, fork.Archived, fork.SnoozedUntil = false, false, false, nil
 	for _, item := range source.items[:index] {
 		copied := *item
@@ -587,37 +745,76 @@ func mentions(tree repo, query string) ([]string, error) {
 	return tree.files(query, 50)
 }
 
-// Status describes the thread's working tree.
+// Status describes the thread's working tree. For a thread that works across
+// repositories it adds them up.
 func (m *Manager) Status(id string) (GitStatus, error) {
-	_, tree, err := m.tree(id)
+	t, trees, err := m.checkouts(id)
 	if err != nil {
 		return GitStatus{}, err
 	}
-	return tree.status()
+	if len(t.Repos) == 0 {
+		return repo{t.Cwd, m.env}.status()
+	}
+	total := GitStatus{Repository: true, Branches: []string{}}
+	for index, tree := range trees {
+		status, err := tree.status()
+		if err != nil {
+			return GitStatus{}, fail(tree.name + ": " + err.Error())
+		}
+		if index == 0 {
+			total.Branch, total.Branches = status.Branch, status.Branches
+		}
+		total.Changed += status.Changed
+		total.Ahead += status.Ahead
+		total.Behind += status.Behind
+		total.Upstream = firstNonEmpty(total.Upstream, status.Upstream)
+		total.Remote = total.Remote || status.Remote
+		total.PullRequest = total.PullRequest || status.PullRequest
+	}
+	return total, nil
 }
 
 // Changes returns what one turn changed or, for turn 0, what is uncommitted.
-// With branch it is everything since the thread's worktree was created.
+// With branch it is everything since the thread's worktree was created. The
+// paths of a thread that works across repositories start with the
+// repository's name.
 func (m *Manager) Changes(id string, turn int, branch bool) (Diff, error) {
-	t, tree, err := m.tree(id)
+	_, trees, err := m.checkouts(id)
 	if err != nil {
 		return Diff{}, err
 	}
-	top, ok := tree.top()
-	if !ok {
+	if len(trees) == 0 {
 		return Diff{}, fail("this thread's folder is not a Git repository")
 	}
-	if turn > 0 {
+	total, found := Diff{Files: []ChangedFile{}}, false
+	for _, tree := range trees {
+		var diff Diff
 		start, end := checkpoint(id, turn, "start"), checkpoint(id, turn, "end")
-		if !top.has(start) || !top.has(end) {
-			return Diff{}, errNoCheckpoint
+		switch {
+		case turn > 0 && (!tree.has(start) || !tree.has(end)):
+			continue // This repository has no checkpoint of the turn.
+		case turn > 0:
+			diff, err = tree.diffIn(tree.name, start, end)
+		case branch && tree.base != "":
+			diff, err = tree.uncommittedIn(tree.name, tree.line("merge-base", tree.base, "HEAD"))
+		default:
+			diff, err = tree.uncommittedIn(tree.name, "HEAD")
 		}
-		return top.diff(start, end)
+		if err != nil {
+			return Diff{}, err
+		}
+		found = true
+		total.Files = append(total.Files, diff.Files...)
+		total.Patch += diff.Patch
+		total.Truncated = total.Truncated || diff.Truncated
 	}
-	if branch && t.Base != "" {
-		return top.uncommitted(top.line("merge-base", t.Base, "HEAD"))
+	if !found {
+		return Diff{}, errNoCheckpoint
 	}
-	return top.uncommitted("HEAD")
+	if len(total.Patch) > maxDiff {
+		total.Patch, total.Truncated = strings.ToValidUTF8(total.Patch[:maxDiff], ""), true
+	}
+	return total, nil
 }
 
 // GitAction is a change to the thread's repository that the user asked for.
@@ -628,18 +825,74 @@ type GitAction struct {
 	Title  string `json:"title"`
 	Body   string `json:"body"`
 	Draft  bool   `json:"draft"`
+	// Repo names one repository of a thread that works across several.
+	Repo string `json:"repo"`
 }
 
-// Git runs an action and returns the resulting status.
+// Git runs an action and returns the resulting status. In a thread that
+// works across repositories it acts on the one that Repo names or, without
+// a name, on each that the action applies to: a commit on those with
+// changes, a push or a pull request on those with commits of the thread.
 func (m *Manager) Git(id string, action GitAction) (GitStatus, error) {
-	t, tree, err := m.tree(id)
+	t, trees, err := m.checkouts(id)
 	if err != nil {
 		return GitStatus{}, err
 	}
-	top, ok := tree.top()
-	if !ok {
+	if action.Repo != "" {
+		trees = slices.DeleteFunc(trees, func(tree checkout) bool { return tree.name != action.Repo })
+		if len(trees) == 0 {
+			return GitStatus{}, fail("the thread has no repository called " + action.Repo)
+		}
+	}
+	if len(trees) == 0 {
 		return GitStatus{}, fail("this thread's folder is not a Git repository")
 	}
+	done := 0
+	for _, tree := range trees {
+		if len(trees) > 1 {
+			status, err := tree.status()
+			if err != nil {
+				return GitStatus{}, fail(tree.name + ": " + err.Error())
+			}
+			pulled := false
+			for _, member := range t.Repos {
+				pulled = pulled || member.Name == tree.name && member.PullRequest != ""
+			}
+			switch action.Action {
+			case "commit":
+				if status.Changed == 0 {
+					continue
+				}
+			case "push":
+				if status.Ahead == 0 {
+					continue
+				}
+			case "pull-request":
+				// Its own commits: those since the base, or those no remote has.
+				own := status.Ahead > 0
+				if tree.base != "" {
+					own = tree.line("rev-list", "--count", tree.base+"..HEAD") != "0"
+				}
+				if !own || pulled {
+					continue
+				}
+			}
+		}
+		if err := m.gitIn(id, t, tree, action); err != nil {
+			if tree.name != "" {
+				return GitStatus{}, fail(tree.name + ": " + err.Error())
+			}
+			return GitStatus{}, err
+		}
+		done++
+	}
+	if done == 0 {
+		return GitStatus{}, fail("no repository of this thread has anything to " + strings.ReplaceAll(action.Action, "-", " "))
+	}
+	return m.Status(id)
+}
+
+func (m *Manager) gitIn(id string, t Thread, top checkout, action GitAction) (err error) {
 	network := func(name string, arguments ...string) (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), networkTimeout)
 		defer cancel()
@@ -656,7 +909,7 @@ func (m *Manager) Git(id string, action GitAction) (GitStatus, error) {
 	switch action.Action {
 	case "branch", "switch":
 		if err = top.checkBranch(action.Branch); err != nil {
-			return GitStatus{}, err
+			return err
 		}
 		if action.Action == "branch" {
 			_, err = top.git("switch", "--create", action.Branch)
@@ -665,7 +918,7 @@ func (m *Manager) Git(id string, action GitAction) (GitStatus, error) {
 		}
 	case "commit":
 		if strings.TrimSpace(action.Title) == "" {
-			return GitStatus{}, fail("the commit needs a message")
+			return fail("the commit needs a message")
 		}
 		if _, err = top.git("add", "--all"); err == nil {
 			_, err = top.git("commit", "--message", strings.TrimSpace(action.Title+"\n\n"+action.Body))
@@ -674,7 +927,7 @@ func (m *Manager) Git(id string, action GitAction) (GitStatus, error) {
 		err = push()
 	case "pull-request":
 		if strings.TrimSpace(action.Title) == "" {
-			return GitStatus{}, fail("the pull request needs a title")
+			return fail("the pull request needs a title")
 		}
 		if err = push(); err != nil {
 			break
@@ -685,33 +938,45 @@ func (m *Manager) Git(id string, action GitAction) (GitStatus, error) {
 		}
 		var output string
 		if output, err = network("gh", arguments...); err == nil {
-			m.setPullRequest(id, output)
+			m.setPullRequest(id, top.name, output)
 		}
 	default:
 		err = fail("unknown Git action")
 	}
 	if err != nil {
-		return GitStatus{}, err
+		return err
 	}
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	if t := m.threads[id]; t != nil && t.Worktree {
-		t.Branch = top.line("symbolic-ref", "--short", "--quiet", "HEAD")
+		branch := top.line("symbolic-ref", "--short", "--quiet", "HEAD")
+		if index := slices.IndexFunc(t.Repos, func(member Repo) bool { return member.Name == top.name }); index >= 0 {
+			t.Repos[index].Branch = branch
+		}
+		if top.name == "" || top.name == t.Repos[0].Name {
+			t.Branch = branch
+		}
 		m.touch(t)
 	}
-	m.mu.Unlock()
-	return tree.status()
+	return nil
 }
 
 // setPullRequest keeps the URL that gh prints last.
-func (m *Manager) setPullRequest(id, output string) {
+func (m *Manager) setPullRequest(id, name, output string) {
 	fields := strings.Fields(output)
 	if len(fields) == 0 || !strings.HasPrefix(fields[len(fields)-1], "https://") {
 		return
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if t := m.threads[id]; t != nil {
-		t.PullRequest = fields[len(fields)-1]
-		m.touch(t)
+	t := m.threads[id]
+	if t == nil {
+		return
 	}
+	if index := slices.IndexFunc(t.Repos, func(member Repo) bool { return member.Name == name }); index >= 0 {
+		t.Repos[index].PullRequest = fields[len(fields)-1]
+	} else {
+		t.PullRequest = fields[len(fields)-1]
+	}
+	m.touch(t)
 }
