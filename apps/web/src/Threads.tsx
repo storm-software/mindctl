@@ -24,6 +24,9 @@ import type {
 import { AgentThreads } from "./components/ui/agent-threads";
 import { BodyText } from "./components/ui/body-text";
 import { Button } from "./components/ui/button";
+import { Folder } from "./components/ui/icons/icons/Folder";
+import { Refresh } from "./components/ui/icons/icons/Refresh";
+import { Search } from "./components/ui/icons/icons/Search";
 import { MarkdownPreview } from "./components/ui/markdown-editor";
 import { PromptMessage } from "./components/ui/prompt-message";
 import { Queue } from "./components/ui/queue";
@@ -398,8 +401,10 @@ export default function Threads({
         </BodyText>
       )}
       <XStack gap="$2xl" alignItems="center" flexWrap="wrap">
-        <BarButton onPress={() => setDialog("projects")}>Projects</BarButton>
-        <BarButton onPress={() => setDialog("search")}>
+        <BarButton icon={<Folder />} onPress={() => setDialog("projects")}>
+          Projects
+        </BarButton>
+        <BarButton icon={<Search />} onPress={() => setDialog("search")}>
           Search messages
         </BarButton>
         {harnesses.length === 0 && (
@@ -408,7 +413,7 @@ export default function Threads({
               Install and sign in to Claude Code, Codex, Cursor or OpenCode on
               the machine that runs mindctl.
             </BodyText>
-            <BarButton onPress={() => void refreshAgents()}>
+            <BarButton icon={<Refresh />} onPress={() => void refreshAgents()}>
               Check again
             </BarButton>
           </>
@@ -682,14 +687,17 @@ export default function Threads({
 }
 
 function BarButton({
+  icon,
   onPress,
   children
 }: {
+  icon: ReactNode;
   onPress: () => void;
   children: ReactNode;
 }) {
   return (
-    <Button variant="outlined" size="sm" flexGrow={0} onPress={onPress}>
+    <Button variant="quaternary" size="sm" flexGrow={0} onPress={onPress}>
+      <Button.Icon>{icon}</Button.Icon>
       <Button.Text>{children}</Button.Text>
     </Button>
   );
