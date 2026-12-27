@@ -278,8 +278,8 @@ again. Setup adds the features of
 already use a plugin named `cache-keeper`, setup keeps yours. Change the
 automatic compaction point for one session with
 `/mindctl-cache-manager autocompact <250k|off|auto>`. The countdown is 30 minutes when
-Mindctl served an OpenAI model; otherwise it is 1 hour on a Claude subscription
-and 5 minutes off one.
+Mindctl served an OpenAI model; otherwise it is the lifetime Claude Code reports,
+1 hour or 5 minutes.
 
 **Codex** has no equivalent of a Claude Code mod, so setup uses a hook, a skill,
 and two settings: `model_auto_compact_token_limit` and `tui.status_line`. Values

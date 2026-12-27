@@ -12,9 +12,7 @@ declare module 'claude-code' {
     'mindctl-cache-manager': {
       touch: CacheTouch | null
       isRunning: boolean
-      turnStartedAt: number | null
       now: number
-      observedTtlMs: number | null
       warnedFor: number | null
       autoOpened: boolean
       handoff: CacheHandoff

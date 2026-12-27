@@ -16,7 +16,7 @@ export type CacheManagerConfig = {
 /** empty: nothing cached yet · running: a turn keeps it warm · cooling: inside the warning window. */
 export type CachePhase = 'empty' | 'running' | 'warm' | 'cooling' | 'cold'
 
-export type TtlSource = 'config' | 'observed' | 'served model' | 'assumed'
+export type TtlSource = 'config' | 'Claude Code' | 'served model' | 'assumed'
 
 export type CacheManagerView = {
   phase: CachePhase

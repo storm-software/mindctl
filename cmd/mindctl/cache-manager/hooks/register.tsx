@@ -16,6 +16,7 @@ import type {
   SessionEndInput,
   SessionRateLimit,
   SessionStartInput,
+  SessionUsage,
   TurnCompleteInput,
   TurnStartInput,
 } from 'claude-code'
@@ -51,10 +52,8 @@ import type { BandChip, CachePhase, CacheManagerConfig, CacheManagerView, TtlSou
 // Session state, held by the host in $.state so it survives hot reloads.
 const touchAtom = atom({ plugin: 'mindctl-cache-manager', key: 'touch' } as const, null)
 const isRunningAtom = atom({ plugin: 'mindctl-cache-manager', key: 'isRunning' } as const, false)
-const turnStartedAtAtom = atom({ plugin: 'mindctl-cache-manager', key: 'turnStartedAt' } as const, null)
 // Written by the ticker so drawings that read it redraw as the countdown moves.
 const nowAtom = atom({ plugin: 'mindctl-cache-manager', key: 'now' } as const, 0)
-const observedTtlAtom = atom({ plugin: 'mindctl-cache-manager', key: 'observedTtlMs' } as const, null)
 // The touch timestamp already warned about, so each cache cycle warns once.
 const warnedForAtom = atom({ plugin: 'mindctl-cache-manager', key: 'warnedFor' } as const, null)
 const autoOpenedAtom = atom({ plugin: 'mindctl-cache-manager', key: 'autoOpened' } as const, false)
@@ -87,19 +86,20 @@ const HANDOFF_PROMPT = [
 
 // ---------------------------------------------------------------- view
 
-/** The TTL in force: the configured one, else what a gap proved, else 1h on a subscription and 5m off one. */
+/** The TTL in force: the configured one, else what Claude Code reports, else 1h on a subscription and 5m off one. */
 async function resolveTtl(
   $: EngineInterface,
   config: CacheManagerConfig,
-  rateLimits: SessionRateLimit[],
+  usage: SessionUsage,
 ): Promise<{ ms: number; source: TtlSource }> {
   if (config.cacheTtl === '1h') return { ms: TTL_1H_MS, source: 'config' }
   if (config.cacheTtl === '5m') return { ms: TTL_5M_MS, source: 'config' }
   // Mindctl may have routed the last turn to another provider, whose cache has its own lifetime.
   if (isOpenAIModel((await read($, touchAtom))?.model)) return { ms: TTL_OPENAI_MS, source: 'served model' }
-  const observed = await read($, observedTtlAtom)
-  if (observed !== null) return { ms: observed, source: 'observed' }
-  return { ms: rateLimits.length > 0 ? TTL_1H_MS : TTL_5M_MS, source: 'assumed' }
+  // The guess below is for versions without promptCache: the gateway hides rate limits, so it says 5m on a subscription too.
+  const reported = usage.promptCache?.ttl
+  if (reported) return { ms: reported === '1h' ? TTL_1H_MS : TTL_5M_MS, source: 'Claude Code' }
+  return { ms: usage.rateLimits.length > 0 ? TTL_1H_MS : TTL_5M_MS, source: 'assumed' }
 }
 
 /** Reads state and the session's usage figures into one view; reading from a render subscribes it. */
@@ -109,7 +109,7 @@ async function computeView($: EngineInterface, config: CacheManagerConfig): Prom
   const usage = await $.session.usage()
   const touch = await read($, touchAtom)
   const isRunning = await read($, isRunningAtom)
-  const ttl = await resolveTtl($, config, usage.rateLimits)
+  const ttl = await resolveTtl($, config, usage)
 
   const contextTokens = usage.context.tokens ?? touch?.contextTokens ?? 0
   const model = touch?.model ?? (await $.session.model())
@@ -311,9 +311,7 @@ export const register: Register = (on: On, options: PluginOptions) => {
   })
 
   on('turn.start', async ($: EngineInterface, e: Frozen<TurnStartInput>, next: Next<'turn.start'>) => {
-    const now = await $.clock.now()
     await update($, isRunningAtom, () => true)
-    await update($, turnStartedAtAtom, () => now)
     void tick($, config)
 
     return next(e)
@@ -322,7 +320,7 @@ export const register: Register = (on: On, options: PluginOptions) => {
   on('turn.complete', async ($: EngineInterface, e: Frozen<TurnCompleteInput>, next: Next<'turn.complete'>) => {
     const result = await next(e)
     const usage = await $.session.usage()
-    const ttl = await resolveTtl($, config, usage.rateLimits)
+    const ttl = await resolveTtl($, config, usage)
     const costUsd = usage.cost?.usd
 
     // Every loop's requests feed the price calibration against the cost ledger.
@@ -337,19 +335,8 @@ export const register: Register = (on: On, options: PluginOptions) => {
 
     const now = await $.clock.now()
     const prev = await read($, touchAtom)
-    const startedAt = await read($, turnStartedAtAtom)
     await update($, isRunningAtom, () => false)
 
-    // A gap between 5m and 1h tells the TTL apart: a 5m cache had to re-write the whole prefix.
-    // Only turns that stayed on Claude count: a turn routed elsewhere re-writes the prefix whatever the TTL.
-    const stayedOnClaude = !isOpenAIModel(prev?.model) && !isOpenAIModel(e.usage?.model)
-    if (e.usage && prev && startedAt !== null && stayedOnClaude && prev.contextTokens > 10_000) {
-      const gap = startedAt - prev.at
-      if (gap > TTL_5M_MS + 30_000 && gap < TTL_1H_MS - MINUTE_MS) {
-        const rewrote = e.usage.cache_creation_input_tokens >= 0.5 * prev.contextTokens
-        await update($, observedTtlAtom, () => (rewrote ? TTL_5M_MS : TTL_1H_MS))
-      }
-    }
     // Only a turn that reached the API refreshes the cache; an early interrupt leaves the old clock.
     if (e.usage) {
       const model = e.usage.model
@@ -381,7 +368,7 @@ export const register: Register = (on: On, options: PluginOptions) => {
     const result = await next(e)
     if (result.skip !== undefined) return result
     if (result.usage) {
-      const ttl = await resolveTtl($, config, (await $.session.usage()).rateLimits)
+      const ttl = await resolveTtl($, config, await $.session.usage())
       const units = weightedUnits(result.usage, ttl.ms)
       await update($, calibrationAtom, (prev: CacheCalibration | null) => (prev ? { ...prev, units: prev.units + units } : prev))
     }
@@ -397,7 +384,6 @@ export const register: Register = (on: On, options: PluginOptions) => {
     if (e.reason === 'clear') {
       await update($, touchAtom, () => null)
       await update($, isRunningAtom, () => false)
-      await update($, turnStartedAtAtom, () => null)
       await update($, warnedForAtom, () => null)
       void tick($, config)
     }

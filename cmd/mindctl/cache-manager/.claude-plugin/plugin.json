@@ -10,7 +10,7 @@
     "cacheTtl": {
       "type": "string",
       "title": "Prompt-cache TTL",
-      "description": "auto: 30m when Mindctl served an OpenAI model; otherwise 1h on a subscription and 5m off one, corrected by what the API actually served after a gap",
+      "description": "auto: 30m when Mindctl served an OpenAI model; otherwise the lifetime Claude Code reports",
       "default": "auto",
       "options": ["auto", "1h", "5m"]
     },
