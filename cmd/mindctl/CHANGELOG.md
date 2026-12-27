@@ -2,6 +2,16 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.85](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.85) (12/27/2026)
+
+### Bug Fixes
+
+- **mindctl:** Let streamed responses finish on shutdown ([f39a4ba](https://github.com/storm-software/mindctl/commit/f39a4ba))
+
+### Features
+
+- **mindctl:** Set up servers over SSH and run threads across repositories ([a9dfff3](https://github.com/storm-software/mindctl/commit/a9dfff3))
+
 ## [0.1.84](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.84) (12/27/2026)
 
 ### Bug Fixes
