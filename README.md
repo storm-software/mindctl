@@ -938,7 +938,8 @@ The same is under **Projects > Add a server over SSH** in the dashboard. The
 router runs your `ssh`, so the destination can be an alias of `~/.ssh/config`.
 It never asks for a password: use a key or an agent, and connect once by hand to
 accept a new host key. The server needs `curl` or `wget`, and Linux with systemd
-or macOS.
+or macOS. A Mac starts the service when its user logs in, so after a restart it
+stays offline until then.
 
 The server connects to `--router`, or to the dashboard's own address, if it can
 reach it. Otherwise the router keeps an SSH tunnel to the server open, so a
