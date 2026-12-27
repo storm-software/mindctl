@@ -139,8 +139,15 @@ func RunRelay(ctx context.Context, path string, handler http.Handler, logf func(
 			wait = time.Second
 		}
 		say(fmt.Sprintf("not connected to %s: %v", relay.Router, err))
-		pause(ctx, wait)
-		wait = min(wait*2, maxRelayWait)
+		for end := time.Now().Add(wait); ctx.Err() == nil && time.Now().Before(end); {
+			pause(ctx, min(relayPoll, time.Until(end)))
+			// A machine that joined again meanwhile connects at once.
+			if now, err := ReadRelay(path); err != nil || now != relay {
+				wait = 0
+				break
+			}
+		}
+		wait = min(max(wait*2, time.Second), maxRelayWait)
 	}
 }
 
