@@ -301,7 +301,7 @@ func (s *Service) streamDecision(ctx context.Context, in Input) (conversation.Tu
 		Features: features, Models: in.Models, MinTier: in.MinTier, MaxTier: in.MaxTier,
 		RequiredProvider:    in.RequiredProvider,
 		ProviderCredentials: in.ProviderCredentials, ProviderAvailability: providerAvailability(in.Models, in.ProviderAvailability, s.providers),
-		Session: session,
+		Session: session, LowConfidenceFloor: fallbackTier(in.SafeFallbackTier),
 	}
 	if in.Request.Model != automaticModel {
 		decisionInput.ModelID, decisionInput.Floor = in.Request.Model, turn.Floor

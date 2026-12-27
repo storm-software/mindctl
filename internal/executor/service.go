@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -236,7 +238,7 @@ func (s *Service) Execute(ctx context.Context, in Input) (Output, error) {
 		Features: features, Models: in.Models, MinTier: in.MinTier, MaxTier: in.MaxTier,
 		RequiredProvider:    in.RequiredProvider,
 		ProviderCredentials: in.ProviderCredentials, ProviderAvailability: availability,
-		Session: session,
+		Session: session, LowConfidenceFloor: fallbackTier(in.SafeFallbackTier),
 	}
 
 	automatic := in.Request.Model == automaticModel
@@ -615,12 +617,13 @@ func providerRequestID(err error) string {
 	return ""
 }
 
+// systemReminder matches context that Claude Code adds to user messages.
+var systemReminder = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>`)
+
+// classifierPrompt returns the user's text, newest first, because the
+// classifier reads only the start of a long prompt. Reminders and instructions
+// blur its scores, so they stand in only when there is no user text.
 func classifierPrompt(request inference.Request, turn conversation.Turn) string {
-	var prompt strings.Builder
-	if request.Instructions != "" {
-		prompt.WriteString(request.Instructions)
-		prompt.WriteByte('\n')
-	}
 	items := turn.Transcript
 	if len(items) == 0 {
 		items = request.Input
@@ -630,11 +633,18 @@ func classifierPrompt(request inference.Request, turn conversation.Turn) string 
 		// judges only the request that opened this turn.
 		items = currentUserTurn(items)
 	}
-	for _, item := range items {
-		if item.Role == "user" && item.Text != "" {
-			prompt.WriteString(item.Text)
-			prompt.WriteByte('\n')
+	var asked, reminders []string
+	for _, item := range slices.Backward(items) {
+		if item.Role != "user" {
+			continue
 		}
+		if text := strings.TrimSpace(systemReminder.ReplaceAllString(item.Text, "")); text != "" {
+			asked = append(asked, text)
+		}
+		reminders = append(reminders, systemReminder.FindAllString(item.Text, -1)...)
 	}
-	return strings.TrimSpace(prompt.String())
+	if len(asked) == 0 {
+		asked = append(reminders, request.Instructions)
+	}
+	return strings.TrimSpace(strings.Join(asked, "\n"))
 }
