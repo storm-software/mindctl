@@ -1354,7 +1354,8 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 	server.RegisterOnShutdown(application.EndStreams)
 	application.RunRelay(logger.Printf)
 
-	return serve(ctx, server, listener, 5*time.Second)
+	// Let streamed responses finish; systemd kills the service after 90 seconds.
+	return serve(ctx, server, listener, 60*time.Second)
 }
 
 func resolveDebug(
