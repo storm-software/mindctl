@@ -343,3 +343,20 @@ func decode(t *testing.T, body string, limit int64) (request inference.Request, 
 func validRequest() *http.Request {
 	return httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"mindctl-auto","input":"hello"}`))
 }
+
+// Codex sends "detail" with every image it attaches; refusing it refused the image.
+func TestDecodeResponseRequestKeepsImageDetail(t *testing.T) {
+	got, _, err := decode(t, `{"model":"mindctl-auto","input":[{"type":"message","role":"user","content":[
+  {"type":"input_image","image_url":"data:image/jpeg;base64,AA==","detail":"high"},
+  {"type":"input_image","image_url":"data:image/jpeg;base64,AA=="}
+]}]}`, 1<<20)
+	if err != nil || len(got.Input) != 1 || len(got.Input[0].Content) != 2 {
+		t.Fatalf("request=%+v err=%v", got, err)
+	}
+	if first, second := got.Input[0].Content[0], got.Input[0].Content[1]; first.ImageDetail != "high" || second.ImageDetail != "" {
+		t.Fatalf("content=%+v", got.Input[0].Content)
+	}
+	if _, _, err := decode(t, `{"model":"mindctl-auto","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"x","detail":"high"}]}]}`, 1<<20); err == nil {
+		t.Fatal("detail on a text part was accepted")
+	}
+}

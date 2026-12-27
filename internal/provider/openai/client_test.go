@@ -879,3 +879,28 @@ func TestAdaptersNeverForwardSessionKey(t *testing.T) {
 		}
 	}
 }
+
+func TestResponseInputSendsImageDetailOnlyWhenGiven(t *testing.T) {
+	encoded, err := json.Marshal(toResponseInput(inference.Item{
+		Type: "message", Role: "user",
+		Content: []inference.ContentPart{
+			{Type: "input_image", ImageURL: json.RawMessage(`"data:image/jpeg;base64,AA=="`), ImageDetail: "high"},
+			{Type: "input_image", ImageURL: json.RawMessage(`"data:image/jpeg;base64,AA=="`)},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire struct {
+		Content []map[string]any `json:"content"`
+	}
+	if err := json.Unmarshal(encoded, &wire); err != nil {
+		t.Fatal(err)
+	}
+	if wire.Content[0]["detail"] != "high" || wire.Content[0]["image_url"] != "data:image/jpeg;base64,AA==" {
+		t.Fatalf("content=%v", wire.Content[0])
+	}
+	if _, present := wire.Content[1]["detail"]; present {
+		t.Fatalf("content=%v", wire.Content[1])
+	}
+}
