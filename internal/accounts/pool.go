@@ -383,7 +383,7 @@ func chatGPTAccountID(accessToken string) string {
 
 // WriteAuthFile stores one account and its secret as a private JSON file.
 func WriteAuthFile(dir string, account Account, secret Secret) (string, error) {
-	if account.ID == "" || strings.Contains(account.ID, "/") || account.ID == "." || account.ID == ".." {
+	if account.ID == "" || strings.ContainsAny(account.ID, `/\`) || account.ID == "." || account.ID == ".." {
 		return "", errors.New("accounts: invalid account id")
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
