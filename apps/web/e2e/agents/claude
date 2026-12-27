@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // A stand-in for Claude Code in the browser tests. It speaks just enough of the
 // stream-json protocol, and picks what to do by a word in the message.
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -100,7 +101,11 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (frame.type === "user") {
     say({ type: "system", subtype: "init", session_id: "native" });
     const text = frame.message.content.at(-1).text;
-    if (text.includes("build")) {
+    if (text.startsWith("run ")) {
+      const done = spawnSync("sh", ["-c", text.slice(4)], { encoding: "utf8" });
+      answer(`${done.stdout}${done.stderr}exit ${done.status}`);
+      end();
+    } else if (text.includes("build")) {
       const input = { command: "make build" };
       say({
         type: "assistant",
