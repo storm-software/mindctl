@@ -27,3 +27,11 @@ The router's cutoffs are in `internal/classifier/laya/types.go`. Run this again 
 **The router's rule uses weaker models than always choosing T4, and picks too weak a model more often.** Its lower loss comes mostly from easy requests. The 95% range of the improvement over always T4, -0.66 to +0.01, just includes zero. Using all tiers is clearly better (-1.07 to -0.14), but costs more on hard requests and has not been checked against real ones.
 
 The set is small and made up, and the expected tiers were chosen by hand.
+
+## Real requests
+
+A check on 65 real requests from one coding-agent user, 2026-12-27, saving scores only:
+
+- **Most requests in this set are far shorter than real ones.** They are mostly 9 to 23 words. The first message of a real conversation had a median of about 400 words, and later messages 9.
+- 38 of the 39 real requests over 400 bytes were rated T4. More than half of the first messages took longer than the 10-second limit on a busy laptop. The router now sends text that long to T4 without asking.
+- Nobody has judged which tier the real requests needed, so this does not show whether the cutoffs are right.

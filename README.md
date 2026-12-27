@@ -1130,10 +1130,15 @@ an older sidecar rejects the router's requests, which then use
 `safe_fallback_tier`. A classification that takes longer than `timeout`
 (10 seconds by default) does too.
 
+Text over 400 bytes, about 60 words, goes straight to T4 without a rating. The
+model rated almost all such text T4 anyway, and often took longer than the time
+limit.
+
 By default the router asks only for the tier. Setting any `*_floors` rule or a
-model's `task_success_priors` makes it ask five more questions, which takes about
-five times as long, so allow a longer `timeout` as well. See
-[`evals/classifier`](evals/classifier/) for how accurate the ratings are.
+model's `task_success_priors` makes it rate text of any length and ask five more
+questions, which takes about five times as long, so allow a longer `timeout` as
+well. See [`evals/classifier`](evals/classifier/) for how accurate the ratings
+are.
 
 For an operator-managed sidecar, point the same `classifier:` configuration at
 an absolute HTTPS endpoint instead. It must implement the documented

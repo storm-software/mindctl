@@ -23,6 +23,10 @@ const (
 	initialBackoff       = 25 * time.Millisecond
 	maximumBackoff       = time.Second
 	maximumResponseBytes = 1 << 20
+	// longPrompt is the size in bytes, about 60 words, above which the model
+	// rated almost every real request T4, often after the time limit. Those
+	// go to T4 without asking.
+	longPrompt = 400
 )
 
 type Client struct {
@@ -51,6 +55,9 @@ func NewClient(cfg config.ClassifierConfig, token string, httpClient *http.Clien
 func (c *Client) Classify(parent context.Context, input classifier.Input) (domain.ClassifierJudgment, error) {
 	if c.config.Timeout <= 0 || c.config.MaxRetries < 0 || strings.TrimSpace(c.config.Endpoint) == "" || c.token == "" {
 		return domain.ClassifierJudgment{}, classifier.ErrUnavailable
+	}
+	if c.TierOnly && len(input.Prompt) > longPrompt {
+		return domain.ClassifierJudgment{MinimumTier: domain.T4, TaskType: domain.TaskUnknown, Classifier: "laya"}, nil
 	}
 	wire := request{SchemaVersion: schemaVersion, State: input}
 	if c.TierOnly {

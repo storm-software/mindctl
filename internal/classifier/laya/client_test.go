@@ -73,6 +73,34 @@ func TestTierOnlyAsksForAndAcceptsTheTierAlone(t *testing.T) {
 	}
 }
 
+func TestLongPromptIsT4WithoutAsking(t *testing.T) {
+	asked := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked++
+		_, _ = io.WriteString(w, validResponse)
+	}))
+	defer server.Close()
+	client := NewClient(config.ClassifierConfig{Endpoint: server.URL, Timeout: time.Second}, "secret", nil)
+	classify := func(size int) domain.ClassifierJudgment {
+		got, err := client.Classify(context.Background(), classifier.Input{Prompt: strings.Repeat("x", size)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	// Settings that read the other answers still need them.
+	if got := classify(longPrompt + 1); asked != 1 || got.TaskType != domain.TaskCoding {
+		t.Fatalf("asked=%d judgment=%+v", asked, got)
+	}
+	client.TierOnly = true
+	if classify(longPrompt); asked != 2 {
+		t.Fatalf("asked=%d; want a prompt at the limit classified", asked)
+	}
+	if got := classify(longPrompt + 1); asked != 2 || got.MinimumTier != domain.T4 {
+		t.Fatalf("asked=%d judgment=%+v; want T4 without asking", asked, got)
+	}
+}
+
 func TestTierFromMean(t *testing.T) {
 	for _, tc := range []struct {
 		low, high domain.Tier
