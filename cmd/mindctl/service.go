@@ -134,10 +134,21 @@ func firstNonEmptyLine(text, otherwise string) string {
 	return otherwise
 }
 
-func launchDomains() []string {
+// launchDomain is where launchd runs an agent, and the session type that its
+// file must name to run there.
+type launchDomain struct{ name, session string }
+
+func launchDomains() []launchDomain {
 	uid := strconv.Itoa(os.Getuid())
-	// A Mac that is reached over SSH only has no gui domain.
-	return []string{"gui/" + uid, "user/" + uid}
+	// The desktop session has the user's keychain, where agents may keep their
+	// logins. A Mac that is reached over SSH only has no such session.
+	return []launchDomain{{"gui/" + uid, "Aqua"}, {"user/" + uid, "Background"}}
+}
+
+func stopLaunchAgent() {
+	for _, domain := range launchDomains() {
+		_ = exec.Command("launchctl", "bootout", domain.name+"/"+launchLabel).Run()
+	}
 }
 
 func installService(out io.Writer) error {
@@ -191,7 +202,8 @@ func installService(out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		plist := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+		plist := func(session string) []byte {
+			return fmt.Appendf(nil, `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>%s</string>
@@ -199,17 +211,19 @@ func installService(out io.Writer) error {
 <key>EnvironmentVariables</key><dict>%s</dict>
 <key>RunAtLoad</key><true/>
 <key>KeepAlive</key><true/>
+<key>LimitLoadToSessionType</key><string>%s</string>
 <key>StandardErrorPath</key><string>%s</string>
 </dict></plist>
-`, launchLabel, html.EscapeString(executable), variables, html.EscapeString(filepath.Join(home, "Library", "Logs", "mindctl.log")))
-		// The file holds the secrets.
-		if err := os.WriteFile(path, []byte(plist), 0o600); err != nil {
-			return err
+`, launchLabel, html.EscapeString(executable), variables, session, html.EscapeString(filepath.Join(home, "Library", "Logs", "mindctl.log")))
 		}
+		stopLaunchAgent()
 		var output []byte
 		for _, domain := range launchDomains() {
-			_ = exec.Command("launchctl", "bootout", domain+"/"+launchLabel).Run()
-			if output, err = exec.Command("launchctl", "bootstrap", domain, path).CombinedOutput(); err == nil {
+			// The file holds the secrets.
+			if err := os.WriteFile(path, plist(domain.session), 0o600); err != nil {
+				return err
+			}
+			if output, err = exec.Command("launchctl", "bootstrap", domain.name, path).CombinedOutput(); err == nil {
 				break
 			}
 		}
@@ -233,9 +247,7 @@ func uninstallService(out io.Writer) error {
 	if runtime.GOOS == "linux" {
 		_ = systemctl("disable", "--now", systemdUnit)
 	} else {
-		for _, domain := range launchDomains() {
-			_ = exec.Command("launchctl", "bootout", domain+"/"+launchLabel).Run()
-		}
+		stopLaunchAgent()
 	}
 	if err := os.Remove(path); err != nil {
 		return err

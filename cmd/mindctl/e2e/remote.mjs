@@ -189,6 +189,8 @@ function addUser() {
   } else {
     sudo("useradd", "--create-home", "--shell", "/bin/bash", USER);
     sudo("systemctl", "start", "ssh");
+    // The runner's image points every user at the runner's own folder.
+    sudo("sed", "-i", "/^XDG_CONFIG_HOME=/d", "/etc/environment");
   }
   const key = join(work, "key");
   run("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key]);
