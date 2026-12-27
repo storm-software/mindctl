@@ -36,6 +36,11 @@ type Device struct {
 	Token     []byte    `json:"token"`
 	Enabled   bool      `json:"enabled"`
 	CreatedAt time.Time `json:"createdAt"`
+	// SSH is the destination of a server that was set up over SSH. Port is
+	// the port on it that leads to this router through an SSH tunnel, or
+	// zero for a server that reaches the router itself.
+	SSH  string `json:"ssh,omitempty"`
+	Port int    `json:"port,omitempty"`
 }
 
 // DeviceView is a machine as clients see it.
@@ -45,6 +50,17 @@ type DeviceView struct {
 	// Status is online, connecting or offline.
 	Status string `json:"status"`
 	Relay  bool   `json:"relay"`
+	// SSH is the destination of a server that was set up over SSH.
+	SSH string `json:"ssh,omitempty"`
+}
+
+// serverPairing is the code of a server that is being set up over SSH, and
+// the machine that joined with it.
+type serverPairing struct {
+	Pairing
+	ssh    string
+	port   int
+	device string
 }
 
 // Pairing is a code that lets one machine join.
@@ -87,15 +103,23 @@ func (m *Manager) Pair(code, name string) (id, token string, err error) {
 		return "", "", fail("the machine needs a name of at most 100 characters")
 	}
 	m.mu.Lock()
-	valid := m.pairing.Code != "" && time.Now().Before(m.pairing.ExpiresAt) &&
-		subtle.ConstantTimeCompare([]byte(plainCode(code)), []byte(plainCode(m.pairing.Code))) == 1
-	if !valid || m.closed {
+	matches := func(pairing Pairing) bool {
+		return pairing.Code != "" && time.Now().Before(pairing.ExpiresAt) &&
+			subtle.ConstantTimeCompare([]byte(plainCode(code)), []byte(plainCode(pairing.Code))) == 1
+	}
+	server := matches(m.setup.Pairing)
+	if !(server || matches(m.pairing)) || m.closed {
 		m.mu.Unlock()
 		return "", "", errPairing
 	}
-	m.pairing = Pairing{}
 	token = rand.Text() + rand.Text()
 	device := &Device{ID: rand.Text(), Name: name, Token: hash(token), Enabled: true, CreatedAt: time.Now().UTC()}
+	if server {
+		device.SSH, device.Port = m.setup.ssh, m.setup.port
+		m.setup.Pairing, m.setup.device = Pairing{}, device.ID
+	} else {
+		m.pairing = Pairing{}
+	}
 	m.devices[device.ID] = device
 	m.expect(device)
 	m.mu.Unlock()
@@ -128,7 +152,7 @@ func (m *Manager) deviceView(device *Device) DeviceView {
 	case device.Enabled && time.Now().Before(m.expected[device.ID]):
 		status = "connecting"
 	}
-	return DeviceView{ID: device.ID, Name: device.Name, Status: status, Relay: true}
+	return DeviceView{ID: device.ID, Name: device.Name, Status: status, Relay: true, SSH: device.SSH}
 }
 
 func (m *Manager) deviceList() []DeviceView {
@@ -144,6 +168,13 @@ func (m *Manager) deviceList() []DeviceView {
 		views = append(views, m.deviceView(device))
 	}
 	return views
+}
+
+// Devices lists this machine and those that joined it.
+func (m *Manager) Devices() []DeviceView {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.deviceList()
 }
 
 // DeviceChanges are the parts of a machine a client can set.
@@ -174,6 +205,7 @@ func (m *Manager) UpdateDevice(id string, changes DeviceChanges) error {
 			link = m.links[id]
 			m.unlink(id)
 		}
+		m.tunnel(device)
 	}
 	m.touchDevice(device)
 	m.mu.Unlock()
@@ -188,7 +220,9 @@ func (m *Manager) DeleteDevice(id string) error {
 		m.mu.Unlock()
 		return errNoDevice
 	}
-	link := m.links[id]
+	link, device := m.links[id], m.devices[id]
+	device.Enabled = false
+	m.tunnel(device)
 	delete(m.devices, id)
 	delete(m.expected, id)
 	m.unlink(id)
@@ -196,6 +230,9 @@ func (m *Manager) DeleteDevice(id string) error {
 	m.publish("", map[string]any{"type": "deviceDeleted", "id": id})
 	m.mu.Unlock()
 	link.Close()
+	if device.SSH != "" {
+		m.leave(device.SSH)
+	}
 	return m.flush()
 }
 

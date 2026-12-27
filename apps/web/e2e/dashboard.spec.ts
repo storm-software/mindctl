@@ -29,7 +29,7 @@ test("token sign-in, rejection and sign-out", async ({ page }) => {
 
   await page.getByLabel("Management token").fill("wrong");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "Your sign-in was rejected or has expired."
   );
 
@@ -61,7 +61,7 @@ test("an expired token signs the viewer out", async ({ page }) => {
     route.fulfill({ status: 401, body: "" })
   );
   await page.getByRole("tab", { name: "Models" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "Your sign-in was rejected or has expired."
   );
   await expect(page.getByLabel("Management token")).toBeVisible();

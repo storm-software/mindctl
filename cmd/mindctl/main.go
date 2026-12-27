@@ -148,6 +148,7 @@ func newRootCommand(ctx context.Context, stdout, stderr io.Writer) *cobra.Comman
 	}
 	serve.Flags().StringVar(&homeJWT, "home-jwt", "", "delegate named-model accounts to Home using this bootstrap JWT")
 	serve.Flags().BoolVar(&homeDisableCluster, "home-disable-cluster-discovery", false, "skip Home cluster discovery")
+	serve.AddCommand(newServiceCommand())
 	root.AddCommand(serve)
 
 	root.SetOut(stdout)
@@ -183,6 +184,8 @@ func newRootCommand(ctx context.Context, stdout, stderr io.Writer) *cobra.Comman
 		newDiscoverCommand(),
 		newDashboardCommand(ctx, stderr),
 		newRelayCommand(ctx),
+		newRemoteCommand(ctx, settings),
+		newThreadCommand(ctx, settings),
 	)
 
 	return root
@@ -1292,6 +1295,7 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 		return err
 	}
 
+	cfg.Version = version
 	application, err := app.New(ctx, cfg)
 	if err != nil {
 		return err
@@ -1352,6 +1356,7 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 		ErrorLog: log.New(io.Discard, "", 0),
 	}
 	server.RegisterOnShutdown(application.EndStreams)
+	application.Listening(listener.Addr().String())
 	application.RunRelay(logger.Printf)
 
 	// Let streamed responses finish; systemd kills the service after 90 seconds.

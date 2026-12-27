@@ -1,6 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { MACHINE } from "../playwright.config";
@@ -11,19 +17,23 @@ const TOKEN = "e2e-management-token";
 test.describe.configure({ mode: "parallel" });
 
 /** Signs in and adds a new repository as the project; returns its folder. */
-async function start(page: Page) {
+/** Adds a project: a repository, or a folder of the repositories named. */
+async function start(page: Page, repos = [""]) {
   const folder = mkdtempSync(join(tmpdir(), "mindctl-e2e-"));
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", folder, ...args], {
-      // The fixture must not depend on the developer's settings.
-      env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" }
-    });
-  git("init", "-q", "-b", "main");
-  git("config", "user.name", "E2E");
-  git("config", "user.email", "e2e@example.com");
-  writeFileSync(join(folder, "readme.md"), "hello\n");
-  git("add", ".");
-  git("commit", "-qm", "first");
+  for (const name of repos) {
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", join(folder, name), ...args], {
+        // The fixture must not depend on the developer's settings.
+        env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" }
+      });
+    mkdirSync(join(folder, name), { recursive: true });
+    git("init", "-q", "-b", "main");
+    git("config", "user.name", "E2E");
+    git("config", "user.email", "e2e@example.com");
+    writeFileSync(join(folder, name, "readme.md"), "hello\n");
+    git("add", ".");
+    git("commit", "-qm", "first");
+  }
 
   await signIn(page);
   // Tests share the router, so the first one starts without any project.
@@ -53,7 +63,9 @@ async function pickProject(page: Page, folder: string) {
 
 /** The message box of the new thread page or of the open thread. */
 const box = (page: Page) =>
-  page.getByPlaceholder(/^(Describe a task|Ask for anything|Queue a message)/);
+  page.getByPlaceholder(
+    /^(Describe a task|Ask for anything|Queue another message)/
+  );
 
 /** Types key by key, which is what opens the completions. */
 async function type(page: Page, text: string) {
@@ -407,6 +419,10 @@ test("a scheduled task", async ({ page }) => {
   await page.getByRole("button", { name: "Scheduled tasks" }).click();
   await page.getByRole("button", { name: "New task" }).click();
   const dialog = page.getByRole("dialog");
+  // A template fills the form, and what it filled can be changed.
+  await dialog.getByRole("button", { name: "Triage new issues" }).click();
+  await expect(dialog.getByLabel("Name")).toHaveValue("Triage new issues");
+  await expect(dialog.getByLabel(/Prompt/)).toHaveValue(/gh issue list/);
   const name = `Triage ${basename(folder)}`;
   await dialog.getByLabel("Name").fill(name);
   await dialog.getByLabel(/Prompt/).fill("look at new issues");
@@ -422,6 +438,34 @@ test("a scheduled task", async ({ page }) => {
   await expect(
     transcript(page).getByText("You said: look at new issues")
   ).toBeVisible();
+});
+
+test("a thread across the repositories of a folder", async ({ page }) => {
+  const folder = await start(page, ["api", "web", "infra"]);
+  const repos = page.getByRole("group", { name: "Repos" });
+  await repos.getByRole("button", { name: "infra" }).click();
+  await page.getByRole("button", { name: /^Work in\b/ }).click();
+  await page.getByText("New worktree", { exact: true }).last().click();
+  await send(page, "write here");
+  await expect(
+    transcript(page).getByText("You said: write here", { exact: true })
+  ).toBeVisible();
+  const thread = new URL(page.url()).hash.replace("#", "");
+  const state = await page.request.get(`/v8/management/control/${thread}/git`, {
+    headers: { Authorization: `Bearer ${TOKEN}` }
+  });
+  expect((await state.json()).repository).toBe(true);
+  // Each picked repository has a worktree on the thread's branch.
+  const worktrees = (name: string) =>
+    execFileSync("git", ["-C", join(folder, name), "worktree", "list"])
+      .toString()
+      .trim()
+      .split("\n");
+  expect(worktrees("api")).toHaveLength(2);
+  expect(worktrees("web")).toHaveLength(2);
+  expect(worktrees("infra")).toHaveLength(1);
+  const task = worktrees("api")[1]!.split(/\s+/)[0]!;
+  expect(existsSync(join(task, "..", "web", "readme.md"))).toBe(true);
 });
 
 test("another machine joins, and its threads run from here", async ({
@@ -481,4 +525,86 @@ test("another machine joins, and its threads run from here", async ({
   await projects.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Devices" }).click();
   await expect(laptop).toHaveCount(0);
+});
+
+test("review notes, pull request feedback, another agent, and a server", async ({
+  page
+}) => {
+  test.slow(); // It goes through several turns and two threads.
+  const violations = watchPolicy(page);
+  const folder = await start(page);
+  // A remote makes the thread look for its pull request, which gh "has".
+  const remote = mkdtempSync(join(tmpdir(), "mindctl-e2e-remote-"));
+  execFileSync("git", ["init", "-q", "--bare", remote]);
+  execFileSync("git", ["-C", folder, "remote", "add", "origin", remote]);
+  await send(page, "write a file");
+  const log = transcript(page);
+  await expect(log.getByText("You said: write a file")).toBeVisible();
+  const threads = page.getByRole("navigation", { name: "Threads" });
+  const menu = async (item: string) => {
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // The end of a turn redraws the menu, so open it after that.
+    await expect(threads.getByText("Working", { exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "More for this thread" }).click();
+    await page.getByRole("button", { name: item, exact: true }).click();
+  };
+
+  // Notes on changed lines reach the agent as one message.
+  await menu("Review changes");
+  const review = page.getByRole("dialog");
+  await review
+    .getByRole("button", { name: "Add a note on written.txt line 1" })
+    .click();
+  await review.getByLabel("Note on written.txt:1").fill("Name it better");
+  await review.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(review.getByRole("note")).toHaveText("Name it better");
+  await page.screenshot({ path: test.info().outputPath("review.png") });
+  await review.getByRole("button", { name: "Send 1 note" }).click();
+  await expect(
+    log.getByText(
+      /You said: Here are my notes[\s\S]*written\.txt:1[\s\S]*Name it better/
+    )
+  ).toBeVisible();
+
+  // The pull request's state shows, and its failing checks go to the agent.
+  const pull = page.getByRole("link", { name: /^Pull request:/ });
+  await expect(pull).toHaveText("Pull request: 1 failing · changes requested");
+  await expect(pull).toHaveAttribute(
+    "href",
+    "https://github.com/acme/app/pull/7"
+  );
+  await menu("Fix failing checks");
+  await expect(
+    log.getByText(
+      /You said: These checks fail[\s\S]*lint[\s\S]*unused variable x/
+    )
+  ).toBeVisible();
+  await menu("Address review feedback");
+  await expect(
+    log.getByText(
+      /You said: Address this review feedback[\s\S]*Rename it[\s\S]*readme\.md:1/
+    )
+  ).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("pull-request.png") });
+
+  // The same task goes to another agent, in a thread of its own.
+  await menu("Try with another agent");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Codex", exact: true })
+    .click();
+  const list = page.getByRole("navigation", { name: "Threads" });
+  await expect(list.getByText("write a file")).toHaveCount(2);
+
+  // A server that refuses the router's key says so.
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Add a server over SSH" }).click();
+  await dialog.getByLabel("SSH destination").fill("nobody@server.invalid");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(
+    dialog.getByText(/Permission denied \(publickey\)/)
+  ).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("server.png") });
+  expect(violations).toEqual([]);
 });

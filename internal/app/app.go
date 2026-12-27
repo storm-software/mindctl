@@ -203,7 +203,8 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		Models: a.catalog, Floor: domain.T0, MinTier: &a.minTier, MaxTier: &a.maxTier,
 		ProviderCredentials: a.providerCredentials, ProviderAvailability: a.providerAvailability,
 	})
-	if len(eligible) == 0 {
+	// A machine that only runs agents for another router needs no models.
+	if len(eligible) == 0 && (routing || !cfg.Management.Control.Enabled) {
 		return nil, errors.New("at least one enabled model with a usable provider is required")
 	}
 	providers, err := configuredProviders(cfg.Providers, getenv, a.httpClient)
@@ -411,6 +412,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		if a.control != nil {
 			a.relay.handler = management.RelayHandler()
 			mux.Handle("/v8/relay/", api.Relay(a.control))
+			mux.Handle("/v8/agent/", api.Agent(a.control))
 		}
 		// Validate has rejected malformed origins; ParseOrigin canonicalizes
 		// them to the form browsers send.
@@ -594,6 +596,14 @@ func (a *App) Handler() http.Handler { return a.handler }
 // CompressionError reports why enabled compression failed to start, if it did.
 func (a *App) CompressionError() error { return a.compressionErr }
 
+// Listening tells harness control where the router listens, which agents
+// need to start workers. The configured address may leave the port open.
+func (a *App) Listening(address string) {
+	if a.control != nil {
+		a.control.SetListen(address)
+	}
+}
+
 // RunRelay keeps this machine connected to the router it joined with
 // `mindctl relay join`, now or later. It does nothing without harness control.
 func (a *App) RunRelay(logf func(string, ...any)) {
@@ -637,8 +647,13 @@ func newControl(store *sqlite.DB, cfg config.Config) (manager *control.Manager, 
 		secrets = append(secrets, name)
 	}
 	secrets = slices.DeleteFunc(secrets, func(name string) bool { return name == cfg.ClientAuth.TokenEnv })
+	agents := []control.ACPAgent{}
+	for _, harness := range cfg.Management.Control.Harnesses {
+		agents = append(agents, control.ACPAgent{ID: harness.ID, Name: harness.Name, Command: harness.Command, Args: harness.Args})
+	}
 	manager, err = control.New(control.Options{
 		Store: store, Dir: dir, Name: name, Environ: os.Environ(), Secrets: secrets,
+		Listen: cfg.Listen, Version: cfg.Version, Agents: agents,
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("start harness control: %w", err)

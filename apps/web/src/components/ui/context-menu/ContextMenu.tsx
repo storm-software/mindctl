@@ -23,6 +23,7 @@ import {
   isWeb,
   styled,
   Theme,
+  useEvent,
   useMedia,
   useThemeName,
   View,
@@ -74,6 +75,37 @@ const CONTEXT_MENU_STYLES = `
   content: "";
   flex: 0 0 var(--context-menu-indicator-width);
   margin-left: auto;
+}
+
+/* Without separators, a list at the menu's top or bottom edge takes over the
+   menu's padding there (\`--context-menu-edge\`, unset in a sheet), and its
+   first or last item's highlight and hover area fill it. An item under a group
+   heading isn't at the edge. The negative margins stretch the highlight, which
+   is absolutely positioned. */
+[data-context-menu-content] > style:first-child + [data-context-menu-scroll-view] {
+  margin-top: calc(-1 * var(--context-menu-edge, 0px));
+}
+
+[data-context-menu-content] > [data-context-menu-scroll-view]:last-child {
+  margin-bottom: calc(-1 * var(--context-menu-edge, 0px));
+}
+
+[data-context-menu-content] > style:first-child + [data-context-menu-scroll-view] [data-context-menu-list] {
+  padding-top: var(--context-menu-edge, 0px);
+}
+
+[data-context-menu-content] > [data-context-menu-scroll-view]:last-child [data-context-menu-list] {
+  padding-bottom: var(--context-menu-edge, 0px);
+}
+
+[data-context-menu-content] > style:first-child + [data-context-menu-scroll-view] [data-context-menu-item]:first-child:not([data-context-menu-list] :not(:first-child) *) > [data-context-menu-item-background] {
+  margin-top: calc(-1 * var(--context-menu-edge, 0px));
+  pointer-events: auto !important;
+}
+
+[data-context-menu-content] > [data-context-menu-scroll-view]:last-child [data-context-menu-item]:last-child:not([data-context-menu-list] :not(:last-child) *) > [data-context-menu-item-background] {
+  margin-bottom: calc(-1 * var(--context-menu-edge, 0px));
+  pointer-events: auto !important;
 }
 `;
 
@@ -138,7 +170,9 @@ const ContextMenuItemStateContext = createContext({
   inactive: false,
   disabled: false,
   highlighted: false,
-  themed: false
+  themed: false,
+  // Presses the item. The text's tooltip trigger takes a press on it.
+  press: (_event: any) => {}
 });
 
 export interface ContextMenuExtraProps {
@@ -252,7 +286,12 @@ const ContextMenuContent = ({
       // Without separators, item highlights run edge to edge.
       paddingHorizontal={separator ? contentHorizontalPadding : 0}
       // ...so clip them to the menu's rounded border.
-      {...(!separator && { overflow: "hidden" })}
+      {...(!separator && {
+        overflow: "hidden",
+        style: {
+          "--context-menu-edge": `var(--t-space-${contentVerticalPadding})`
+        } as object
+      })}
       paddingVertical={contentVerticalPadding}
       {...props}>
       {/* Adapted to a sheet, only the children render, so they carry the
@@ -315,6 +354,7 @@ const ContextMenuScrollView = ({
 
   return (
     <Popover.Content.ScrollView
+      data-context-menu-scroll-view
       size="lg"
       maxHeight="47xl"
       flexShrink={1}
@@ -329,7 +369,9 @@ const ContextMenuScrollView = ({
         setContentHeight(height);
         onContentSizeChange?.(width, height);
       }}>
-      <View width="100%">{children}</View>
+      <View width="100%" data-context-menu-list>
+        {children}
+      </View>
     </Popover.Content.ScrollView>
   );
 };
@@ -624,9 +666,23 @@ const ContextMenuItem = ({
   // expand inline: a submenu popover would fight the sheet's focus trap.
   const inline = Boolean((useMedia() as Record<string, boolean>)["max-sm"]);
 
+  const press = useEvent((event: any) => {
+    if (disabled) {
+      return;
+    }
+
+    onPress?.(event);
+    if (hasItems) {
+      setOpen(inline ? !open : true);
+    }
+    if (value !== undefined) {
+      onValueChange?.(value);
+    }
+  });
+
   const itemState = useMemo(
-    () => ({ selected, inactive, disabled, highlighted, themed }),
-    [selected, inactive, disabled, highlighted, themed]
+    () => ({ selected, inactive, disabled, highlighted, themed, press }),
+    [selected, inactive, disabled, highlighted, themed, press]
   );
 
   const frame = (
@@ -643,19 +699,7 @@ const ContextMenuItem = ({
       size={size}
       disabled={disabled}
       {...props}
-      onPress={event => {
-        if (disabled) {
-          return;
-        }
-
-        onPress?.(event);
-        if (hasItems) {
-          setOpen(inline ? !open : true);
-        }
-        if (value !== undefined) {
-          onValueChange?.(value);
-        }
-      }}
+      onPress={press}
       onKeyDown={(event: any) => {
         onKeyDown?.(event);
         if (hasItems && event.key === "ArrowRight") {
@@ -667,6 +711,7 @@ const ContextMenuItem = ({
         }
       }}>
       <ContextMenuItemBackground
+        data-context-menu-item-background
         size={size}
         highlighted={highlighted}
         disabled={disabled}
@@ -852,7 +897,17 @@ const ContextMenuItemText = (props: GetProps<typeof BodyText>): JSX.Element => {
   // otherwise mount a tooltip per item.
   return truncated ? (
     <Tooltip groupId="context-menu-item">
-      <Tooltip.Trigger asChild={true}>{content}</Tooltip.Trigger>
+      {/* A trigger takes the press, so the item under it never saw one and
+          an item with cut-off text could not be chosen. */}
+      <Tooltip.Trigger
+        asChild={true}
+        disablePressTrigger={true}
+        onPress={event => {
+          event.stopPropagation();
+          itemState.press(event);
+        }}>
+        {content}
+      </Tooltip.Trigger>
       <Tooltip.Content maxWidth="30xl">
         <View paddingVertical="2xl" paddingHorizontal="3xl">
           <BodyText>{props.children}</BodyText>

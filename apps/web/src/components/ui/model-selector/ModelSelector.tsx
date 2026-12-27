@@ -9,7 +9,7 @@ import type {
 } from "../context-menu";
 import { ContextMenu, getContextMenuSize } from "../context-menu";
 import { EyebrowText } from "../eyebrow-text";
-import { ChevronDown } from "../icons";
+import { ChevronDown, ThemeableIcon } from "../icons";
 import type { GetProps, TamaguiElement, ViewProps } from "@tamagui/core";
 import { View, withStaticProperties } from "@tamagui/core";
 import { useControllableState } from "@tamagui/use-controllable-state";
@@ -20,6 +20,36 @@ type ModelSelectorSize = NonNullable<ContextMenuProps["size"]>;
 
 // The menu's size, so group headings line up with the item text.
 const ModelSelectorSizeContext = createContext<ModelSelectorSize>("md");
+
+// The selected option, for the descriptions' colors. `null` on the filled menus,
+// where item text doesn't change color with its state.
+const ModelSelectorValueContext = createContext<string | null | undefined>(
+  undefined
+);
+
+// An item's description in each state: the `subtle` shades, as its name takes
+// the `primary` ones.
+const getDescriptionColor = (
+  selectedValue: string | null | undefined,
+  { value, disabled, highlighted, theme }: ContextMenuItemProps
+) => {
+  if (selectedValue === null) {
+    return "subtle";
+  }
+  if (disabled) {
+    return "subtle-disabled";
+  }
+  if (value !== undefined && value === selectedValue) {
+    return "subtle-active";
+  }
+  if (highlighted) {
+    return "subtle-hovered";
+  }
+
+  return selectedValue && !theme
+    ? "subtle-inactive group-hover/item:subtle-hovered group-focus-visible/item:subtle-hovered"
+    : "subtle group-hover/item:subtle-hovered group-focus-visible/item:subtle-hovered";
+};
 
 export type ModelSelectorProps = Omit<
   ContextMenuProps,
@@ -62,17 +92,24 @@ const ModelSelectorRoot = ({
 
   return (
     <ModelSelectorSizeContext value={size}>
-      <ContextMenu
-        size={size}
-        separator={separator}
-        {...props}
-        open={open}
-        onOpenChange={(next: boolean) => setOpen(next)}
-        onValueChange={(value: string) => {
-          setOpen(false);
-          onValueChange?.(value);
-        }}
-      />
+      <ModelSelectorValueContext
+        value={
+          props.variant === "primary" || props.variant === "secondary"
+            ? null
+            : props.value
+        }>
+        <ContextMenu
+          size={size}
+          separator={separator}
+          {...props}
+          open={open}
+          onOpenChange={(next: boolean) => setOpen(next)}
+          onValueChange={(value: string) => {
+            setOpen(false);
+            onValueChange?.(value);
+          }}
+        />
+      </ModelSelectorValueContext>
     </ModelSelectorSizeContext>
   );
 };
@@ -80,16 +117,21 @@ const ModelSelectorRoot = ({
 export type ModelSelectorTriggerProps = ButtonProps & {
   /** A muted label before the selected option, such as `Effort`. */
   label?: string;
+  /**
+   * Shown first, such as the selected model's logo from `@cyclone-ui/icons`
+   * with `brandColor`. A disabled trigger shows it in its inactive shade.
+   */
+  icon?: ReactNode;
 };
 
 /**
  * A small ghost button that opens the menu: the selected option (its
- * `children`), after an optional muted `label`, and a chevron.
+ * `children`), after an optional `icon` and muted `label`, and a chevron.
  */
 const ModelSelectorTrigger = forwardRef<
   TamaguiElement,
   ModelSelectorTriggerProps
->(({ label, children, ...props }, forwardedRef) => (
+>(({ label, icon, children, ...props }, forwardedRef) => (
   <ContextMenu.Trigger asChild={true}>
     <Button
       ref={forwardedRef}
@@ -105,6 +147,7 @@ const ModelSelectorTrigger = forwardRef<
           : undefined
       }
       {...props}>
+      {icon && <Button.Icon>{icon}</Button.Icon>}
       {label && <Button.Text color="subtle">{label}</Button.Text>}
       <Button.Text>{children}</Button.Text>
       <Button.Icon>
@@ -131,11 +174,16 @@ const ModelSelectorContent = ({
 export type ModelSelectorGroupProps = ViewProps & {
   /** The group's name, such as the provider, shown above its items. */
   heading?: string;
+  /**
+   * Shown before the `heading`, such as the provider's logo from
+   * `@cyclone-ui/icons` with `brandColor`.
+   */
+  icon?: ReactNode;
 };
 
 /** Items under a heading, such as one provider's models. */
 const ModelSelectorGroup = forwardRef<TamaguiElement, ModelSelectorGroupProps>(
-  ({ heading, children, ...props }, forwardedRef) => {
+  ({ heading, icon, children, ...props }, forwardedRef) => {
     const id = useId();
     const { itemFramePaddingHorizontal, itemPaddingHorizontal } =
       getContextMenuSize(use(ModelSelectorSizeContext));
@@ -147,17 +195,30 @@ const ModelSelectorGroup = forwardRef<TamaguiElement, ModelSelectorGroupProps>(
         aria-labelledby={heading ? id : undefined}
         {...props}>
         {heading && (
-          <EyebrowText
-            id={id}
-            render="span"
+          <View
+            flexDirection="row"
+            alignItems="center"
+            gap="lg"
             // In line with the item text.
             paddingHorizontal={
               itemFramePaddingHorizontal + itemPaddingHorizontal
             }
-            paddingTop="xl"
-            paddingBottom="lg">
-            {heading}
-          </EyebrowText>
+            paddingVertical="xl">
+            {icon && (
+              <ThemeableIcon aria-hidden={true} size="xl" color="subtle">
+                {icon}
+              </ThemeableIcon>
+            )}
+            <EyebrowText
+              id={id}
+              render="span"
+              // Quieter than the item names below it.
+              fontSize={11}
+              lineHeight="16px"
+              fontWeight="normal">
+              {heading}
+            </EyebrowText>
+          </View>
         )}
         {children}
       </View>
@@ -188,6 +249,7 @@ const ModelSelectorItem = ({
   children,
   ...props
 }: ModelSelectorItemProps): JSX.Element => {
+  const selectedValue = use(ModelSelectorValueContext);
   const name =
     typeof children === "string" ? (
       <ModelSelectorName paddingVertical={description == null ? undefined : 0}>
@@ -207,7 +269,7 @@ const ModelSelectorItem = ({
           <ContextMenu.Item.Text
             fontSize="0.875em"
             fontWeight="normal"
-            color="subtle"
+            color={getDescriptionColor(selectedValue, props)}
             paddingVertical={0}>
             {description}
           </ContextMenu.Item.Text>

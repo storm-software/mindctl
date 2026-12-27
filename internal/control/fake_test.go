@@ -116,6 +116,9 @@ func fakeClaude() {
 				_ = os.WriteFile("kept.txt", []byte("changed\n"), 0o644)
 				answer("edited")
 				end("completed", false)
+			case "worker access":
+				answer("thread=" + os.Getenv("MINDCTL_THREAD") + " url=" + os.Getenv("MINDCTL_AGENT_URL") + " token=" + os.Getenv("MINDCTL_AGENT_TOKEN"))
+				end("completed", false)
 			case "env":
 				answer("secret=" + os.Getenv("MINDCTL_SECRET") + " nested=" + os.Getenv("CLAUDECODE") + " kept=" + os.Getenv("MINDCTL_KEPT"))
 				end("completed", false)

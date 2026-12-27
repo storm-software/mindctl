@@ -8,3 +8,4 @@
  */
 
 export * from "./FilePicker";
+export * from "./pickNativeFiles";

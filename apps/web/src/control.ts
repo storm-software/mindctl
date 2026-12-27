@@ -34,6 +34,17 @@ export interface Project {
   name: string;
   path: string;
   git: boolean;
+  /** The repositories inside a folder that is not one itself. */
+  repos?: string[];
+}
+/** One repository of a thread that works across several. */
+export interface Repo {
+  name: string;
+  dir: string;
+  branch?: string;
+  base?: string;
+  pullRequest?: string;
+  pull?: PullRequest;
 }
 export interface Attachment {
   name: string;
@@ -80,11 +91,15 @@ export interface Thread extends Settings {
   id: string;
   projectId: string;
   title: string;
+  /** The thread whose agent started this one as a worker. */
+  parent?: string;
   cwd: string;
   branch?: string;
   base?: string;
   worktree: boolean;
   pullRequest?: string;
+  /** What the router last learned about that pull request. */
+  pull?: PullRequest;
   issues: Issue[];
   status: "idle" | "running" | "waiting";
   error?: string;
@@ -101,6 +116,8 @@ export interface Thread extends Settings {
     outputTokens: number;
     costUsd: number;
   };
+  /** The repositories it works in, of a project that has several. */
+  repos?: Repo[];
   pinned: boolean;
   settled: boolean;
   archived: boolean;
@@ -171,7 +188,149 @@ export interface Device {
   name: string;
   status: "online" | "connecting" | "offline";
   relay: boolean;
+  /** The SSH destination of a server that was set up over SSH. */
+  ssh?: string;
 }
+/** How a thread's pull request stands. `state` is empty without one. */
+export interface PullRequest {
+  url: string;
+  state: "" | "OPEN" | "MERGED" | "CLOSED";
+  draft: boolean;
+  review: string;
+  passed: number;
+  failed: number;
+  pending: number;
+}
+/** A pull request's state in a few words, the worst news first. */
+export const pullSummary = (pull: PullRequest) =>
+  pull.state !== "OPEN"
+    ? pull.state === "MERGED"
+      ? "merged"
+      : "closed"
+    : [
+        pull.failed
+          ? `${pull.failed} failing`
+          : pull.pending
+            ? `${pull.pending} running`
+            : pull.passed
+              ? "checks pass"
+              : pull.draft
+                ? "draft"
+                : "open",
+        ...(pull.review === "CHANGES_REQUESTED"
+          ? ["changes requested"]
+          : pull.review === "APPROVED"
+            ? ["approved"]
+            : [])
+      ].join(" · ");
+/** The threads that stopped working since `before`, and why. */
+export const threadNews = (before: Thread[], after: Thread[]) =>
+  after.flatMap(thread => {
+    const was = before.find(({ id }) => id === thread.id);
+    const body =
+      thread.status !== "running" && was?.status === "running"
+        ? thread.status === "waiting"
+          ? "Needs your answer"
+          : thread.error
+            ? "Failed"
+            : "Finished"
+        : // Only a change: a pull request that was never seen is no news.
+          was?.pull && thread.pull
+          ? thread.pull.failed > 0 && was.pull.failed === 0
+            ? "A check failed on the pull request"
+            : thread.pull.review !== was.pull.review &&
+                ["CHANGES_REQUESTED", "APPROVED"].includes(thread.pull.review)
+              ? thread.pull.review === "APPROVED"
+                ? "The pull request was approved"
+                : "Changes were requested on the pull request"
+              : ""
+          : "";
+    return body
+      ? [{ id: thread.id, title: thread.title || "Thread", body }]
+      : [];
+  });
+/** Asks the thread's agent to hand parts of its task to worker threads. */
+export const SPLIT =
+  'Split the rest of this task into parts that can be done independently, and give each to a worker with `mindctl thread create "<prompt>"` (run `mindctl thread --help` first; use "$MINDCTL_BIN" if `mindctl` is not found). Commit what the workers need before you start them. Wait for them with `mindctl thread wait`, then review their branches, merge them into yours, and tell me what each did.';
+/** Asks the thread's own agent to publish its work. */
+export const SHIP =
+  "Commit your work with a clear message, push the branch, and open a pull request for it with `gh pr create`, or update the one that is open. Then give me its URL.";
+/** The same for a thread that works in several repositories. */
+export const SHIP_EACH =
+  "In each repository of this folder that you changed: commit your work with a clear message, push the branch, and open a pull request for it with `gh pr create`, or update the one that is open. Mention the other pull requests in each description. Then give me their URLs.";
+/** Scheduled tasks to start from. Each is a prompt that an agent can finish alone. */
+export const SCHEDULE_TEMPLATES: Pick<
+  Schedule,
+  "name" | "prompt" | "repeat" | "time" | "weekday"
+>[] = [
+  {
+    name: "Update dependencies",
+    prompt:
+      "Update this project's dependencies to their latest compatible versions. Run the build and the tests, fix what the updates broke, and open a pull request that lists what changed. If an update needs a larger migration, leave it out and say so in the pull request.",
+    repeat: "weekly",
+    time: "06:00",
+    weekday: 1
+  },
+  {
+    name: "Fix failing checks",
+    prompt:
+      "List this repository's open pull requests with `gh pr list` and find those with failing checks. For each one that I opened, read the failing logs with `gh run view --log-failed`, fix the cause on its branch, and push. Do not touch pull requests from other people; tell me about them instead.",
+    repeat: "weekdays",
+    time: "08:00",
+    weekday: 1
+  },
+  {
+    name: "Triage new issues",
+    prompt:
+      "Read the issues opened in the last day with `gh issue list`. For each, look for a duplicate, find the code it is about, and add a comment with what you found and a suggested label. Do not close anything. End with a short summary of the issues that need me.",
+    repeat: "daily",
+    time: "09:00",
+    weekday: 1
+  },
+  {
+    name: "Fix a flaky test",
+    prompt:
+      "Find a test that fails only some of the time: look at recent failed runs with `gh run list --status failure`, or run the suite several times. Pick one, find why it is not deterministic, fix the cause rather than adding a retry, and open a pull request. If nothing is flaky, say so and stop.",
+    repeat: "weekly",
+    time: "06:00",
+    weekday: 3
+  },
+  {
+    name: "Check the docs against the code",
+    prompt:
+      "Compare the README and the docs with what the code does now: commands, flags, configuration and examples. Fix what is out of date and open a pull request. List anything you could not verify instead of guessing.",
+    repeat: "weekly",
+    time: "06:00",
+    weekday: 4
+  },
+  {
+    name: "Write the week's changelog",
+    prompt:
+      "Read the commits and merged pull requests of the last seven days and write a changelog entry for them, grouped by what a user would notice, in the style of the existing changelog. Open a pull request with it.",
+    repeat: "weekly",
+    time: "16:00",
+    weekday: 5
+  }
+];
+/** A program that threads need to publish their work. */
+export interface Tool {
+  id: "git" | "gh";
+  installed: boolean;
+  error?: string;
+}
+/** What keeps a machine's threads from committing or opening pull requests. */
+export const toolProblems = (tools: Tool[]) =>
+  tools.flatMap(({ id, installed, error }) =>
+    installed
+      ? error
+        ? [error]
+        : []
+      : [
+          id === "git"
+            ? "Git is not installed"
+            : "the GitHub CLI (gh) is not installed, so threads cannot open pull requests"
+        ]
+  );
 /** A command or skill, such as "/compact" or "$review". */
 export interface Command {
   name: string;
@@ -455,7 +614,12 @@ export function createControlClient(api: ManagementClient, device = LOCAL) {
         )
       ).files,
     createThread: async (
-      request: Settings & { projectId: string; worktree: boolean; base: string }
+      request: Settings & {
+        projectId: string;
+        worktree: boolean;
+        base: string;
+        members?: string[];
+      }
     ) => post<Thread>("threads", request),
     updateThread: async (
       id: string,
@@ -472,8 +636,12 @@ export function createControlClient(api: ManagementClient, device = LOCAL) {
     ) => post(thread(id), changes),
     deleteThread: async (id: string, force: boolean) =>
       post(`${thread(id)}/delete`, { force }),
-    send: async (id: string, text: string, files: Attachment[], steer: boolean) =>
-      post(`${thread(id)}/messages`, { text, files, steer }),
+    send: async (
+      id: string,
+      text: string,
+      files: Attachment[],
+      steer: boolean
+    ) => post(`${thread(id)}/messages`, { text, files, steer }),
     queue: async (
       id: string,
       action: "edit" | "remove" | "resume" | "send",
@@ -499,16 +667,33 @@ export function createControlClient(api: ManagementClient, device = LOCAL) {
       post(`${thread(id)}/terminal`, { input }),
     saveSchedule: async (schedule: Omit<Schedule, "id"> & { id?: string }) =>
       post<Schedule>("schedules", schedule),
-    runSchedule: async (id: string) => post<Thread>(`schedules/${query(id)}/run`),
+    runSchedule: async (id: string) =>
+      post<Thread>(`schedules/${query(id)}/run`),
     deleteSchedule: async (id: string) => post(`schedules/${query(id)}/delete`),
     /** Makes a code that lets one more machine join this router. */
     pair: async () => post<{ code: string }>("devices/pair"),
+    /**
+     * Installs mindctl on a server over SSH and pairs it. `router` is where
+     * the server may reach this router; otherwise an SSH tunnel is kept.
+     */
+    addServer: async (target: string, router: string) =>
+      post<Device>("devices/ssh", { target, router }),
+    tools: async () => (await get<{ tools: Tool[] }>("tools")).tools,
     updateDevice: async (
       id: string,
       changes: { name?: string; connected?: boolean }
     ) => post(`devices/${query(id)}`, changes),
     deleteDevice: async (id: string) => post(`devices/${query(id)}/delete`),
     git: async (id: string) => get<GitStatus>(`${thread(id)}/git`),
+    /** Gives the thread's first message to another agent, in a new thread. */
+    race: async (id: string, harness: string) =>
+      post<Thread>(`${thread(id)}/race`, { harness }),
+    /** Also finds a pull request the agent opened for the branch itself. */
+    pullRequest: async (id: string) =>
+      get<PullRequest>(`${thread(id)}/pull-request`),
+    /** Sends the agent the failing checks or the review comments. */
+    feedback: async (id: string, kind: "checks" | "reviews") =>
+      post(`${thread(id)}/feedback`, { kind }),
     runGit: async (
       id: string,
       action: "branch" | "switch" | "commit" | "push" | "pull-request",
@@ -583,5 +768,53 @@ export function createControlClient(api: ManagementClient, device = LOCAL) {
 }
 
 /** Splits a patch into one part per file. */
+/** One line of a patch that a review note can be about. */
+export interface PatchLine {
+  file: string;
+  /** Its number in the new file, or in the old one for a removed line. */
+  line: number;
+  kind: "+" | "-" | " ";
+  text: string;
+}
+/** The changed and surrounding lines of a patch, without its headers. */
+export const patchLines = (patch: string): PatchLine[] => {
+  const lines: PatchLine[] = [];
+  let file = "";
+  let before = 0;
+  let after = 0;
+  let inHunk = false;
+  for (const raw of patch.split("\n")) {
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(raw);
+    if (raw.startsWith("diff --git ")) inHunk = false;
+    else if (hunk) {
+      [before, after, inHunk] = [Number(hunk[1]), Number(hunk[2]), true];
+    } else if (!inHunk) {
+      // A removed file has its name on the old side only.
+      const named = /^(?:\+\+\+ b|--- a)\/(.*)$/.exec(raw);
+      if (named) file = named[1]!;
+    } else if (raw[0] === "+" || raw[0] === "-" || raw[0] === " ") {
+      const kind = raw[0];
+      lines.push({
+        file,
+        line: kind === "-" ? before : after,
+        kind,
+        text: raw.slice(1)
+      });
+      if (kind !== "+") before++;
+      if (kind !== "-") after++;
+    }
+  }
+  return lines;
+};
+/** The message that gives an agent the notes of a review. */
+export const reviewMessage = (notes: (PatchLine & { note: string })[]) =>
+  [
+    "Here are my notes on your changes. Address each, and say so if you disagree with one instead of changing the code.",
+    ...notes.map(
+      ({ file, line, text, note }) =>
+        `- ${file}:${line} \`${text.trim()}\`\n  ${note.replaceAll("\n", "\n  ")}`
+    )
+  ].join("\n\n");
+
 export const splitPatch = (patch: string): string[] =>
   patch.split(/^(?=diff --git )/m).filter(part => part.trim());

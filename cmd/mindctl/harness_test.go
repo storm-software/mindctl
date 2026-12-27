@@ -662,7 +662,7 @@ func TestSetupCodexInstallsHooksAndSkills(t *testing.T) {
 	if err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	for _, want := range []string{"registered hooks", "installed skills $mindctl-on, $mindctl-off, $mindctl-status, $mindctl-handoff"} {
+	for _, want := range []string{"registered hooks", "installed skills $mindctl-on, $mindctl-off, $mindctl-status, $mindctl-handoff, $mindctl-workers"} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("setup output missing %q:\n%s", want, output)
 		}

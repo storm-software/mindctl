@@ -99,6 +99,13 @@ var codexSkills = []codexSkill{
 		Instructions: "Write a handoff that lets a fresh session continue this work without the\ntranscript. Cover the objective, decisions made, current state (files, commands,\nand IDs exactly), what is left, and what not to redo. Do not run commands or\nchange files.\n\n" +
 			"Reply with the handoff only, written as the first message of the new session,\nthen one last line telling the user to copy it, run `/new`, and paste it.",
 	},
+	{
+		Name:        "mindctl-workers",
+		Description: "Split the task between worker agents that mindctl starts, each on a Git branch of its own, and merge their work.",
+		Title:       "Split the task between workers",
+		Instructions: "This works in a thread that mindctl started (`MINDCTL_AGENT_TOKEN` is set). Otherwise say so and stop.\n\n" +
+			"Run `mindctl thread --help` and follow it: commit what the workers need, start one worker for each independent\npart with `mindctl thread create` and a prompt that says all it needs to know, wait with `mindctl thread wait`,\nthen review each worker's branch and merge it into yours.",
+	},
 }
 
 func codexSkillPath(home, name string) string {
