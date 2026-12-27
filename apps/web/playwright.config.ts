@@ -33,6 +33,8 @@ export default defineConfig({
   testDir: "e2e",
   // The thread tests take up to 20 seconds on a fast machine.
   timeout: 60_000,
+  // Each thread test also runs agents and git, so more of them at once time out.
+  workers: process.env.CI ? undefined : 6,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   use: {
@@ -43,7 +45,9 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
-      command: `mkdir -p ${state}/state ${state}/config ${state}/home && ${binary} serve --config e2e/router.yaml`,
+      // This server starts first. A machine paired by an earlier run would keep
+      // the next one from joining in time.
+      command: `rm -rf ${state} && mkdir -p ${state}/state ${state}/config ${state}/home && ${binary} serve --config e2e/router.yaml`,
       url: "http://127.0.0.1:18787/dashboard/",
       env,
       reuseExistingServer: false

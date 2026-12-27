@@ -145,6 +145,64 @@ test("a thread: approval, changes, commit and rewind", async ({ page }) => {
   expect(violations).toEqual([]);
 });
 
+test("the changes of a turn too old to load ahead", async ({ page }) => {
+  test.slow(); // The agent runs 21 turns.
+  await start(page);
+  await send(page, "write 1");
+  const log = transcript(page);
+  await expect(
+    log.getByText("You said: write 1", { exact: true })
+  ).toBeVisible();
+  // The page loads the latest 20 turns' changes ahead, so it takes 21.
+  const thread = new URL(page.url()).hash.replace("#", "");
+  for (let turn = 2; turn <= 21; turn++) {
+    const sent = await page.request.post(
+      `/v8/management/control/${thread}/messages`,
+      {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+        data: { text: `write ${turn}`, files: [], steer: false }
+      }
+    );
+    expect(sent.ok()).toBe(true);
+  }
+  await expect(
+    log.getByText("You said: write 21", { exact: true })
+  ).toBeVisible({ timeout: 60_000 });
+  await expect(log.getByRole("button", { name: /1 file changed/ })).toHaveCount(
+    21
+  );
+
+  // After a reload, the first turn is too old to have its changes loaded.
+  let refuse = true;
+  const asked: string[] = [];
+  await page.route(/\/diff\?turn=1$/, async route => {
+    asked.push(route.request().url());
+    await (refuse ? route.fulfill({ status: 500 }) : route.continue());
+  });
+  await page.reload();
+  await expect(log.getByRole("button", { name: /1 file changed/ })).toHaveCount(
+    20,
+    { timeout: 30_000 }
+  );
+  const first = log.getByRole("button", { name: "Files changed", exact: true });
+  await expect(first).toHaveCount(1);
+  expect(asked).toEqual([]);
+
+  // Opening it asks for the changes, and a failure can be tried again.
+  await first.click();
+  const changes = page.getByRole("region", { name: "Changes", exact: true });
+  const again = changes.getByRole("button", { name: "Load the changes again" });
+  await expect(again).toBeVisible();
+  refuse = false;
+  await again.click();
+  await expect(changes.getByText("written.txt")).toBeVisible();
+  await expect(changes.getByText("write 1", { exact: true })).toBeVisible();
+  await expect(first).toHaveCount(0);
+  await expect(log.getByRole("button", { name: /1 file changed/ })).toHaveCount(
+    21
+  );
+});
+
 test("questions, plans, denial, queue and stop", async ({ page }) => {
   await start(page);
   await send(page, "ask a question");

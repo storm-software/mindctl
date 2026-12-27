@@ -134,6 +134,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     } else if (text.includes("wait")) {
       answer("Working on it.");
     } else {
+      if (text.includes("write")) writeFileSync("written.txt", `${text}\n`);
       answer(`You said: ${text}`);
       end();
     }
