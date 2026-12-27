@@ -110,6 +110,7 @@ routing:
   max_expected_cost_usd: 0
   max_latency: 0s
   # Zero retains the policy's safe 0.7 confidence default.
+  # A new conversation judged below it prefers safe_fallback_tier.
   min_classifier_confidence: 0
   reasoning_floors: []
   coding_floors: []

@@ -158,6 +158,46 @@ func TestNewUserTurn(t *testing.T) {
 	}
 }
 
+func TestClassifierPromptIsTheUsersText(t *testing.T) {
+	const before, after = "<system-reminder>project\nrules</system-reminder>", "<system-reminder>date</system-reminder>"
+	for _, tc := range []struct {
+		name  string
+		items []inference.Item
+		want  string
+	}{
+		{"request only", []inference.Item{userText("fix it")}, "fix it"},
+		{"reminders in their own blocks", []inference.Item{userText(before), userText("fix it"), userText(after)}, "fix it"},
+		{"reminder in the same block", []inference.Item{userText(before + "\nfix it")}, "fix it"},
+		{"earlier user context", []inference.Item{userText("project rules"), userText("fix it")}, "fix it\nproject rules"},
+		{"unclosed reminder", []inference.Item{userText("explain <system-reminder>")}, "explain <system-reminder>"},
+		{"no user text", []inference.Item{userText(before)}, before + "\nsystem"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := classifierPrompt(inference.Request{Instructions: "system", Input: tc.items}, conversation.Turn{})
+			if got != tc.want {
+				t.Fatalf("classifierPrompt() = %q; want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func testUnsureClassifierUsesFallbackTier(t *testing.T, stream bool) {
+	h := newSessionHarness(t, stream)
+	h.configure = func(in *Input) { in.SafeFallbackTier = domain.T4 }
+	h.classifier.Judgment.TierConfidence = .1
+	first := []inference.Item{userText("fix the parser")}
+	if got := h.turn(domain.T1, "unsure", first...); got != "large" {
+		t.Fatalf("unsure judgment served %s; want the T4 fallback", got)
+	}
+	h.classifier.Judgment.TierConfidence = 1
+	h.turn(domain.T1, "pinned", first...)
+	h.classifier.Judgment.TierConfidence = .1
+	second := history(first, []inference.Item{assistantText("done"), userText("now add tests")})
+	if got := h.turn(domain.T1, "pinned", second...); got != "small" {
+		t.Fatalf("unsure judgment moved a pinned session to %s", got)
+	}
+}
+
 func testSessionContinuationSkipsClassifier(t *testing.T, stream bool) {
 	h := newSessionHarness(t, stream)
 	first := []inference.Item{userText("fix the parser")}
@@ -200,6 +240,12 @@ func testSessionUserTurnCanOnlyRaise(t *testing.T, stream bool) {
 	}
 }
 
+func TestUnsureClassifierUsesFallbackTier(t *testing.T) {
+	testUnsureClassifierUsesFallbackTier(t, false)
+}
+func TestStreamUnsureClassifierUsesFallbackTier(t *testing.T) {
+	testUnsureClassifierUsesFallbackTier(t, true)
+}
 func TestSessionContinuationSkipsClassifier(t *testing.T) {
 	testSessionContinuationSkipsClassifier(t, false)
 }
