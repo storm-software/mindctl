@@ -275,3 +275,22 @@ func assertBootstrapInvalid(t *testing.T, cfg config.Config, env map[string]stri
 		}
 	}
 }
+
+func TestClassifierAnswersEverythingOnlyWhenASettingNeedsIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mutate func(*config.Config)
+		want   bool
+	}{
+		"defaults":    {func(*config.Config) {}, false},
+		"score floor": {func(c *config.Config) { c.Routing.RiskFloors = []config.SignalFloorConfig{{Threshold: 3, Floor: "T5"}} }, true},
+		"task prior": {func(c *config.Config) {
+			c.Models = []config.ModelConfig{{TaskSuccessPriors: map[string]float64{"coding": .9}}}
+		}, true},
+	} {
+		var cfg config.Config
+		tc.mutate(&cfg)
+		if got := usesEveryAnswer(cfg); got != tc.want {
+			t.Errorf("%s: usesEveryAnswer() = %v; want %v", name, got, tc.want)
+		}
+	}
+}

@@ -33,31 +33,41 @@ func TestFloorFromJudgmentPreservesPinAndPolicyConfidence(t *testing.T) {
 	}
 }
 
-func TestLowConfidencePrefersFallbackWithoutFailing(t *testing.T) {
+func TestClassifierTierIsAPreference(t *testing.T) {
 	cheap, mid, safe := policyModel("cheap", domain.T0, 0, 1), policyModel("mid", domain.T3, 1, 1), policyModel("safe", domain.T4, 2, 1)
-	maxTier := domain.T3
+	all, maxTier := []domain.Model{cheap, mid, safe}, domain.T3
+	pin := &Pin{ModelID: "cheap", Provider: cheap.Provider}
 	for _, tc := range []struct {
 		name       string
 		confidence float64
+		judged     domain.Tier
 		models     []domain.Model
 		pin        *Pin
 		maxTier    *domain.Tier
 		want       string
 	}{
-		{"unsure", .1, []domain.Model{cheap, mid, safe}, nil, nil, "safe"},
-		{"confident", .8, []domain.Model{cheap, mid, safe}, nil, nil, "cheap"},
-		{"no model at the fallback", .1, []domain.Model{cheap, mid}, nil, nil, "cheap"},
-		{"fallback above the maximum", .1, []domain.Model{cheap, mid, safe}, nil, &maxTier, "cheap"},
-		{"pinned", .1, []domain.Model{cheap, mid, safe}, &Pin{ModelID: "cheap", Provider: cheap.Provider}, nil, "cheap"},
+		{"unsure uses the fallback", .1, domain.T0, all, nil, nil, "safe"},
+		{"unsure keeps a pin", .1, domain.T4, all, pin, nil, "cheap"},
+		{"unsure without a fallback model", .1, domain.T0, []domain.Model{cheap, mid}, nil, nil, "mid"},
+		{"unsure above the maximum", .1, domain.T0, all, nil, &maxTier, "mid"},
+		{"confident and easy", .8, domain.T0, all, nil, nil, "cheap"},
+		{"confident raises a pin", .8, domain.T4, all, pin, nil, "safe"},
+		{"confident without a strong model", .8, domain.T4, []domain.Model{cheap, mid}, nil, nil, "mid"},
+		{"confident above the maximum", .8, domain.T4, all, nil, &maxTier, "mid"},
+		{"confident pin above the maximum", .8, domain.T4, all, pin, &maxTier, "mid"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := NewPolicy(PolicyConfig{}).Decide(DecisionInput{
+			got, err := NewPolicy(PolicyConfig{MinClassifierConfidence: .7}).Decide(DecisionInput{
 				Models: tc.models, Pin: tc.pin, MaxTier: tc.maxTier, LowConfidenceFloor: domain.T4,
-				Judgment: &domain.ClassifierJudgment{MinimumTier: domain.T0, TierConfidence: tc.confidence},
+				Judgment: &domain.ClassifierJudgment{MinimumTier: tc.judged, TierConfidence: tc.confidence},
 			})
 			if err != nil || got.ModelID != tc.want {
 				t.Fatalf("model=%s want=%s err=%v", got.ModelID, tc.want, err)
 			}
 		})
+	}
+	got, err := NewPolicy(PolicyConfig{}).Decide(DecisionInput{Models: all, LowConfidenceFloor: domain.T4, Judgment: &domain.ClassifierJudgment{MinimumTier: domain.T3, TierConfidence: .01}})
+	if err != nil || got.ModelID != "mid" {
+		t.Fatalf("default minimum ignored the judged tier: model=%s err=%v", got.ModelID, err)
 	}
 }

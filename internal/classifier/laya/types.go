@@ -15,6 +15,8 @@ import (
 type request struct {
 	SchemaVersion string           `json:"schema_version"`
 	State         classifier.Input `json:"state"`
+	// Questions limits the answers; the sidecar answers every one when empty.
+	Questions []string `json:"questions,omitempty"`
 }
 
 type response struct {
@@ -38,29 +40,68 @@ type answer struct {
 	Noul          *float64            `json:"noul"`
 }
 
-func parseJudgment(body []byte) (domain.ClassifierJudgment, error) {
+// parseJudgment requires all six answers unless tierOnly allows the tier alone.
+func parseJudgment(body []byte, tierOnly bool) (domain.ClassifierJudgment, error) {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	var wire response
 	if decoder.Decode(&wire) != nil || decoder.Decode(&struct{}{}) != io.EOF || wire.SchemaVersion != schemaVersion || wire.Classifier.Name != "laya" || wire.Classifier.Repository != "convaiinnovations/laya" || strings.TrimSpace(wire.Classifier.Revision) == "" || wire.Classifier.Variant != "typed-decisions" {
 		return domain.ClassifierJudgment{}, classifier.ErrUnavailable
 	}
-	tier, task := wire.Answers["minimum_tier"], wire.Answers["task_type"]
-	reasoning, coding, risk := wire.Answers["reasoning_required"], wire.Answers["coding_required"], wire.Answers["blast_radius"]
-	noul := wire.Answers["underspecified"]
-	if len(wire.Answers) != 6 || !validChoice(tier, tierKeys()) || !validChoice(task, taskKeys()) || !validScore(reasoning, 6) || !validScore(coding, 6) || !validScore(risk, 4) || noul.Type != "noul" || !inRange(noul.Noul, 1) {
+	tier := wire.Answers["minimum_tier"]
+	if !validChoice(tier, tierKeys()) {
 		return domain.ClassifierJudgment{}, classifier.ErrUnavailable
 	}
-	minimum, _ := domain.ParseTier(tier.Choice)
-	judgment := domain.ClassifierJudgment{MinimumTier: minimum, TierConfidence: *tier.Confidence, TierProbabilities: make(map[domain.Tier]float64, len(tier.Probabilities)), TaskType: domain.TaskType(task.Choice), TaskTypeConfidence: *task.Confidence, TaskTypeProbabilities: make(map[domain.TaskType]float64, len(task.Probabilities)), ReasoningScore: *reasoning.Score, ReasoningConfidence: *reasoning.Confidence, CodingScore: *coding.Score, CodingConfidence: *coding.Confidence, BlastRadius: *risk.Score, BlastRadiusConfidence: *risk.Confidence, Underspecified: *noul.Noul, Classifier: "laya", ResolvedModel: wire.Classifier.Repository + "/" + wire.Classifier.Variant, ModelRevision: wire.Classifier.Revision}
+	judgment := domain.ClassifierJudgment{TierConfidence: *tier.Confidence, TierProbabilities: make(map[domain.Tier]float64, len(tier.Probabilities)), TaskType: domain.TaskUnknown, Classifier: "laya", ResolvedModel: wire.Classifier.Repository + "/" + wire.Classifier.Variant, ModelRevision: wire.Classifier.Revision}
 	for key, value := range tier.Probabilities {
 		parsed, _ := domain.ParseTier(key)
 		judgment.TierProbabilities[parsed] = *value
 	}
+	judgment.MinimumTier = tierFromMean(judgment.TierProbabilities)
+	if tierOnly && len(wire.Answers) == 1 {
+		return judgment, nil
+	}
+	task := wire.Answers["task_type"]
+	reasoning, coding, risk := wire.Answers["reasoning_required"], wire.Answers["coding_required"], wire.Answers["blast_radius"]
+	noul := wire.Answers["underspecified"]
+	if len(wire.Answers) != 6 || !validChoice(task, taskKeys()) || !validScore(reasoning, 6) || !validScore(coding, 6) || !validScore(risk, 4) || noul.Type != "noul" || !inRange(noul.Noul, 1) {
+		return domain.ClassifierJudgment{}, classifier.ErrUnavailable
+	}
+	judgment.TaskType, judgment.TaskTypeConfidence = domain.TaskType(task.Choice), *task.Confidence
+	judgment.TaskTypeProbabilities = make(map[domain.TaskType]float64, len(task.Probabilities))
 	for key, value := range task.Probabilities {
 		judgment.TaskTypeProbabilities[domain.TaskType(key)] = *value
 	}
+	judgment.ReasoningScore, judgment.ReasoningConfidence = *reasoning.Score, *reasoning.Confidence
+	judgment.CodingScore, judgment.CodingConfidence = *coding.Score, *coding.Confidence
+	judgment.BlastRadius, judgment.BlastRadiusConfidence = *risk.Score, *risk.Confidence
+	judgment.Underspecified = *noul.Noul
 	return judgment, nil
+}
+
+// tierFromMean picks a tier from the mean of the tier probabilities. The model
+// spreads its probability so evenly that its top choice says little, but its
+// mean ranks requests by difficulty.
+//
+// The cutoffs belong to the pinned model revision; evals/classifier/run.py
+// prints them. It also suggests cutoffs for T5 and T6, which stay unused until
+// they are checked against real requests.
+func tierFromMean(probabilities map[domain.Tier]float64) domain.Tier {
+	mean, sum := 0.0, 0.0
+	for tier, probability := range probabilities {
+		mean += float64(tier) * probability
+		sum += probability
+	}
+	switch mean /= sum; {
+	case mean < 2.302:
+		return domain.T1
+	case mean < 2.433:
+		return domain.T2
+	case mean < 2.725:
+		return domain.T3
+	default:
+		return domain.T4
+	}
 }
 
 func tierKeys() map[string]bool {

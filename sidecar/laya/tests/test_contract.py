@@ -1,10 +1,13 @@
 import json
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 
 from mindctl_laya.questions import QUESTIONS
 
-from .conftest import auth, valid_request
+from mindctl_laya.app import Settings, create_app
+
+from .conftest import FakeAgent, Loader, auth, valid_request, wait_until_ready
 
 
 @pytest.mark.anyio
@@ -50,6 +53,21 @@ async def test_rejects_unknown_input_and_oversized_body(client):
     body["state"]["prompt"] = "x" * ((1 << 20) + 1)
     response = await client.post("/v1/classify", headers=auth(), content=json.dumps(body))
     assert response.status_code == 413
+
+
+@pytest.mark.anyio
+async def test_answers_only_the_asked_questions_from_only_the_prompt():
+    agent = FakeAgent()
+    app = create_app(Settings(token="test-token"), Loader(agent))
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            await wait_until_ready(client)
+            response = await client.post("/v1/classify", headers=auth(), json=valid_request() | {"questions": ["minimum_tier"]})
+            assert response.status_code == 200 and set(response.json()["answers"]) == {"minimum_tier"}
+            for bad in ([], ["private prompt"]):
+                rejected = await client.post("/v1/classify", headers=auth(), json=valid_request() | {"questions": bad})
+                assert rejected.status_code == 422 and "private prompt" not in rejected.text
+    assert agent.states == [{"prompt": valid_request()["state"]["prompt"]}]
 
 
 def test_questions_are_exactly_the_fixed_six_requirement_signals():

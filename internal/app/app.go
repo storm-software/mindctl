@@ -233,7 +233,9 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		a.store.DeleteExpiredContent, a.store.DeleteExpiredSessions, a.store.DeleteExpiredContextSources, maintenanceOptions)
 	if routing {
 		classifierToken, _ := getenv(cfg.Classifier.TokenEnv)
-		a.classifier = laya.NewClient(cfg.Classifier, classifierToken, a.httpClient)
+		client := laya.NewClient(cfg.Classifier, classifierToken, a.httpClient)
+		client.TierOnly = !usesEveryAnswer(cfg)
+		a.classifier = client
 	}
 	var debugLogger *slog.Logger
 	if a.debugTrace != nil {
@@ -678,4 +680,12 @@ func (a *App) Close() error {
 		}
 	})
 	return a.closeErr
+}
+
+// usesEveryAnswer reports whether any setting reads the classifier's scores or
+// task type, which take far longer than its tier.
+func usesEveryAnswer(cfg config.Config) bool {
+	r := cfg.Routing
+	return len(r.ReasoningFloors)+len(r.CodingFloors)+len(r.RiskFloors)+len(r.UnderspecificationFloors) > 0 ||
+		slices.ContainsFunc(cfg.Models, func(m config.ModelConfig) bool { return len(m.TaskSuccessPriors) > 0 })
 }

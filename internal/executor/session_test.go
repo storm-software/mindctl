@@ -82,7 +82,7 @@ func newSessionHarness(t *testing.T, stream bool) *sessionHarness {
 	small.Capabilities.Functions, large.Capabilities.Functions = true, true
 	h.models = []domain.Model{small, large}
 	adapter := sessionProvider{served: &h.served, failStreams: &h.failStreams, usage: &h.usage}
-	h.executor = NewWithCompressor(h.classifier, router.NewPolicy(router.PolicyConfig{}),
+	h.executor = NewWithCompressor(h.classifier, router.NewPolicy(router.PolicyConfig{MinClassifierConfidence: .7}),
 		provider.NewRegistry(map[string]provider.Provider{"openai": adapter, "anthropic": adapter}),
 		conversation.NewWithOptions(db, conversation.Options{SessionIdleTTL: time.Hour}), h.compressor, nil)
 	return h

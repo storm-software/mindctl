@@ -45,6 +45,57 @@ func TestClientClassifyMapsLayaContract(t *testing.T) {
 	}
 }
 
+func TestTierOnlyAsksForAndAcceptsTheTierAlone(t *testing.T) {
+	tierAnswer := validResponse[:strings.Index(validResponse, `,"task_type"`)] + "}}"
+	var questions []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var got request
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Error(err)
+		}
+		questions = got.Questions
+		_, _ = io.WriteString(w, tierAnswer)
+	}))
+	defer server.Close()
+	client := NewClient(config.ClassifierConfig{Endpoint: server.URL, Timeout: time.Second}, "secret", nil)
+	// Settings that read the other answers must not run on a judgment without them.
+	if got, err := client.Classify(context.Background(), classifier.Input{}); !errors.Is(err, classifier.ErrUnavailable) || questions != nil {
+		t.Fatalf("judgment=%+v err=%v questions=%v", got, err, questions)
+	}
+	client.TierOnly = true
+	got, err := client.Classify(context.Background(), classifier.Input{})
+	if err != nil || got.MinimumTier != domain.T4 || got.TaskType != domain.TaskUnknown || !reflect.DeepEqual(questions, []string{"minimum_tier"}) {
+		t.Fatalf("judgment=%+v err=%v questions=%v", got, err, questions)
+	}
+	// An older sidecar ignores or answers every question.
+	if got, err := parseJudgment([]byte(validResponse), true); err != nil || got.TaskType != domain.TaskCoding {
+		t.Fatalf("judgment=%+v err=%v", got, err)
+	}
+}
+
+func TestTierFromMean(t *testing.T) {
+	for _, tc := range []struct {
+		low, high domain.Tier
+		share     float64 // of high
+		want      domain.Tier
+	}{
+		{domain.T0, domain.T0, 1, domain.T1},
+		{domain.T2, domain.T3, .30, domain.T1},
+		{domain.T2, domain.T3, .31, domain.T2},
+		{domain.T2, domain.T3, .43, domain.T2},
+		{domain.T2, domain.T3, .44, domain.T3},
+		{domain.T2, domain.T3, .72, domain.T3},
+		{domain.T2, domain.T3, .73, domain.T4},
+		{domain.T6, domain.T6, 1, domain.T4},
+	} {
+		probabilities := map[domain.Tier]float64{tc.low: 1 - tc.share}
+		probabilities[tc.high] = tc.share
+		if got := tierFromMean(probabilities); got != tc.want {
+			t.Errorf("%s/%s share %.2f = %s; want %s", tc.low, tc.high, tc.share, got, tc.want)
+		}
+	}
+}
+
 func TestParseJudgmentRejectsUnsafeContract(t *testing.T) {
 	missingLegend := strings.Replace(validResponse, `"legend":{"0":"None","1":"Minimal","2":"Simple","3":"Moderate","4":"Substantial","5":"Difficult","6":"Exceptional"}`, `"legend":{}`, 1)
 	for name, body := range map[string]string{
@@ -63,7 +114,7 @@ func TestParseJudgmentRejectsUnsafeContract(t *testing.T) {
 		"missing score legend":         missingLegend,
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := parseJudgment([]byte(body))
+			got, err := parseJudgment([]byte(body), false)
 			if !errors.Is(err, classifier.ErrUnavailable) || !reflect.DeepEqual(got, domain.ClassifierJudgment{}) {
 				t.Fatalf("judgment=%+v err=%v", got, err)
 			}

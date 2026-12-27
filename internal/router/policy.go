@@ -25,7 +25,7 @@ type FeedbackEvidence struct {
 
 // PolicyConfig contains offline policy parameters. Costs are USD; the latency
 // penalty is USD per second of model P95 latency. Zero maxima disable those
-// limits. MinClassifierConfidence defaults to 0.7 when zero. Score-based rules only
+// limits. A zero MinClassifierConfidence uses every tier choice. Score-based rules only
 // raise floors, even when the separate tier-choice confidence is low.
 type PolicyConfig struct {
 	FailureEscalationCost, LatencyPenaltyPerSecond                      float64
@@ -39,9 +39,6 @@ type PolicyConfig struct {
 type Policy struct{ config PolicyConfig }
 
 func NewPolicy(cfg PolicyConfig) *Policy {
-	if cfg.MinClassifierConfidence == 0 {
-		cfg.MinClassifierConfidence = .7
-	}
 	cfg.ReasoningFloors = append([]SignalFloor(nil), cfg.ReasoningFloors...)
 	cfg.CodingFloors = append([]SignalFloor(nil), cfg.CodingFloors...)
 	cfg.RiskFloors = append([]SignalFloor(nil), cfg.RiskFloors...)
@@ -70,8 +67,7 @@ type DecisionInput struct {
 	Judgment                                  *domain.ClassifierJudgment
 	ProviderCredentials, ProviderAvailability map[string]bool
 	// LowConfidenceFloor is preferred for an unpinned request whose judgment is
-	// below the confidence threshold. It never fails a request that a lower tier
-	// can serve.
+	// below the confidence threshold.
 	LowConfidenceFloor domain.Tier
 	// Session prices candidates as the sticky model of a routing session.
 	// Nil scores a single turn.
@@ -123,13 +119,27 @@ func (p *Policy) Decide(in DecisionInput) (Decision, error) {
 	if err := p.validate(in); err != nil {
 		return decision, err
 	}
-	if j := in.Judgment; j != nil && in.Pin == nil && j.TierConfidence < p.config.MinClassifierConfidence && in.LowConfidenceFloor > in.Floor {
-		raised := in
-		raised.Floor = in.LowConfidenceFloor
-		if preferred, err := p.Decide(raised); err == nil {
+	wanted, source := in.Floor, "classifier minimum"
+	if j := in.Judgment; j != nil {
+		if j.TierConfidence >= p.config.MinClassifierConfidence {
+			wanted = j.MinimumTier
+		} else if in.Pin == nil {
+			wanted, source = in.LowConfidenceFloor, "low-confidence fallback"
+		}
+	}
+	// The classifier states a preference: settle for the best tier that can
+	// serve the request instead of failing it.
+	for ; wanted > in.Floor; wanted-- {
+		if preferred, err := p.decide(in, wanted, source); err == nil {
 			return preferred, nil
 		}
 	}
+	return p.decide(in, in.Floor, source)
+}
+
+// decide raises the floor to wanted, which source asked for.
+func (p *Policy) decide(in DecisionInput, wanted domain.Tier, source string) (Decision, error) {
+	decision := Decision{TaskType: in.TaskType}
 	models := in.Models
 	if in.ModelID == "" {
 		models = make([]domain.Model, 0, len(in.Models))
@@ -176,11 +186,10 @@ func (p *Policy) Decide(in DecisionInput) (Decision, error) {
 		}
 	}
 	if j := in.Judgment; j != nil {
-		if j.TierConfidence >= p.config.MinClassifierConfidence {
-			raise(j.MinimumTier, "classifier minimum")
-		} else {
-			decision.Reasons = append(decision.Reasons, "classifier tier choice ignored below confidence threshold; existing floor retained")
+		if j.TierConfidence < p.config.MinClassifierConfidence {
+			decision.Reasons = append(decision.Reasons, "classifier tier choice ignored below confidence threshold")
 		}
+		raise(wanted, source)
 		for _, signal := range []struct {
 			name  string
 			value float64

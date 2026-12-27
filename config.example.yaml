@@ -77,6 +77,7 @@ classifier:
   # compatible endpoint. The sidecar pins convaiinnovations/laya internally.
   endpoint: http://laya:8091
   token_env: LAYA_CLASSIFIER_TOKEN
+  # 0s allows 10 seconds.
   timeout: 0s
   max_retries: 3
 
@@ -109,9 +110,12 @@ routing:
   max_direct_cost_usd: 0
   max_expected_cost_usd: 0
   max_latency: 0s
-  # Zero retains the policy's safe 0.7 confidence default.
-  # A new conversation judged below it prefers safe_fallback_tier.
+  # Zero uses every tier the classifier picks, up to T4. A new conversation
+  # judged below a higher minimum prefers safe_fallback_tier. Laya rarely
+  # reports more than 0.3.
   min_classifier_confidence: 0
+  # Setting any of these, or a model's task_success_priors, makes the
+  # classifier answer six questions instead of one, which is much slower.
   reasoning_floors: []
   coding_floors: []
   risk_floors: []

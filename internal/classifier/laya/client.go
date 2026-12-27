@@ -19,7 +19,7 @@ import (
 
 const (
 	schemaVersion        = "mindctl.classifier.v1"
-	defaultTimeout       = 5 * time.Second
+	defaultTimeout       = 10 * time.Second
 	initialBackoff       = 25 * time.Millisecond
 	maximumBackoff       = time.Second
 	maximumResponseBytes = 1 << 20
@@ -29,6 +29,9 @@ type Client struct {
 	config config.ClassifierConfig
 	token  string
 	http   *http.Client
+	// TierOnly asks for the tier alone, which takes about a fifth of the time.
+	// The judgment then has no task type and no scores.
+	TierOnly bool
 }
 
 var _ classifier.Classifier = (*Client)(nil)
@@ -49,7 +52,11 @@ func (c *Client) Classify(parent context.Context, input classifier.Input) (domai
 	if c.config.Timeout <= 0 || c.config.MaxRetries < 0 || strings.TrimSpace(c.config.Endpoint) == "" || c.token == "" {
 		return domain.ClassifierJudgment{}, classifier.ErrUnavailable
 	}
-	body, err := json.Marshal(request{SchemaVersion: schemaVersion, State: input})
+	wire := request{SchemaVersion: schemaVersion, State: input}
+	if c.TierOnly {
+		wire.Questions = []string{"minimum_tier"}
+	}
+	body, err := json.Marshal(wire)
 	if err != nil {
 		return domain.ClassifierJudgment{}, classifier.ErrUnavailable
 	}
@@ -99,7 +106,7 @@ func (c *Client) attempt(ctx context.Context, body []byte) (domain.ClassifierJud
 	if err != nil || len(data) > maximumResponseBytes {
 		return domain.ClassifierJudgment{}, temporary(err), classifier.ErrUnavailable
 	}
-	judgment, err := parseJudgment(data)
+	judgment, err := parseJudgment(data, c.TierOnly)
 	return judgment, false, err
 }
 

@@ -271,8 +271,8 @@ type EncryptionConfig struct {
 // RoutingConfig supplies the immutable deterministic routing policy. Dollar
 // values are USD, probability values are fractions in [0, 1], and durations
 // use Go duration strings such as "500ms" or "2s". Zero cost/limit values
-// disable the corresponding budget or penalty; zero MinClassifierConfidence retains
-// the policy's safe default.
+// disable the corresponding budget or penalty; zero MinClassifierConfidence uses
+// every tier the classifier picks.
 type RoutingConfig struct {
 	// Enabled turns automatic model selection on; it defaults to true. When
 	// false every request keeps the model it names, mindctl-auto is neither

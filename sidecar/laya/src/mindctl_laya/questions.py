@@ -1,5 +1,5 @@
 from types import MappingProxyType
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
 
 QUESTIONS: Mapping[str, Mapping[str, Any]] = MappingProxyType(
@@ -69,9 +69,10 @@ QUESTIONS: Mapping[str, Mapping[str, Any]] = MappingProxyType(
     }
 )
 
-def native_questions() -> dict[str, dict[str, Any]]:
+def native_questions(names: Iterable[str] = QUESTIONS) -> dict[str, dict[str, Any]]:
     result = {}
-    for name, definition in QUESTIONS.items():
+    for name in names:
+        definition = QUESTIONS[name]
         copied = dict(definition)
         criteria = copied.get("criteria")
         if isinstance(criteria, Mapping): copied["criteria"] = dict(criteria)
