@@ -18,6 +18,8 @@ Every case runs in four modes:
 | [short-session](short-session/) | What the feature costs when a result is needed once, or needed in full. |
 | [control](control/) | That nothing changes when every result is small. |
 
+The [classifier](classifier/) eval is separate: it runs no agent, and measures how well the classifier picks a tier.
+
 ## Run an eval
 
 You need the Codex CLI signed in with ChatGPT, Node 26 or later, and Go. **Runs use your subscription's limits.** From the repository root:

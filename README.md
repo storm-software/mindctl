@@ -1123,6 +1123,18 @@ The sidecar requires `Authorization: Bearer <LAYA_CLASSIFIER_TOKEN>` on
 and retains them in the `laya-model-cache` volume. Normal Go and Python tests
 do not download model weights.
 
+The model rates how capable a model the user's text needs, and Mindctl routes a
+new request to T1, T2, T3, or T4 from that rating. If no available model has that
+tier, it uses the best one below it. Update the sidecar and the router together:
+an older sidecar rejects the router's requests, which then use
+`safe_fallback_tier`. A classification that takes longer than `timeout`
+(10 seconds by default) does too.
+
+By default the router asks only for the tier. Setting any `*_floors` rule or a
+model's `task_success_priors` makes it ask five more questions, which takes about
+five times as long, so allow a longer `timeout` as well. See
+[`evals/classifier`](evals/classifier/) for how accurate the ratings are.
+
 For an operator-managed sidecar, point the same `classifier:` configuration at
 an absolute HTTPS endpoint instead. It must implement the documented
 `mindctl.classifier.v1` bearer-authenticated `/v1/classify` contract; Mindctl

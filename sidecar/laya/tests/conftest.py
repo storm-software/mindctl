@@ -11,9 +11,10 @@ from mindctl_laya.app import Settings, create_app
 
 
 class FakeAgent:
-    def __init__(self, error: Exception | None = None) -> None: self.error = error
+    def __init__(self, error: Exception | None = None) -> None: self.error, self.states = error, []
     def predict(self, state: dict[str, object], questions: Mapping[str, object]) -> dict[str, object]:
         if self.error: raise self.error
+        self.states.append(state)
         for name, question in questions.items():
             assert isinstance(question, dict), name
             if question["type"] == "score": assert isinstance(question["criteria"], list), name
@@ -21,7 +22,8 @@ class FakeAgent:
         task = {"type":"choice","choice":"coding","confidence":1.,"probabilities":{"unknown":0.,"extraction":0.,"classification":0.,"generation":0.,"reasoning":0.,"coding":1.,"tool_use":0.,"multimodal":0.},"action":{}}
         def score(value: int, maximum: int) -> dict[str, object]:
             return {"type":"score","score":float(value),"confidence":.8,"probabilities":{str(i): 1. if i == value else 0. for i in range(maximum + 1)},"legend":{str(i):str(i) for i in range(maximum + 1)},"action":{}}
-        return {"answers":{"minimum_tier":choice,"task_type":task,"reasoning_required":score(3,6),"coding_required":score(3,6),"blast_radius":score(1,4),"underspecified":{"type":"noul","noul":.1,"confidence":.9,"action":{}}}}
+        answers = {"minimum_tier":choice,"task_type":task,"reasoning_required":score(3,6),"coding_required":score(3,6),"blast_radius":score(1,4),"underspecified":{"type":"noul","noul":.1,"confidence":.9,"action":{}}}
+        return {"answers":{name: answers[name] for name in questions}}
 
 
 class BlockingSynchronousLoader:

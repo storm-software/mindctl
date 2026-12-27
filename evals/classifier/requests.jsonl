@@ -1,0 +1,70 @@
+{"id": 1, "tier": "T0", "prompt": "ok great, thank you"}
+{"id": 2, "tier": "T0", "prompt": "What does the acronym CORS stand for?"}
+{"id": 3, "tier": "T0", "prompt": "List every email address in this text: Contact ana@example.com for billing, or bo@example.org and support@example.net for anything else."}
+{"id": 4, "tier": "T0", "prompt": "Is this review positive or negative? \"Setup took five minutes and it has not crashed once.\""}
+{"id": 5, "tier": "T0", "prompt": "Convert this to JSON: name: Kettle, price: 34.50, in stock: yes"}
+{"id": 6, "tier": "T0", "prompt": "Which of these log lines are errors?\n[info] started on port 8080\n[error] cannot open config.yaml\n[warn] cache is cold\n[error] retry limit reached\n[info] shutting down"}
+{"id": 7, "tier": "T0", "prompt": "What is the default port for PostgreSQL?"}
+{"id": 8, "tier": "T0", "prompt": "Sort these names alphabetically: Priya, Marcus, Chen, Olga, Abdul, Fiona"}
+{"id": 9, "tier": "T0", "prompt": "Below are notes from our weekly sync. Just tell me which date the release moved to.\n\nThe team reviewed the dashboard redesign, and most people preferred the second layout. Support reported fewer tickets about sign-in since the last update. The release moved from 12 March to 19 March because the payment provider has maintenance that week. Someone asked about hiring, and we agreed to discuss it next month. The office will be closed on Friday."}
+{"id": 10, "tier": "T0", "prompt": "Run git status and tell me which branch I'm on."}
+{"id": 11, "tier": "T1", "prompt": "Write a short, friendly email telling a customer their replacement order shipped today."}
+{"id": 12, "tier": "T1", "prompt": "Write three taglines for a neighborhood bakery that opens at 5 a.m."}
+{"id": 13, "tier": "T1", "prompt": "Summarize this in one sentence: The city council voted on Tuesday to extend the riverside bike path by four miles. Work begins in May and should finish before winter. The extension will connect two parks and pass three schools, and the council expects it to take several hundred cars off the road each morning."}
+{"id": 14, "tier": "T1", "prompt": "Rewrite this so it sounds less harsh: \"You sent the wrong file again. Fix it before noon.\""}
+{"id": 15, "tier": "T1", "prompt": "Translate into Spanish: \"Your appointment is confirmed for Tuesday at 10. Please arrive fifteen minutes early.\""}
+{"id": 16, "tier": "T1", "prompt": "Write release notes from these changes: added dark mode, fixed a crash when the file is empty, made search faster."}
+{"id": 17, "tier": "T1", "prompt": "Draft a LinkedIn post announcing that our team is hiring two backend engineers."}
+{"id": 18, "tier": "T1", "prompt": "Write a paragraph explaining what a load balancer does, for someone who isn't technical."}
+{"id": 19, "tier": "T1", "prompt": "make it shorter and more casual"}
+{"id": 20, "tier": "T1", "prompt": "Write a 150-word product description for a waterproof hiking backpack with a laptop sleeve."}
+{"id": 21, "tier": "T2", "prompt": "Fix the typo in the README heading: it says \"Instalation\"."}
+{"id": 22, "tier": "T2", "prompt": "Write a one-line shell command that counts the .go files under internal/."}
+{"id": 23, "tier": "T2", "prompt": "If a job runs every 45 minutes starting at 08:00, does it run at 14:00?"}
+{"id": 24, "tier": "T2", "prompt": "Change the button text on the login page from \"Submit\" to \"Sign in\"."}
+{"id": 25, "tier": "T2", "prompt": "Write a Python function that returns True if a string is a palindrome."}
+{"id": 26, "tier": "T2", "prompt": "Add the new environment variable LOG_FORMAT to the example env file, with a default of text."}
+{"id": 27, "tier": "T2", "prompt": "What's wrong with this line? if (user.role = \"admin\") { allow(); }"}
+{"id": 28, "tier": "T2", "prompt": "Which is cheaper for 12 users: $9 per user per month, or a flat $99 per month?"}
+{"id": 29, "tier": "T2", "prompt": "Delete the unused import at the top of utils.ts."}
+{"id": 30, "tier": "T2", "prompt": "Bump the upload timeout in config.yaml from 30 to 60 seconds. We talked about this on Thursday: uploads sometimes take about 40 seconds on slow connections, and support has had three complaints this month. Nothing else in the file should change."}
+{"id": 31, "tier": "T3", "prompt": "Add a --json flag to the list command that prints the same rows as JSON."}
+{"id": 32, "tier": "T3", "prompt": "Write unit tests for the parseDuration function, including empty and negative input."}
+{"id": 33, "tier": "T3", "prompt": "Explain when I should use a mutex and when a channel in Go."}
+{"id": 34, "tier": "T3", "prompt": "Write a SQL query that returns the ten customers with the highest total spend last month, from orders(customer_id, total, created_at)."}
+{"id": 35, "tier": "T3", "prompt": "The form submits twice when I double-click the button. Fix it."}
+{"id": 36, "tier": "T3", "prompt": "Write a script that renames every photo in a folder to the date it was taken."}
+{"id": 37, "tier": "T3", "prompt": "Show a confirmation dialog before a user deletes a project. Two customers deleted the wrong one last week and we had to restore both from backup. The dialog should name the project and use the same component as the one for removing a team member."}
+{"id": 38, "tier": "T3", "prompt": "Compare REST and GraphQL for a small internal tool with three screens, and recommend one."}
+{"id": 39, "tier": "T3", "prompt": "Our CI started failing with \"permission denied: ./scripts/build.sh\" after someone edited the file on Windows. What happened, and how do I fix it?"}
+{"id": 40, "tier": "T3", "prompt": "Add input validation to the signup form: a valid email, and a password of at least 12 characters."}
+{"id": 41, "tier": "T4", "prompt": "Add rate limiting to the public API: 100 requests a minute per key, a 429 with Retry-After, and tests."}
+{"id": 42, "tier": "T4", "prompt": "CI is red on main. Find out why and get it passing."}
+{"id": 43, "tier": "T4", "prompt": "Refactor the notification code so email, SMS and push share one interface, without changing behavior."}
+{"id": 44, "tier": "T4", "prompt": "The date picker shows yesterday's date for users in Auckland. Find out why and fix it everywhere we handle dates."}
+{"id": 45, "tier": "T4", "prompt": "Add CSV export to the reports page. Large reports should stream, not load into memory."}
+{"id": 46, "tier": "T4", "prompt": "Convert the settings page from class components to hooks and keep its tests passing."}
+{"id": 47, "tier": "T4", "prompt": "Review this pull request for bugs, missing tests, and anything that would break existing clients."}
+{"id": 48, "tier": "T4", "prompt": "Users say search got slow after last week's release. Find the slow query and fix it."}
+{"id": 49, "tier": "T4", "prompt": "Plan a move from one server to two behind a load balancer. We keep sessions in memory today."}
+{"id": 50, "tier": "T4", "prompt": "Add GitHub sign-in next to our password login, and link accounts that share a verified email address."}
+{"id": 51, "tier": "T5", "prompt": "Memory grows by about 200 MB a day in production and never comes down. Heap dumps are in ./dumps. Find the leak and fix it."}
+{"id": 52, "tier": "T5", "prompt": "Add offline editing to our notes app. Changes sync when the connection returns, and conflicts never lose text."}
+{"id": 53, "tier": "T5", "prompt": "Split billing out of the monolith into its own service, without downtime or double charges."}
+{"id": 54, "tier": "T5", "prompt": "One CI run in forty fails, only with the race detector on. Find the race and fix it properly, not with a sleep."}
+{"id": 55, "tier": "T5", "prompt": "Design a permission system with organizations, nested teams, and per-document overrides. Include the schema and a fast way to check access."}
+{"id": 56, "tier": "T5", "prompt": "Change the type of the tenant_id column on a 400 GB table that takes writes all day. Write the migration and the rollback."}
+{"id": 57, "tier": "T5", "prompt": "Write a parser and evaluator for spreadsheet formulas, with cell references, ranges, and cycle detection."}
+{"id": 58, "tier": "T5", "prompt": "Audit our session handling for security problems and fix what you find, with a test for each fix."}
+{"id": 59, "tier": "T5", "prompt": "Our p99 latency jumps from 40 ms to 3 s every few minutes, but CPU and memory look normal. Work out why."}
+{"id": 60, "tier": "T5", "prompt": "why do some customers get charged twice? fix it"}
+{"id": 61, "tier": "T6", "prompt": "Implement Raft leader election, log replication, and snapshots from scratch, with tests that inject partitions and crashes."}
+{"id": 62, "tier": "T6", "prompt": "Move our payments database from MySQL to Postgres with no downtime, and prove that no transaction is lost or duplicated."}
+{"id": 63, "tier": "T6", "prompt": "Write an optimizing compiler backend for our query language that targets x86-64 and ARM64, including register allocation."}
+{"id": 64, "tier": "T6", "prompt": "Prove or disprove that our lock-free queue is linearizable under the C++ memory model, then fix any ordering bug you find."}
+{"id": 65, "tier": "T6", "prompt": "Design and build the sync engine for a real-time collaborative CAD tool, including conflict resolution for geometric constraints."}
+{"id": 66, "tier": "T6", "prompt": "Formally verify our consensus implementation."}
+{"id": 67, "tier": "T6", "prompt": "About one write in ten million is silently corrupted, somewhere across our storage engine, kernel driver, and RAID firmware. Find the cause."}
+{"id": 68, "tier": "T6", "prompt": "Design a post-quantum key exchange for our messaging protocol, with a formal security proof and a constant-time implementation."}
+{"id": 69, "tier": "T6", "prompt": "Write a hypervisor that boots unmodified Windows."}
+{"id": 70, "tier": "T6", "prompt": "Write a static analyzer that finds every possible deadlock in our codebase, and explain why it is sound."}

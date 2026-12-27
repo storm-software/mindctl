@@ -1,7 +1,7 @@
 import asyncio
 import inspect
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Any, Protocol
 
 from fastapi.concurrency import run_in_threadpool
@@ -52,11 +52,11 @@ class LayaService:
     def ready(self) -> bool:
         return self._agent is not None and not self._load_failed
 
-    async def predict(self, state: dict[str, Any]) -> dict[str, Any]:
+    async def predict(self, state: dict[str, Any], questions: Iterable[str]) -> dict[str, Any]:
         if self._agent is None:
             raise RuntimeError("classifier unavailable")
         async with self._lock:
-            return await run_in_threadpool(self._agent.predict, state, native_questions())
+            return await run_in_threadpool(self._agent.predict, state, native_questions(questions))
 
 
 def default_agent_loader(revision: str, variant: str) -> Agent:

@@ -1,5 +1,6 @@
 import os
 import secrets
+from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -83,13 +84,13 @@ def _require_token(settings: Settings, request: Request) -> None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "unauthorized", headers={"WWW-Authenticate": "Bearer"})
 
 
-def _answers(raw: dict[str, Any]) -> dict[str, ChoiceAnswer | ScoreAnswer | NoulAnswer]:
+def _answers(raw: dict[str, Any], names: Iterable[str]) -> dict[str, ChoiceAnswer | ScoreAnswer | NoulAnswer]:
     source = raw.get("answers")
-    if not isinstance(source, dict) or set(source) != set(QUESTIONS):
+    if not isinstance(source, dict) or set(source) != set(names):
         raise ValueError("invalid Laya answers")
     converted: dict[str, ChoiceAnswer | ScoreAnswer | NoulAnswer] = {}
-    for name, question in QUESTIONS.items():
-        answer = source[name]
+    for name in names:
+        question, answer = QUESTIONS[name], source[name]
         if not isinstance(answer, dict):
             raise ValueError("invalid Laya answer")
         if question["type"] == "choice":
@@ -133,8 +134,10 @@ def create_app(settings: Settings | None = None, load_agent: AgentLoader | None 
     async def classify(body: ClassifyRequest, request: Request) -> ClassifyResponse:
         _require_token(settings, request)
         try:
-            result = await service.predict(body.state.model_dump(mode="json"))
-            return ClassifyResponse(classifier=settings.metadata(), answers=_answers(result))
+            names = body.questions or list(QUESTIONS)
+            # Only the prompt: token counts and model names shift the scores.
+            result = await service.predict({"prompt": body.state.prompt}, names)
+            return ClassifyResponse(classifier=settings.metadata(), answers=_answers(result, names))
         except HTTPException:
             raise
         except Exception:

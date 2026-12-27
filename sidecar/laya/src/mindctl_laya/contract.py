@@ -2,6 +2,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .questions import QUESTIONS
+
 
 SCHEMA_VERSION = "mindctl.classifier.v1"
 MAX_BODY_BYTES = 1 << 20
@@ -21,11 +23,19 @@ class State(StrictModel):
 class ClassifyRequest(StrictModel):
     schema_version: str
     state: State
+    # Which questions to answer; all of them when omitted. Each one costs time.
+    questions: list[str] | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def require_supported_schema(self) -> "ClassifyRequest":
         if self.schema_version != SCHEMA_VERSION:
             raise ValueError("unsupported schema version")
+        return self
+
+    @model_validator(mode="after")
+    def require_known_questions(self) -> "ClassifyRequest":
+        if not set(self.questions or ()) <= set(QUESTIONS):
+            raise ValueError("unknown question")
         return self
 
 
