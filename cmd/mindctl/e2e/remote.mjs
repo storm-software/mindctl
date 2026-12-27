@@ -187,7 +187,10 @@ function addUser() {
       "com.apple.access_ssh"
     );
   } else {
-    sudo("useradd", "--create-home", "--shell", "/bin/bash", USER);
+    // The image's template for new homes is large and has profiles of its own.
+    const skeleton = join(work, "skeleton");
+    mkdirSync(skeleton);
+    sudo("useradd", "-m", "-k", skeleton, "-s", "/bin/bash", USER);
     sudo("systemctl", "start", "ssh");
     // The runner's image gives every user the runner's own folders and session.
     sudo("sed", "-i", "-E", "/^(XDG|DBUS)_/d", "/etc/environment");
@@ -254,7 +257,7 @@ function diagnose() {
   console.log("--- the router\n", readFileSync(log, "utf8").slice(-4000));
   const show = mac
     ? `launchctl print user/$(id -u)/com.stormsoftware.mindctl | head -40; tail -n 40 ~/Library/Logs/mindctl.log`
-    : `export XDG_RUNTIME_DIR=/run/user/$(id -u); systemctl --user status mindctl --no-pager; loginctl show-user ${USER}`;
+    : `export XDG_RUNTIME_DIR=/run/user/$(id -u); systemctl --user status mindctl --no-pager; systemctl --user show mindctl -p Environment; ls -a; loginctl show-user ${USER}`;
   const { stdout, stderr } = attempt("ssh", "e2e-server", show);
   console.log("--- the server\n", stdout, stderr);
   if (!mac)
