@@ -51,6 +51,7 @@
     "release": "pnpm exec zx tools/scripts/src/release.mjs",
     "start": "nx serve",
     "typecheck": "pnpm exec zx tools/scripts/src/typecheck.mjs",
+    "update-cyclone": "pnpm exec zx tools/scripts/src/update-cyclone.mjs",
     "update-storm": "pnpm exec zx tools/scripts/src/update-storm.mjs",
     "view-config": "pnpm exec storm-config"
   },

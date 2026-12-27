@@ -1,6 +1,7 @@
 "use client";
 
 import { BodyText } from "../body-text";
+import { Button } from "../button";
 import { Calendar, Computer, Edit } from "../icons";
 import { NavigationSidebar } from "../navigation-sidebar";
 import { SearchInput } from "../search-input";
@@ -79,9 +80,12 @@ const ThreadRow = ({
         {...({ type: "button" } as object)}
         aria-current={active ? "page" : undefined}
         aria-label={`${thread.title}, ${agent.name}, ${place}, ${status.label}`}
+        // A button lays out in a row by default.
+        flexDirection="column"
+        alignItems="stretch"
         flex={1}
         minWidth={0}
-        gap="xs"
+        gap="lg"
         paddingVertical="lg"
         paddingHorizontal="xl"
         borderWidth={0}
@@ -91,29 +95,18 @@ const ThreadRow = ({
         outlineStyle="none"
         boxShadow="none focus-visible:ring-offset"
         onPress={() => open(thread.id)}>
+        <BodyText
+          render="span"
+          size="sm"
+          numberOfLines={2}
+          wordBreak="break-word"
+          textAlign="left"
+          color="primary"
+          fontWeight={active ? "semibold" : "medium"}>
+          {thread.title}
+        </BodyText>
         <View flexDirection="row" alignItems="center" gap="lg">
-          <BodyText
-            render="span"
-            size="sm"
-            flex={1}
-            minWidth={0}
-            numberOfLines={1}
-            textAlign="left"
-            color="primary"
-            fontWeight={active ? "semibold" : "medium"}>
-            {thread.title}
-          </BodyText>
-          <BodyText
-            render="span"
-            size="xs"
-            flexShrink={0}
-            theme={status.theme}
-            color={status.theme ? "primary" : "subtle"}>
-            {status.label}
-          </BodyText>
-        </View>
-        <View flexDirection="row" alignItems="center" gap="md">
-          <ThemedIcon size={14}>{agent.icon}</ThemedIcon>
+          <ThemedIcon size={18}>{agent.icon}</ThemedIcon>
           <BodyText
             render="span"
             size="xs"
@@ -123,6 +116,14 @@ const ThreadRow = ({
             textAlign="left"
             color="subtle">
             {place}
+          </BodyText>
+          <BodyText
+            render="span"
+            size="xs"
+            flexShrink={0}
+            theme={status.theme}
+            color={status.theme ? "primary" : "subtle"}>
+            {status.label}
           </BodyText>
         </View>
       </View>
@@ -157,18 +158,26 @@ export const Sidebar = ({
       )
     : threads;
   const sections = groupAgentThreads(found, now);
+  const composing = activeId === null && !schedulesOpen;
   const offline = devices?.filter(device => device.status !== "online").length;
 
   return (
     <NavigationSidebar aria-label="Threads">
-      <NavigationSidebar.Header gap="lg">
+      <NavigationSidebar.Header gap="4xl">
         {onCreateThread ? (
-          <NavigationSidebar.Item
-            icon={<Edit aria-hidden={true} size={16} color="currentColor" />}
-            active={activeId === null && !schedulesOpen}
+          <Button
+            variant={composing ? "tertiary" : "ghost"}
+            width="100%"
+            flexGrow={0}
+            aria-current={composing ? "page" : undefined}
             onPress={() => open(null)}>
-            New thread
-          </NavigationSidebar.Item>
+            <Button.Icon>
+              <Edit />
+            </Button.Icon>
+            <Button.Text fontSize="md" fontWeight="700">
+              New thread
+            </Button.Text>
+          </Button>
         ) : null}
         <SearchInput
           size="sm"

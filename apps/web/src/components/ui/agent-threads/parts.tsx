@@ -1,18 +1,24 @@
 "use client";
 
+import { Attachment } from "../attachment";
 import { BodyText } from "../body-text";
 import type { ButtonProps } from "../button";
 import { Button } from "../button";
 import {
   ClaudeCode,
-  Code,
   Console,
   CursorAi,
   MapTrifold,
-  OpenAI
+  OpenAI,
+  Opencode
 } from "../icons";
+import { MobilePage, useMobilePage } from "../mobile-page";
 import { ModelSelector } from "../model-selector";
-import type { PromptInputMessage } from "../prompt-input";
+import type {
+  PromptInputFile,
+  PromptInputMessage
+} from "../prompt-input";
+import { PromptMessage } from "../prompt-message";
 import type { ViewProps } from "@tamagui/core";
 import { Text, View } from "@tamagui/core";
 import { useGetThemedIcon } from "@tamagui/helpers-tamagui";
@@ -80,10 +86,26 @@ const KNOWN_AGENTS: Record<
   string,
   { name: string; icon: ReactNode; canSteer: boolean }
 > = {
-  "claude-code": { name: "Claude Code", icon: <ClaudeCode />, canSteer: true },
-  codex: { name: "Codex", icon: <OpenAI />, canSteer: true },
-  cursor: { name: "Cursor", icon: <CursorAi />, canSteer: false },
-  opencode: { name: "OpenCode", icon: <Code />, canSteer: false }
+  "claude-code": {
+    name: "Claude Code",
+    icon: <ClaudeCode brandColor={true} />,
+    canSteer: true
+  },
+  codex: {
+    name: "Codex",
+    icon: <OpenAI brandColor={true} />,
+    canSteer: true
+  },
+  cursor: {
+    name: "Cursor",
+    icon: <CursorAi brandColor={true} />,
+    canSteer: false
+  },
+  opencode: {
+    name: "OpenCode",
+    icon: <Opencode brandColor={true} />,
+    canSteer: false
+  }
 };
 
 /** An agent with the known agents' name, icon and steering filled in. */
@@ -102,17 +124,26 @@ export const resolveAgent = (
   };
 };
 
-/** An icon at a size, in a color token. */
+/**
+ * An icon at a size, in a color token. A logo with `brandColor` keeps its own
+ * color, or its inactive shade while `disabled`.
+ */
 export const ThemedIcon = ({
   size = 16,
   color = "subtle",
+  disabled = false,
   children
 }: {
   size?: number;
   color?: string;
+  disabled?: boolean;
   children: ReactNode;
 }) => {
-  const getThemedIcon = useGetThemedIcon({ size, color: "currentColor" });
+  const getThemedIcon = useGetThemedIcon({
+    size,
+    color: "currentColor",
+    ...(disabled && { disabled })
+  });
 
   return (
     // A View can't carry `color` in v3, so this Text passes it to the icon's
@@ -182,20 +213,44 @@ export const ActionButton = ({
   );
 };
 
+export interface PaneHeaderProps extends ViewProps {
+  /**
+   * Makes the bar the header of the `MobilePage` the block is in: the page's
+   * Back button comes first, on the `floating` color.
+   */
+  pageHeader?: boolean;
+}
+
 /** A bar along the top of a pane, over a hairline. */
-export const PaneHeader = (props: ViewProps) => (
-  <View
-    flexDirection="row"
-    alignItems="center"
-    gap="lg"
-    flexShrink={0}
-    minHeight={56}
-    paddingHorizontal="3xl"
-    borderBottomWidth={1}
-    borderBottomColor="hairline"
-    {...props}
-  />
-);
+export const PaneHeader = ({
+  pageHeader = false,
+  children,
+  ...props
+}: PaneHeaderProps) => {
+  const page = useMobilePage();
+  const header = pageHeader && !!page;
+
+  return (
+    <View
+      flexDirection="row"
+      alignItems="center"
+      gap="lg"
+      flexShrink={0}
+      minHeight={56}
+      paddingHorizontal="3xl"
+      borderBottomWidth={1}
+      borderBottomColor="hairline"
+      {...(header && { backgroundColor: "floating" })}
+      {...props}>
+      {header ? <MobilePage.BackButton /> : null}
+      {children}
+    </View>
+  );
+};
+
+/** A pane's icon before its title, where its header is a `MobilePage`'s. */
+export const PaneIcon = ({ children }: { children: ReactNode }) =>
+  useMobilePage() ? <MobilePage.Icon>{children}</MobilePage.Icon> : null;
 
 /** A pane's title. */
 export const PaneTitle = ({ children }: { children: string }) => (
@@ -234,6 +289,42 @@ export const ChangeCount = ({
   </View>
 );
 
+/** The person's message: its files, and its text in a box as wide as the thread. */
+export const Prompt = ({
+  text,
+  files
+}: {
+  text: string;
+  files?: PromptInputFile[];
+}) => (
+  <>
+    {files?.length ? (
+      <View flexDirection="row" flexWrap="wrap" gap="lg" alignSelf="flex-start">
+        {files.map(file => (
+          <Attachment
+            key={file.url}
+            uri={file.url}
+            name={file.filename ?? "Attachment"}
+            mimeType={file.mediaType}
+            unsafe={file.unsafe}
+          />
+        ))}
+      </View>
+    ) : null}
+    {text ? (
+      <PromptMessage.Content alignSelf="stretch" maxWidth="100%">
+        {text}
+      </PromptMessage.Content>
+    ) : null}
+  </>
+);
+
+/** The most a thread's messages and composer widen to. */
+export const THREAD_WIDTH = 960;
+
+/** Tighter than a button's own padding, so the composer's footer fits a line. */
+export const FOOTER_PADDING = "2xl";
+
 /** The model, effort, permission and plan mode menus. */
 export const SettingsMenus = ({
   settings,
@@ -264,7 +355,9 @@ export const SettingsMenus = ({
 
   return (
     <>
-      <ThemedIcon color="ink">{icon}</ThemedIcon>
+      <ThemedIcon size={22} color="ink" disabled={isDisabled}>
+        {icon}
+      </ThemedIcon>
       <ModelSelector
         size="sm"
         value={`${settings.agent}:${settings.model}`}
@@ -274,6 +367,7 @@ export const SettingsMenus = ({
             onChange?.(changeModel(settings, next.agent, next.option.id));
         }}>
         <ModelSelector.Trigger
+          paddingHorizontal={FOOTER_PADDING}
           disabled={isDisabled}
           aria-label={`Model: ${name}, ${modelName}`}>
           {modelName}
@@ -282,7 +376,9 @@ export const SettingsMenus = ({
           {agents.map((item, index) => (
             <Fragment key={item.id}>
               {index > 0 ? <ModelSelector.Separator /> : null}
-              <ModelSelector.Group heading={resolveAgent(agents, item.id).name}>
+              <ModelSelector.Group
+                heading={resolveAgent(agents, item.id).name}
+                icon={resolveAgent(agents, item.id).icon}>
                 {item.models.map(option => (
                   <ModelSelector.Item
                     key={option.id}
@@ -301,7 +397,10 @@ export const SettingsMenus = ({
           size="sm"
           value={settings.effort}
           onValueChange={value => onChange?.({ ...settings, effort: value })}>
-          <ModelSelector.Trigger label="Effort" disabled={isDisabled}>
+          <ModelSelector.Trigger
+            label="Effort"
+            paddingHorizontal={FOOTER_PADDING}
+            disabled={isDisabled}>
             {effort?.name ?? "Default"}
           </ModelSelector.Trigger>
           <ModelSelector.Content>
@@ -328,6 +427,7 @@ export const SettingsMenus = ({
           })
         }>
         <ModelSelector.Trigger
+          paddingHorizontal={FOOTER_PADDING}
           disabled={isDisabled}
           aria-label={`Permissions: ${PERMISSIONS[settings.permission].name}`}>
           {PERMISSIONS[settings.permission].name}
@@ -348,6 +448,7 @@ export const SettingsMenus = ({
       <Button
         variant={settings.plan ? "tertiary" : "ghost"}
         size="sm"
+        paddingHorizontal={FOOTER_PADDING}
         flexGrow={0}
         disabled={isDisabled}
         aria-pressed={settings.plan}

@@ -4,12 +4,12 @@ packages:
   - packages/*
   - docs/*
 catalog:
-  "@cyclone-ui/cli": ^0.6.162
-  "@cyclone-ui/helpers": 0.3.177
-  "@cyclone-ui/shiki": 0.0.164
-  "@cyclone-ui/state": ^0.0.179
-  "@cyclone-ui/tokens": ^0.3.158
-  "@cyclone-ui/vite": ^0.0.140
+  "@cyclone-ui/cli": ^0.6.172
+  "@cyclone-ui/helpers": ^0.3.182
+  "@cyclone-ui/shiki": ^0.0.169
+  "@cyclone-ui/state": ^0.0.184
+  "@cyclone-ui/tokens": ^0.3.168
+  "@cyclone-ui/vite": ^0.0.150
   "@file-viewer/pptx": 3.3.6
   "@file-viewer/react": 3.3.6
   "@file-viewer/renderer-pptx": 3.3.6
@@ -96,7 +96,7 @@ catalog:
   "@types/react": ^19.3.4
   "@types/react-dom": ^19.3.0
   "@typescript/native-preview": 7.0.0-dev.20251218.3
-  "@vitejs/plugin-react": ^6.3.1
+  "@vitejs/plugin-react": ^6.4.0
   copyfiles: ^2.4.1
   esbuild: ^0.27.7
   eslint: ^10.17.0
@@ -118,14 +118,14 @@ catalog:
   react-native-web: 0.19.12
   react-pdf: ^9.2.1
   recharts: 3.8.0
-  rimraf: ^6.1.5
+  rimraf: ^6.1.6
   sherif: ^1.0.0
-  shiki: ^4.6.1
+  shiki: ^4.8.2
   tsdown: ^0.22.14
   typescript: ^6.0.3
   varlock: ^1.26.0
   verdaccio: 6.0.5
-  vite: ^8.4.4
+  vite: ^8.4.6
   vitest: ~4.1.12
   zx: ^8.8.5
 overrides:
@@ -156,10 +156,18 @@ dedupePeerDependents: true
 allowBuilds:
   "@parcel/watcher": true
   "@swc/core": true
-  # pdfjs-dist only needs it to draw in Node.
   canvas: false
   core-js: true
   esbuild: true
   lefthook: true
   nx: true
   unrs-resolver: true
+minimumReleaseAgeExclude:
+  - '@cyclone-ui/cli@0.6.172'
+  - '@cyclone-ui/helpers@0.3.182'
+  - '@cyclone-ui/registry-api@0.3.179'
+  - '@cyclone-ui/shiki@0.0.169'
+  - '@cyclone-ui/state@0.0.184'
+  - '@cyclone-ui/theme-builder@0.0.169'
+  - '@cyclone-ui/tokens@0.3.168'
+  - '@cyclone-ui/vite@0.0.150'

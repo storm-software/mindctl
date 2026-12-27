@@ -48,6 +48,7 @@ import {
   useMemo,
   useRef
 } from "react";
+import { Linking } from "react-native";
 
 type ButtonCascadeEffect =
   | "cascade"
@@ -547,9 +548,13 @@ const ButtonFrame = styled(View, {
     ...sized,
     // The resolved padding would otherwise override the `tight` variant.
     paddingHorizontal: props.tight ? 0 : sized?.paddingHorizontal,
-    // A fixed space between an icon and its label at every size, instead of
-    // the sized gap (which matches the padding).
-    gap: props.circular ? 0 : "2xl",
+    // The space between an icon and its label, slightly tighter below the `md`
+    // height. Not the sized gap, which matches the much wider padding.
+    gap: props.circular
+      ? 0
+      : sized && sized.height < getSized(getFormSizeToken("md"))
+        ? "xl"
+        : "2xl",
     // The `circular` and `rounded` variants own the radius when set.
     borderRadius:
       props.circular || props.rounded ? undefined : sized?.borderRadius,
@@ -940,6 +945,23 @@ const ButtonIcon = createStyledHOC(
       theme
     )} group-press/button:${pressedColorForVariant(variant, disabled, theme)}`;
 
+    const iconColor = joinFlatValues(
+      colorForVariant(variant, disabled, color, theme),
+      groupColor,
+      // Callers extend the icon color with their own flat clauses, e.g.
+      // `color="group-hover/button:hovered"`.
+      colorProp
+    );
+    const icon = (
+      <ThemeableIcon
+        {...props}
+        disabled={disabled}
+        size={adjusted}
+        color={isWeb ? "currentColor" : iconColor}>
+        {children}
+      </ThemeableIcon>
+    );
+
     return (
       <View
         ref={forwardedRef}
@@ -949,19 +971,16 @@ const ButtonIcon = createStyledHOC(
         alignItems="center"
         flexGrow={0}
         flexShrink={0}>
-        <ThemeableIcon
-          {...props}
-          disabled={disabled}
-          size={adjusted}
-          color={joinFlatValues(
-            colorForVariant(variant, disabled, color, theme),
-            groupColor,
-            // Callers extend the icon color with their own flat clauses, e.g.
-            // `color="group-hover/button:hovered"`.
-            colorProp
-          )}>
-          {children}
-        </ThemeableIcon>
+        {/* An SVG color can't carry the hover and press clauses, and a View has
+            no `color`, so this Text passes them to the icon's `currentColor`.
+            Native has no inherited color: the icon keeps its resting one. */}
+        {isWeb ? (
+          <Text display="flex" color={iconColor as never}>
+            {icon}
+          </Text>
+        ) : (
+          icon
+        )}
       </View>
     );
   },
@@ -1230,13 +1249,16 @@ const ButtonContainerImpl = createStyledHOC(
           if (onClick) {
             onClick?.(event);
           }
-          // On the web the browser does this.
+          // On the web the browser does these.
           if (!isWeb && type === "submit" && formName) {
             submitForm(formName);
           }
+          if (!isWeb && href && !event.defaultPrevented) {
+            Linking.openURL(href).catch(() => {});
+          }
         }
       },
-      [disabled, onPress, onClick, render, type, formName]
+      [disabled, onPress, onClick, render, type, formName, href]
     );
 
     const cascadeState = isCascadeVariant(variant)

@@ -15,6 +15,7 @@ import { useGetThemedIcon } from "@tamagui/helpers-tamagui";
 import type { PropsWithChildren } from "react";
 import { useMemo } from "react";
 import type { OpaqueColorValue } from "react-native";
+import { IconDisabledContext } from "./create-icon";
 import { Lock } from "./icons/Lock";
 import {
   AlertCircle,
@@ -114,7 +115,9 @@ export const ThemeableIcon = createStyledHOC(
 
     return (
       <ThemeableIconFrame ref={forwardedRef} {...props} theme={theme}>
-        {getThemedIcon(children)}
+        <IconDisabledContext value={disabled}>
+          {getThemedIcon(children)}
+        </IconDisabledContext>
       </ThemeableIconFrame>
     );
   }

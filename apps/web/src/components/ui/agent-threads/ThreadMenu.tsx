@@ -13,6 +13,7 @@ import {
   Trash,
   Undo
 } from "../icons";
+import { useGetThemedIcon } from "@tamagui/helpers-tamagui";
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 import { IconButton, useAgentThreads } from "./parts";
@@ -38,6 +39,8 @@ export const ThreadMenu = ({ thread }: { thread: AgentThread }) => {
     open: openThread
   } = useAgentThreads();
   const [open, setOpen] = useState(false);
+  // Icons default to black; these follow the item's text color.
+  const getThemedIcon = useGetThemedIcon({ size: 16, color: "currentColor" });
   // Set when a choice opens a dialog, which keeps focus: the menu doesn't
   // return it to its button.
   const opensDialogRef = useRef(false);
@@ -88,6 +91,7 @@ export const ThreadMenu = ({ thread }: { thread: AgentThread }) => {
       }
     }
   }
+
   if (onFork) {
     items.push({
       id: "fork",
@@ -100,6 +104,7 @@ export const ThreadMenu = ({ thread }: { thread: AgentThread }) => {
         })
     });
   }
+
   if (onArchivedChange) {
     items.push({
       id: "archive",
@@ -108,6 +113,7 @@ export const ThreadMenu = ({ thread }: { thread: AgentThread }) => {
       onSelect: () => void run(() => onArchivedChange(thread, !thread.archived))
     });
   }
+
   if (onDelete) {
     items.push({
       id: "delete",
@@ -160,7 +166,9 @@ export const ThreadMenu = ({ thread }: { thread: AgentThread }) => {
               key={item.id}
               value={item.id}
               theme={item.danger ? "danger" : undefined}>
-              <ContextMenu.Item.Icon>{item.icon}</ContextMenu.Item.Icon>
+              <ContextMenu.Item.Icon>
+                {getThemedIcon(item.icon)}
+              </ContextMenu.Item.Icon>
               <ContextMenu.Item.Text>{item.label}</ContextMenu.Item.Text>
             </ContextMenu.Item>
           ))}
