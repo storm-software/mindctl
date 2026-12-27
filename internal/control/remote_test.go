@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -147,6 +148,16 @@ func TestAddServer(t *testing.T) {
 		t.Fatalf("a direct server has port %d and %d tunnels", port, tunnels)
 	}
 
+	// Adding it again replaces it, and does not tell the server to leave.
+	_ = os.Remove(filepath.Join(dir, "left"))
+	again := add(NewServer{Target: "gpu", Name: "again"}, joinedMark+"tunnel\n", false, pair("again"))
+	if devices := m.Devices(); again.err != nil || len(devices) != 2 || devices[1].ID != again.view.ID {
+		t.Fatalf("added again: %+v, machines %+v", again, devices)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "left")); err == nil {
+		t.Fatal("the server was told to leave when it was added again")
+	}
+
 	// A failed setup says why, and leaves no machine behind.
 	failed := add(NewServer{Target: "broken"}, "mindctl has no build for riscv64\n", true, pair("broken"))
 	if failed.err == nil || !strings.Contains(failed.err.Error(), "no build for riscv64") {
@@ -163,6 +174,40 @@ func TestAddServer(t *testing.T) {
 	script := waitFile(t, filepath.Join(dir, "script"))
 	if _, _, err := m.Pair(regexp.MustCompile(`CODE='([A-Z0-9]+)'`).FindStringSubmatch(script)[1], "late"); err == nil {
 		t.Fatal("a code worked after its setup ended")
+	}
+}
+
+// The setup script runs here with stand-ins for what it calls, for a user
+// whose profile prints a greeting and reads its input.
+func TestSetupScript(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the script is for Linux and macOS")
+	}
+	home := t.TempDir()
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range map[string]string{
+		filepath.Join(home, "login"):  "#!/bin/sh\necho Welcome\ncat >/dev/null\nPATH=/agents:$PATH\nexport PATH\nexec /bin/sh -c \"$2\"\n",
+		filepath.Join(bin, "curl"):    "#!/bin/sh\nexit 7\n",
+		filepath.Join(bin, "mindctl"): "#!/bin/sh\necho \"$*|$PATH\" >>\"$HOME/calls\"\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	command := exec.Command("sh")
+	command.Env = []string{"HOME=" + home, "SHELL=" + filepath.Join(home, "login"), "PATH=" + os.Getenv("PATH")}
+	command.Stdin = strings.NewReader("VERSION=1 ROUTER=https://router.example.com TUNNEL=http://127.0.0.1:40000 CODE=ABC NAME='a b'\n" + setupScript)
+	output, err := command.CombinedOutput()
+	if err != nil || !strings.HasSuffix(string(output), joinedMark+"tunnel\n") {
+		t.Fatalf("the script: %v\n%s", err, output)
+	}
+	path := "|" + bin + ":/agents:" + os.Getenv("PATH") + "\n"
+	want := "serve service" + path + "relay join http://127.0.0.1:40000 ABC --name a b" + path + "serve service install" + path
+	if calls := waitFile(t, filepath.Join(home, "calls")); calls != want {
+		t.Fatalf("the script ran:\n%swant:\n%s", calls, want)
 	}
 }
 

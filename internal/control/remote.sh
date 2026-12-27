@@ -2,9 +2,14 @@
 # router puts VERSION, ROUTER, TUNNEL, CODE and NAME before this text.
 set -eu
 
+# The shell reads this text from its input. The braces make it read all of it
+# first, and keep what it runs from reading the rest.
+{
 bin="$HOME/.local/bin"
-# A login shell knows where the user's agents are installed.
-PATH="$bin:$("${SHELL:-sh}" -lc 'printf %s "$PATH"' 2>/dev/null || printf %s "$PATH")"
+# A login shell knows where the user's agents are installed. Its profile may
+# print a greeting, so only the last line counts.
+login=$("${SHELL:-sh}" -lc 'printf "\n%s" "$PATH"' 2>/dev/null | tail -n 1)
+PATH="$bin:${login:-$PATH}"
 export PATH
 
 fetch() {
@@ -67,3 +72,4 @@ fi
 mindctl relay join "$ROUTER" "$CODE" --name "$NAME"
 mindctl serve service install
 echo "mindctl-joined=$how"
+} </dev/null
