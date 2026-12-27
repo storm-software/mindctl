@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.86](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.86) (12/27/2026)
+
+### Bug Fixes
+
+- **mindctl:** Start the service on a Mac that nobody is logged in to ([699eeed](https://github.com/storm-software/mindctl/commit/699eeed))
+
 ## [0.1.85](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.85) (12/27/2026)
 
 ### Bug Fixes
