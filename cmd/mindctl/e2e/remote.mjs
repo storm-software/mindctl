@@ -73,14 +73,16 @@ const env = {
   HOME: join(work, "home"),
   XDG_CONFIG_HOME: join(work, "home/.config"),
   XDG_STATE_HOME: join(work, "home/.local/state"),
-  PATH: `${agents}:${join(work, "bin")}:${process.env.PATH}`,
+  PATH: `${join(work, "bin")}:${process.env.PATH}`,
   E2E_GATEWAY_TOKEN: "e2e-gateway-token",
   E2E_MANAGEMENT_TOKEN: TOKEN,
   E2E_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 };
 for (const dir of ["bin", "home/.config", "home/.local/state"])
   mkdirSync(join(work, dir), { recursive: true });
-run("cp", [mindctl, join(work, "bin/mindctl")]);
+// The stand-ins for agents and gh, but not the one for ssh.
+for (const name of ["claude", "codex", "cursor-agent", "opencode", "gh"])
+  run("cp", [join(agents, name), join(work, "bin")]);
 const config = join(work, "router.yaml");
 writeFileSync(
   config,
@@ -195,7 +197,7 @@ function addUser() {
   const files = join(work, "server");
   mkdirSync(join(files, ".ssh"), { recursive: true });
   run("cp", [`${key}.pub`, join(files, ".ssh/authorized_keys")]);
-  run("cp", ["-R", agents, join(files, "agents")]);
+  run("cp", ["-R", join(work, "bin"), join(files, "agents")]);
   // The agents are Node scripts, and this user cannot read our Node.
   run("cp", [process.execPath, join(files, "agents/node")]);
   // A profile that prints and reads, as some do.
@@ -254,7 +256,13 @@ function diagnose() {
   const { stdout, stderr } = attempt("ssh", "e2e-server", show);
   console.log("--- the server\n", stdout, stderr);
   if (!mac)
-    console.log(attempt("sudo", "journalctl", "-n", "60", "--no-pager").stdout);
+    console.log(
+      attempt(
+        "sudo",
+        ...["journalctl", "-n", "60", "--no-pager", "-o", "cat"],
+        ...["_UID=0", "+", `_UID=${run("id", ["-u", USER]).trim()}`]
+      ).stdout
+    );
   console.log("--- processes\n", attempt("ps", "-u", USER, "-f").stdout);
 }
 
@@ -265,6 +273,7 @@ const git = (folder, ...args) =>
 
 try {
   await step("a new user on this machine", addUser);
+  run("cp", [mindctl, join(work, "bin/mindctl")]);
   await step("the router starts", startRouter);
 
   await step("a server with an unknown host key is refused", () =>
