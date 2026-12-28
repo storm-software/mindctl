@@ -836,7 +836,8 @@ template, such as updating dependencies or triaging new issues, which fills in a
 name, a prompt and a time that you can change.
 
 **Pull requests.** With `gh`, the thread shows how its pull request stands:
-its checks and its review. It also finds a pull request that the agent opened
+its checks and its review. GitHub lets no fine-grained token read checks, so
+with one it shows none. It also finds a pull request that the agent opened
 for the thread's branch itself. From the thread's menu you can send the agent
 the failing checks with the end of their logs, or the reviewers' comments, and
 ask it to commit, push and open the pull request (**Ship with the agent**).
