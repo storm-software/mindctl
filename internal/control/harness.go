@@ -50,9 +50,9 @@ type ACPAgent struct {
 func defaultHarnesses() []harness {
 	acp := acpPermissions
 	return []harness{
-		{Harness: Harness{ID: "claude", Name: "Claude Code", Permissions: allPermissions, Plan: true, Steer: true},
+		{Harness: Harness{ID: "claude", Name: "Claude Code", Permissions: allPermissions, Plan: true, Steer: true, Accounts: true},
 			command: "claude", open: openClaude, probe: probeClaude, cut: cutAtHead},
-		{Harness: Harness{ID: "codex", Name: "Codex", Permissions: allPermissions, Plan: true, Steer: true},
+		{Harness: Harness{ID: "codex", Name: "Codex", Permissions: allPermissions, Plan: true, Steer: true, Accounts: true},
 			command: "codex", open: openCodex, probe: probeCodex, perTurn: true, cut: cutAtTurn},
 		{Harness: Harness{ID: "cursor", Name: "Cursor", Permissions: acp, Plan: true},
 			command: "cursor-agent", open: openACP("cursor-agent", "acp"), probe: probeACP("cursor-agent", "acp")},

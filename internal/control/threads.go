@@ -161,11 +161,7 @@ func (m *Manager) DeleteProject(id string, force bool) error {
 			threads = append(threads, t.ID)
 		}
 	}
-	for _, schedule := range m.schedules {
-		if schedule.ProjectID == id {
-			m.dropSchedule(schedule.ID)
-		}
-	}
+	m.dropAutomations(id)
 	m.mu.Unlock()
 	for _, thread := range threads {
 		if err := m.DeleteThread(thread, force); err != nil {
@@ -233,6 +229,8 @@ type NewThread struct {
 	Bases   map[string]string `json:"bases"`
 	// Parent is the thread that starts this one as a worker.
 	Parent string `json:"-"`
+	// Account binds the thread to one.
+	Account *AccountRef `json:"-"`
 }
 
 // CreateThread adds an empty thread. Its agent starts with the first message.
@@ -240,13 +238,18 @@ func (m *Manager) CreateThread(request NewThread) (Thread, error) {
 	if err := m.checkSettings(request.Settings); err != nil {
 		return Thread{}, err
 	}
+	if request.Account != nil {
+		if err := m.canUse(request.Settings, *request.Account); err != nil {
+			return Thread{}, err
+		}
+	}
 	project, err := m.project(request.ProjectID)
 	if err != nil {
 		return Thread{}, err
 	}
 	now := time.Now().UTC()
 	t := &thread{loaded: true, byID: map[string]*Item{}, Thread: Thread{
-		ID: rand.Text(), ProjectID: project.ID, Parent: request.Parent, Settings: request.Settings, Cwd: project.Path, Status: StatusIdle,
+		ID: rand.Text(), ProjectID: project.ID, Parent: request.Parent, Account: request.Account, Settings: request.Settings, Cwd: project.Path, Status: StatusIdle,
 		Queue: []Message{}, Requests: []Request{}, Todos: []Todo{}, CreatedAt: now, UpdatedAt: now,
 	}}
 	project = m.rescan(project)
@@ -386,6 +389,18 @@ func (m *Manager) UpdateThread(id string, changes Changes) error {
 	if changes.Settings != nil {
 		if err := m.checkSettings(*changes.Settings); err != nil {
 			return err
+		}
+		m.mu.Lock()
+		t := m.threads[id]
+		var account *AccountRef
+		if t != nil {
+			account = t.Account // Set once, when the thread is created.
+		}
+		m.mu.Unlock()
+		if account != nil {
+			if err := m.canUse(*changes.Settings, *account); err != nil {
+				return err
+			}
 		}
 	}
 	var issues []Issue

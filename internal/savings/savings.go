@@ -36,6 +36,9 @@ type Record struct {
 	// ToolTokensBefore includes eligible tool results that were left unchanged.
 	ToolTokensBefore, ToolTokensSaved int64
 	ToolSavings                       float64
+	// Priced reports that ActualCost comes from reported usage and a price
+	// configured for the served model.
+	Priced bool
 }
 
 // RoutingSavings is the baseline cost minus the served cost. It is negative
@@ -77,6 +80,7 @@ func Compute(in Input) Record {
 		// both sides are priced as the served provider counted them.
 		record.ActualCost = Cost(in.Served.Pricing, in.Usage, in.Served.Provider)
 		record.BaselineCost = record.ActualCost
+		record.Priced = in.Served.Priced()
 		if in.Baseline != nil {
 			record.BaselineProvider, record.BaselineModelID = in.Baseline.Provider, in.Baseline.ID
 			record.BaselineCost = Cost(in.Baseline.Pricing, in.Usage, in.Served.Provider)

@@ -203,7 +203,7 @@ func (c *Conductor) admits(account Account, req SelectRequest, now time.Time) bo
 	if req.Provider != "" && account.Provider != req.Provider {
 		return false
 	}
-	if slices.Contains(req.Tried, account.ID) {
+	if slices.Contains(req.Tried, account.ID) || req.Only != nil && !slices.Contains(req.Only, account.ID) {
 		return false
 	}
 	if until, cooling := c.cooldown[account.ID]; cooling && !until.After(now) {

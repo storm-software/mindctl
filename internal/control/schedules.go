@@ -2,6 +2,7 @@ package control
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
 	"slices"
 	"strings"
@@ -36,6 +37,29 @@ type Schedule struct {
 	// Error is why the latest run did not start.
 	Error     string    `json:"error,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
+
+	// A usage-aware task has the fields below, and a list of automations in
+	// place of its own prompt, project and settings.
+
+	// Trigger replaces Repeat and Time.
+	Trigger *PeriodEnd `json:"trigger,omitempty"`
+	// Conditions must all hold.
+	Conditions []Condition `json:"conditions,omitempty"`
+	// Limit is empty or LimitMonth.
+	Limit       string       `json:"limit,omitempty"`
+	Automations []Automation `json:"automations,omitempty"`
+	Targets     []Target     `json:"targets,omitempty"`
+	ScopeMode   string       `json:"scopeMode,omitempty"`
+	// Revision counts the changes to a usage-aware task. A change must name the
+	// one it was made to, which clients that do not know these fields cannot.
+	Revision int `json:"revision,omitempty"`
+	// NextCheckAt and Checks belong to the server. NextRunAt stays empty, so a
+	// mindctl that does not know conditions never runs the task without them.
+	NextCheckAt *time.Time `json:"nextCheckAt,omitempty"`
+	Checks      []Check    `json:"checks,omitempty"`
+	// DueAt is the time that a clock schedule was last checked for.
+	DueAt *time.Time `json:"dueAt,omitempty"`
+	Runs  []Run      `json:"runs,omitempty"`
 }
 
 func (s Schedule) zone() (*time.Location, error) {
@@ -75,39 +99,49 @@ func (s Schedule) next(now time.Time) (time.Time, error) {
 	return time.Time{}, fail("choose hourly, daily, weekdays or weekly, and a day from 0 to 6")
 }
 
-var errNoSchedule = &Error{NotFound: true, Message: "scheduled task not found"}
+var (
+	errNoSchedule  = &Error{NotFound: true, Message: "scheduled task not found"}
+	errOldSchedule = &Error{Message: "the scheduled task was changed elsewhere, or this app is too old to edit it; reload and try again"}
+)
 
 // SaveSchedule adds a task, or changes the one with its ID.
 func (m *Manager) SaveSchedule(s Schedule) (Schedule, error) {
-	s.Name, s.Prompt = strings.TrimSpace(s.Name), strings.TrimSpace(s.Prompt)
-	if s.Name == "" {
-		return Schedule{}, fail("the task needs a name")
-	}
-	if err := checkMessage(Message{Text: s.Prompt}); err != nil {
+	aware := s.usageAware()
+	if err := m.checkSchedulable(context.Background(), &s); err != nil {
 		return Schedule{}, err
 	}
-	if err := m.checkSettings(s.Settings); err != nil {
-		return Schedule{}, err
-	}
-	if _, err := m.project(s.ProjectID); err != nil {
-		return Schedule{}, err
-	}
-	next, err := s.next(time.Now())
+	next, err := s.firstCheck(time.Now())
 	if err != nil {
 		return Schedule{}, err
 	}
-	s.NextRunAt = &next
-	if !s.Enabled {
-		s.NextRunAt = nil
+	s.NextRunAt, s.NextCheckAt, s.Checks, s.DueAt, s.Runs = nil, nil, nil, nil, nil
+	if aware && s.Trigger == nil {
+		s.DueAt = &next
+	}
+	switch {
+	case s.Enabled && aware:
+		s.NextCheckAt = &next
+	case s.Enabled:
+		s.NextRunAt = &next
 	}
 	m.mu.Lock()
+	revision := 0
 	if s.ID == "" {
 		s.ID, s.CreatedAt, s.LastThread = rand.Text(), time.Now().UTC(), ""
-	} else if old := m.schedules[s.ID]; old != nil {
-		s.CreatedAt, s.LastThread = old.CreatedAt, old.LastThread
-	} else {
+	} else if old := m.schedules[s.ID]; old == nil {
 		m.mu.Unlock()
 		return Schedule{}, errNoSchedule
+	} else if s.Revision != old.Revision {
+		m.mu.Unlock()
+		return Schedule{}, errOldSchedule
+	} else {
+		s.CreatedAt, s.LastThread, revision = old.CreatedAt, old.LastThread, old.Revision
+		if aware {
+			s.Checks, s.Runs = old.Checks, stoppedRuns(old.Runs)
+		}
+	}
+	if s.Revision = revision; aware || revision > 0 {
+		s.Revision++
 	}
 	s.Error = ""
 	saved := s
@@ -115,6 +149,54 @@ func (m *Manager) SaveSchedule(s Schedule) (Schedule, error) {
 	m.touchSchedule(&saved)
 	m.mu.Unlock()
 	return s, m.flush()
+}
+
+// checkSchedulable checks and completes what a client sends.
+func (m *Manager) checkSchedulable(ctx context.Context, s *Schedule) error {
+	s.Name, s.Prompt = strings.TrimSpace(s.Name), strings.TrimSpace(s.Prompt)
+	if s.Name == "" {
+		return fail("the task needs a name")
+	}
+	if s.usageAware() {
+		if m.usage == nil {
+			return fail("this machine cannot check account usage")
+		}
+		ctx, cancel := context.WithTimeout(ctx, usageTimeout)
+		defer cancel()
+		known, err := m.usage.Accounts(ctx)
+		if err != nil {
+			return err
+		}
+		if err := s.prepareUsage(known); err != nil {
+			return err
+		}
+	}
+	for _, entry := range s.entries() {
+		if err := checkMessage(Message{Text: entry.Prompt}); err != nil {
+			return err
+		}
+		if err := m.checkSettings(entry.Settings); err != nil {
+			return err
+		}
+		if _, err := m.project(entry.ProjectID); err != nil {
+			return err
+		}
+		if !s.usageAware() {
+			continue
+		}
+		if s.ScopeMode == ScopeCombined {
+			if _, err := m.usableAccount(*s, entry, ScopeCombined); err != nil {
+				return fail(entry.Name + ": " + err.Error())
+			}
+			continue
+		}
+		for _, account := range s.accountsOf(entry, ScopeCombined) {
+			if err := m.canUse(entry.Settings, account); err != nil {
+				return fail(entry.Name + ": " + err.Error())
+			}
+		}
+	}
+	return nil
 }
 
 // touchSchedule saves and announces a change. The caller holds mu.
@@ -141,6 +223,25 @@ func (m *Manager) dropSchedule(id string) {
 	m.publish("", map[string]any{"type": "scheduleDeleted", "id": id})
 }
 
+// dropAutomations removes a project's automations, and the tasks that have no
+// other. The caller holds mu.
+func (m *Manager) dropAutomations(projectID string) {
+	for _, s := range m.schedules {
+		all := s.entries()
+		// Copied, because subscribers and callers may hold the old list.
+		kept := slices.DeleteFunc(slices.Clone(all), func(entry Automation) bool { return entry.ProjectID == projectID })
+		switch len(kept) {
+		case len(all):
+		case 0:
+			m.dropSchedule(s.ID)
+		default:
+			s.Automations, s.Runs = kept, stoppedRuns(s.Runs)
+			s.Revision++
+			m.touchSchedule(s)
+		}
+	}
+}
+
 // RunSchedule runs a task now, and returns the thread it started.
 func (m *Manager) RunSchedule(id string) (Thread, error) {
 	m.mu.Lock()
@@ -151,6 +252,9 @@ func (m *Manager) RunSchedule(id string) (Thread, error) {
 	}
 	s := *saved
 	m.mu.Unlock()
+	if s.usageAware() {
+		return Thread{}, fail("this task runs a list of automations, choose one to run")
+	}
 	started, err := m.startScheduled(s)
 	m.mu.Lock()
 	if saved := m.schedules[id]; saved != nil {
@@ -202,7 +306,11 @@ func (m *Manager) runDue(now time.Time) {
 		}
 		m.touchSchedule(s)
 	}
+	checks := m.dueChecks(now)
 	m.mu.Unlock()
+	for _, id := range checks {
+		m.background(func() { m.checkSchedule(id, now) })
+	}
 	for _, id := range due {
 		m.background(func() { _, _ = m.RunSchedule(id) }) // It keeps its error.
 	}

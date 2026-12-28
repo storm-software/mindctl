@@ -70,12 +70,15 @@ func NewPool(settings Settings, dir string, static []StaticAccount) (*Pool, erro
 }
 
 // Select implements Selector.
-func (p *Pool) Select(_ context.Context, req SelectRequest) (Selection, error) {
+func (p *Pool) Select(ctx context.Context, req SelectRequest) (Selection, error) {
 	if p == nil {
 		return Selection{}, ErrNone
 	}
 	if err := p.reloadIfChanged(); err != nil {
 		return Selection{}, err
+	}
+	if only, ok := Only(ctx); ok {
+		req.Only = only
 	}
 	account, err := p.conductor.Select(req)
 	if err != nil {
@@ -359,26 +362,40 @@ func accountFromFile(decoded authFile, fallbackID string) (Account, Secret, erro
 	return account, secret, nil
 }
 
-// chatGPTAccountID reads the workspace id from a ChatGPT access token's
-// claims. The signature is not checked: the value only selects a header.
-func chatGPTAccountID(accessToken string) string {
+type chatGPTIdentity struct {
+	AccountID string `json:"chatgpt_account_id"`
+	UserID    string `json:"chatgpt_user_id"`
+}
+
+// user identifies one member of a workspace, or is empty when not known.
+func (c chatGPTIdentity) user() string {
+	if c.AccountID == "" || c.UserID == "" {
+		return ""
+	}
+	return "chatgpt:" + c.AccountID + ":" + c.UserID
+}
+
+// chatGPTAccountID reads the workspace id from a ChatGPT access token.
+func chatGPTAccountID(accessToken string) string { return chatGPTClaims(accessToken).AccountID }
+
+// chatGPTClaims reads who a ChatGPT access token belongs to. The signature is
+// not checked: the values only select a header and group credentials.
+func chatGPTClaims(accessToken string) chatGPTIdentity {
 	parts := strings.Split(accessToken, ".")
 	if len(parts) != 3 {
-		return ""
+		return chatGPTIdentity{}
 	}
 	payload, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
 	if err != nil {
-		return ""
+		return chatGPTIdentity{}
 	}
 	var claims struct {
-		Auth struct {
-			AccountID string `json:"chatgpt_account_id"`
-		} `json:"https://api.openai.com/auth"`
+		Auth chatGPTIdentity `json:"https://api.openai.com/auth"`
 	}
 	if json.Unmarshal(payload, &claims) != nil {
-		return ""
+		return chatGPTIdentity{}
 	}
-	return claims.Auth.AccountID
+	return claims.Auth
 }
 
 // WriteAuthFile stores one account and its secret as a private JSON file.

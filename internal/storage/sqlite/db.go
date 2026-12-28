@@ -30,6 +30,9 @@ type DB struct {
 	keyring *contentcrypto.Keyring
 
 	allowLowerTier bool
+	// opened tells attempts that an earlier process left behind from those
+	// that still run.
+	opened time.Time
 }
 
 var _ storage.Repository = (*DB)(nil)
@@ -59,7 +62,7 @@ func Open(ctx context.Context, opts Options) (*DB, error) {
 	}
 	sqlDB.SetMaxOpenConns(1)
 	sqlDB.SetMaxIdleConns(1)
-	db := &DB{db: sqlDB, keyring: opts.Keyring, allowLowerTier: opts.AllowLowerTier}
+	db := &DB{db: sqlDB, keyring: opts.Keyring, allowLowerTier: opts.AllowLowerTier, opened: time.Now()}
 	if err := db.Ready(ctx); err != nil {
 		_ = sqlDB.Close()
 		return nil, err

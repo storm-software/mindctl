@@ -50,7 +50,7 @@ func Unlisted(models []Model, id, provider string) (Model, bool) {
 	if !found {
 		return Model{}, false
 	}
-	best.ID, best.UpstreamID, best.ExplicitOnly = id, id, true
+	best.ID, best.UpstreamID, best.ExplicitOnly, best.PriceBorrowed = id, id, true, true
 	return best, true
 }
 

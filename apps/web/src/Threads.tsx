@@ -25,6 +25,7 @@ import { AgentThreads } from "./components/ui/agent-threads";
 import { BodyText } from "./components/ui/body-text";
 import { Button } from "./components/ui/button";
 import { Bell } from "./components/ui/icons/icons/Bell";
+import { Clock } from "./components/ui/icons/icons/Clock";
 import { Folder } from "./components/ui/icons/icons/Folder";
 import { Refresh } from "./components/ui/icons/icons/Refresh";
 import { Search } from "./components/ui/icons/icons/Search";
@@ -44,6 +45,7 @@ import type {
 import {
   createControlClient,
   emptyState,
+  isUsageTask,
   LOCAL,
   SCHEDULE_TEMPLATES,
   threadNews
@@ -55,6 +57,7 @@ import { isSecret, toApproval } from "./Requests";
 import { ThreadBar } from "./ThreadBar";
 import { Entries } from "./Transcript";
 import { attempt, Confirm, Dialog, ErrorAlert, TextForm, useLoad } from "./ui";
+import { UsageTasks } from "./UsageTasks";
 
 const openThread = (id = "", device = LOCAL) => {
   location.hash = ["threads", id, device === LOCAL ? "" : device]
@@ -94,9 +97,11 @@ export default function Threads({
   const [state, setState] = useState<ControlState | null>(null);
   const [connected, setConnected] = useState(true);
   const [error, setError] = useState("");
-  const [dialog, setDialog] = useState<"projects" | "add" | "search" | null>(
-    null
-  );
+  const [dialog, setDialog] = useState<
+    "projects" | "add" | "search" | "usage" | null
+  >(null);
+  // A new key closes the component's own panes, which would hide the thread.
+  const [opened, setOpened] = useState(0);
   const [requesting, setRequesting] = useState<Thread | null>(null);
   const [discarding, setDiscarding] = useState<{
     thread: AgentThread;
@@ -225,6 +230,12 @@ export default function Threads({
       .find(thread => thread.id === id);
   const go = (id: string | null) =>
     id ? openThread(id, homeOf(id)) : openThread();
+  /** Opens a thread from one of the dialogs here. */
+  const show = (id: string) => {
+    setDialog(null);
+    setOpened(opened + 1);
+    go(id);
+  };
 
   const toThread = (thread: Thread): AgentThread => {
     const client = at(thread);
@@ -428,6 +439,9 @@ export default function Threads({
         <BarButton icon={<Search />} onPress={() => setDialog("search")}>
           Search messages
         </BarButton>
+        <BarButton icon={<Clock />} onPress={() => setDialog("usage")}>
+          Usage tasks
+        </BarButton>
         {mayNotify === "default" && (
           <BarButton
             icon={<Bell />}
@@ -469,6 +483,7 @@ export default function Threads({
         ) && <ErrorAlert>{open.error}</ErrorAlert>}
 
       <AgentThreads
+        key={opened}
         flex={1}
         minHeight={0}
         threads={machines.flatMap(([, { threads }]) => threads.map(toThread))}
@@ -631,10 +646,13 @@ export default function Threads({
         onTerminalInput={(thread, data) => at(thread).terminal(thread.id, data)}
         scheduleTemplates={SCHEDULE_TEMPLATES}
         schedules={machines.flatMap(([, { schedules }]) =>
-          schedules.map(schedule => ({
-            ...schedule,
-            settings: toAgentSettings(schedule.settings)
-          }))
+          // The component would drop the conditions of the others.
+          schedules
+            .filter(schedule => !isUsageTask(schedule))
+            .map(schedule => ({
+              ...schedule,
+              settings: toAgentSettings(schedule.settings)
+            }))
         )}
         onScheduleSave={async ({ id, settings, ...schedule }) => {
           if (!schedule.projectId) throw new Error("Add a project first.");
@@ -681,10 +699,16 @@ export default function Threads({
         <SearchMessages
           state={state}
           clientFor={clientFor}
-          onOpen={id => {
-            setDialog(null);
-            go(id);
-          }}
+          onOpen={show}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "usage" && (
+        <UsageTasks
+          state={state}
+          clientFor={clientFor}
+          harnesses={harnesses}
+          onOpen={show}
           onClose={() => setDialog(null)}
         />
       )}

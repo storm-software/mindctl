@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -607,4 +608,200 @@ test("review notes, pull request feedback, another agent, and a server", async (
   ).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("server.png") });
   expect(violations).toEqual([]);
+});
+
+test("a task that checks usage", async ({ page }) => {
+  const folder = await start(page);
+  const open = async () =>
+    page.getByRole("button", { name: "Usage tasks" }).click();
+  await open();
+  await page.getByRole("button", { name: "New usage task" }).click();
+  const dialog = page.getByRole("dialog");
+  const name = `Spare ${basename(folder)}`;
+  await dialog.getByLabel("Task name").fill(name);
+  await dialog.getByRole("button", { name: "Under monthly API spend" }).click();
+  await dialog.getByRole("button", { name: "openai/config:openai" }).click();
+  await dialog.getByRole("button", { name: "Add an automation" }).click();
+  for (const [index, title] of ["cleanup", "review"].entries()) {
+    const entry = dialog.getByRole("listitem").nth(index);
+    await entry.getByLabel("Automation name").fill(title);
+    await entry.getByLabel("Prompt").fill(`do the ${title}`);
+    await entry.getByLabel("Model", { exact: true }).fill("gpt-e2e");
+    await entry.getByRole("button", { name: /^Project:/ }).click();
+    await page.getByText(basename(folder), { exact: true }).last().click();
+    // The menu is a dialog too, and returns the focus as it closes.
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+  }
+  // The keyboard changes the priority.
+  await dialog.getByRole("button", { name: "Move review up" }).press("Enter");
+  await expect(dialog.getByRole("listitem").first()).toHaveAccessibleName(
+    "review"
+  );
+  await expect(dialog.getByRole("status")).toContainText(
+    "less than $100 this month (UTC). At most 2 threads per check."
+  );
+  // A check shows what would start, and starts nothing.
+  await dialog.getByRole("button", { name: "Check now" }).click();
+  await expect(dialog.getByRole("region")).toContainText("$0 was spent");
+  await expect(dialog.getByRole("region")).toContainText(
+    /review \(.*\), cleanup \(.*\)\./
+  );
+  // Every field has room of its own.
+  const first = dialog.getByRole("listitem").first();
+  const [title, prompt] = await Promise.all(
+    ["Automation name", "Prompt"].map(label =>
+      first.getByLabel(label).boundingBox()
+    )
+  );
+  expect(prompt!.y).toBeGreaterThan(title!.y + title!.height);
+  await page.screenshot({ path: test.info().outputPath("usage-task.png") });
+  // The router refuses what it cannot bind to the account, and says why.
+  const model = dialog.getByLabel("Model", { exact: true }).first();
+  await model.fill("mindctl-auto");
+  await dialog.getByRole("button", { name: "Add usage task" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("name a model");
+  await model.fill("gpt-e2e");
+  await dialog.getByRole("button", { name: "Add usage task" }).click();
+
+  const task = page.getByRole("group", { name });
+  await expect(task).toContainText("Next check");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Usage tasks" })).toBeVisible();
+  // The list of time-only tasks would lose the conditions, so it has none.
+  await page.getByRole("button", { name: "Scheduled tasks" }).click();
+  await expect(page.getByText(name)).toHaveCount(0);
+  await open();
+  await task.getByRole("button", { name: "Edit" }).click();
+  await expect(dialog.getByRole("listitem").first()).toHaveAccessibleName(
+    "review"
+  );
+  await dialog.getByLabel(/less than this was spent/).fill("50");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(task).toContainText("less than $50");
+  await task.getByRole("button", { name: "Pause" }).click();
+  await expect(task).toContainText("Paused");
+  await page.screenshot({ path: test.info().outputPath("usage-tasks.png") });
+  await task.getByRole("button", { name: "Run review now" }).click();
+  await expect(dialog).toContainText("ignores the task's conditions");
+  await dialog.getByRole("button", { name: "Run anyway" }).click();
+  await expect(
+    transcript(page).getByText("You said: do the review")
+  ).toBeVisible();
+});
+
+test("a usage task runs with the browser closed and mindctl restarted", async ({
+  browser
+}) => {
+  // It waits for a time of day to come.
+  test.setTimeout(180_000);
+  const state = mkdtempSync(join(tmpdir(), "mindctl-e2e-"));
+  const baseURL = "http://127.0.0.1:18792";
+  const config = join(state, "router.yaml");
+  writeFileSync(
+    config,
+    readFileSync("e2e/router.yaml", "utf8")
+      .replace("127.0.0.1:18787", "127.0.0.1:18792")
+      .replace(/path: .*mindctl\.db/, `path: ${join(state, "mindctl.db")}`)
+  );
+  const serve = async () => {
+    const router = spawn(MACHINE.binary, ["serve", "--config", config], {
+      env: {
+        ...process.env,
+        ...MACHINE.env,
+        HOME: join(state, "home"),
+        XDG_STATE_HOME: join(state, "state"),
+        XDG_CONFIG_HOME: join(state, "config")
+      },
+      stdio: "ignore"
+    });
+    await expect
+      .poll(
+        () =>
+          fetch(`${baseURL}/dashboard/`).then(
+            r => r.ok,
+            () => false
+          ),
+        {
+          timeout: 30_000
+        }
+      )
+      .toBe(true);
+    return router;
+  };
+  const stop = async (router: Awaited<ReturnType<typeof serve>>) => {
+    if (router.exitCode !== null) return;
+    router.kill("SIGTERM");
+    await once(router, "exit");
+  };
+  const open = () => browser.newPage({ baseURL, timezoneId: "UTC" });
+
+  let router = await serve();
+  try {
+    let page = await open();
+    const folder = await start(page);
+    await page.getByRole("button", { name: "Usage tasks" }).click();
+    await page.getByRole("button", { name: "New usage task" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Task name").fill("Nightly");
+    await dialog
+      .getByRole("button", { name: "Under monthly API spend" })
+      .click();
+    await dialog.getByRole("button", { name: "openai/config:openai" }).click();
+    await dialog.getByRole("button", { name: "Add an automation" }).click();
+    for (const [index, title] of ["review", "cleanup"].entries()) {
+      const entry = dialog.getByRole("listitem").nth(index);
+      await entry.getByLabel("Automation name").fill(title);
+      await entry.getByLabel("Prompt").fill(`write the ${title}`);
+      await entry.getByLabel("Model", { exact: true }).fill("gpt-e2e");
+      await entry.getByRole("button", { name: /^Project:/ }).click();
+      await page.getByText(basename(folder), { exact: true }).last().click();
+      await expect(page.getByRole("dialog")).toHaveCount(1);
+    }
+    // At least 30 seconds away, and at most 90.
+    const due = new Date(Date.now() + 90_000).toISOString().slice(11, 16);
+    await dialog.getByLabel("Time", { exact: true }).fill(due);
+    await dialog.getByRole("button", { name: "Add usage task" }).click();
+    await expect(page.getByRole("group", { name: "Nightly" })).toContainText(
+      `at ${due}`
+    );
+    await page.close();
+    await stop(router);
+    router = await serve();
+
+    // The agents write their message, the least important one last.
+    const written = join(folder, "written.txt");
+    expect(existsSync(written)).toBe(false);
+    await expect
+      .poll(() => existsSync(written) && readFileSync(written, "utf8"), {
+        timeout: 120_000
+      })
+      .toBe("write the cleanup\n");
+
+    for (const restarted of [false, true]) {
+      if (restarted) {
+        await stop(router);
+        router = await serve();
+      }
+      page = await open();
+      await signIn(page);
+      await page.getByRole("button", { name: "Usage tasks" }).click();
+      const task = page.getByRole("group", { name: "Nightly" });
+      await expect(task).toContainText("latest list: finished");
+      await expect(task).toContainText("$0 was spent this month");
+      await expect(task.getByRole("button", { name: /: done$/ })).toHaveText([
+        "review: done",
+        "cleanup: done"
+      ]);
+      await page.keyboard.press("Escape");
+      const list = page.getByRole("navigation", { name: "Threads" });
+      for (const title of ["review", "cleanup"])
+        await expect(list.getByText(title, { exact: true })).toHaveCount(1);
+      await page.screenshot({
+        path: test.info().outputPath(`after-${restarted}.png`)
+      });
+      await page.close();
+    }
+  } finally {
+    await stop(router);
+  }
 });

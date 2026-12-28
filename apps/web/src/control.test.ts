@@ -1,16 +1,21 @@
 import { expect, test, vi } from "vitest";
 import type {
+  AccountRef,
+  Automation,
   ControlState,
   Device,
   Item,
   PullRequest,
-  Thread
+  Thread,
+  UsageTask
 } from "./control";
 import {
   applyEvent,
   createControlClient,
+  describeUsageTask,
   emptyState,
   LOCAL,
+  moveEntry,
   patchLines,
   pullSummary,
   readEvents,
@@ -359,4 +364,68 @@ test("only threads that just stopped are news", () => {
   ).toBe("Changes were requested on the pull request");
   // What a first look finds is no news.
   expect(threadNews([thread({})], [pull({ failed: 1 })])).toEqual([]);
+});
+
+const usageTask = (fields: Partial<UsageTask>): UsageTask => {
+  const entry = (name: string, targets?: AccountRef[]): Automation => ({
+    id: name,
+    name,
+    prompt: name,
+    projectId: "p",
+    settings: {
+      harness: "claude",
+      model: "opus",
+      effort: "",
+      permission: "supervised",
+      plan: false
+    },
+    targets
+  });
+  return {
+    id: "",
+    name: "t",
+    enabled: true,
+    zone: "UTC",
+    targets: [
+      { provider: "anthropic", id: "a", allowance: "7d" },
+      { provider: "openai", id: "b", allowance: "7d" }
+    ],
+    automations: [
+      entry("one"),
+      entry("two", [{ provider: "openai", id: "b" }])
+    ],
+    ...fields
+  };
+};
+
+test("a usage task says when it runs and how often at most", () => {
+  expect(
+    describeUsageTask(
+      usageTask({
+        trigger: { period: "allowance", leadMinutes: 720 },
+        conditions: [{ kind: "remaining", value: "75" }]
+      })
+    )
+  ).toBe(
+    "In the final 12 hours of each 7d allowance, if more than 75% is left (UTC). At most 3 threads per allowance period, because an automation runs once for each account."
+  );
+  expect(
+    describeUsageTask(
+      usageTask({
+        repeat: "daily",
+        time: "09:00",
+        limit: "month",
+        scopeMode: "combined",
+        conditions: [{ kind: "spend", value: "100" }]
+      })
+    )
+  ).toBe(
+    "Every day at 09:00, if they spent less than $100 this month together (UTC). At most 2 threads per month."
+  );
+});
+
+test("automations move within their list only", () => {
+  expect(moveEntry(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
+  expect(moveEntry(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
+  expect(moveEntry(["a", "b"], 0, -1)).toEqual(["a", "b"]);
 });

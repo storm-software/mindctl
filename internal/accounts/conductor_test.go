@@ -138,7 +138,7 @@ func TestPoolLoadsAuthFileWithoutExposingSecretToSelector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selection, err := pool.Select(nil, SelectRequest{ModelID: "gpt", Provider: "openai"})
+	selection, err := pool.Select(t.Context(), SelectRequest{ModelID: "gpt", Provider: "openai"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,5 +160,37 @@ func TestResolveAlias(t *testing.T) {
 	}
 	if _, _, ok := Resolve(nil, "gpt-visible"); ok {
 		t.Fatal("missing alias reported as resolved")
+	}
+}
+
+func TestOnlyLimitsEverySelection(t *testing.T) {
+	pool, err := NewPool(Settings{SessionAffinity: true}, "", []StaticAccount{
+		{Account: account("a", "openai", 1, 0), Secret: Secret{APIKey: "one"}},
+		{Account: account("b", "openai", 1, 0), Secret: Secret{APIKey: "two"}},
+		{Account: account("c", "openai", 1, 0), Secret: Secret{APIKey: "two"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := SelectRequest{ModelID: "gpt", Provider: "openai", SessionKey: "s"}
+	if first, err := pool.Select(t.Context(), request); err != nil || first.Account.ID != "a" {
+		t.Fatalf("%+v, %v", first, err)
+	}
+	only := WithOnly(t.Context(), []string{"b"})
+	for range 5 { // Neither the session nor the rotation gets around it.
+		if got, err := pool.Select(only, request); err != nil || got.Account.ID != "b" {
+			t.Fatalf("%+v, %v", got, err)
+		}
+	}
+	pool.ReportFailure(only, "s", "b", FailureQuota)
+	if got, err := pool.Select(only, request); err == nil {
+		t.Fatalf("fell back to %s", got.Account.ID)
+	}
+	if got, err := pool.Select(WithOnly(t.Context(), nil), request); err == nil {
+		t.Fatalf("no account allowed, but got %s", got.Account.ID)
+	}
+	billing := pool.BillingAccounts()
+	if len(billing) != 2 || billing[1].ID != "b" || len(billing[1].Credentials) != 2 || billing[1].Billing != BillingAPI {
+		t.Fatalf("shared key counted twice: %+v", billing)
 	}
 }

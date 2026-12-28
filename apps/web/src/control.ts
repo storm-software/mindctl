@@ -173,7 +173,155 @@ export interface Schedule {
   lastThread?: string;
   /** Why the latest run did not start. */
   error?: string;
+  /** Only tasks that check usage have automations; see UsageTask. */
+  automations?: Automation[];
 }
+/** An account, by its provider and ID. */
+export interface AccountRef {
+  provider: string;
+  id: string;
+}
+export interface UsageAccount extends AccountRef {
+  billing: "api" | "subscription";
+  enabled: boolean;
+  /** The allowances its provider reported, such as "7d". */
+  allowances: string[];
+}
+export interface Automation {
+  id: string;
+  name: string;
+  prompt: string;
+  projectId: string;
+  settings: Settings;
+  /** The accounts it runs for; without any, all of the task's. */
+  targets?: AccountRef[];
+}
+export interface UsageCheck {
+  scope: string;
+  decision: "eligible" | "skipped" | "unknown";
+  reason: string;
+  at: string;
+  next?: string;
+  observedAt?: string;
+}
+export interface UsageRun {
+  scope: string;
+  state: "active" | "done" | "stopped" | "expired";
+  reason?: string;
+  entries: {
+    id: string;
+    name: string;
+    state: "pending" | "starting" | "running" | "done" | "failed";
+    threadId?: string;
+  }[];
+}
+/** A scheduled task that starts a list of automations if usage allows it. */
+export interface UsageTask {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** Sent back with a change, so that it never overwrites a newer one. */
+  revision?: number;
+  zone: string;
+  repeat?: Schedule["repeat"] | "";
+  time?: string;
+  weekday?: number;
+  limit?: "" | "month";
+  trigger?: { period: "allowance" | "month"; leadMinutes: number };
+  conditions?: { kind: "remaining" | "spend"; value: string }[];
+  scopeMode?: "each" | "combined";
+  targets: (AccountRef & { allowance?: string })[];
+  automations: Automation[];
+  nextCheckAt?: string;
+  checks?: UsageCheck[];
+  runs?: UsageRun[];
+  error?: string;
+}
+export interface UsagePreview {
+  checks: UsageCheck[];
+  order: { scope: string; name: string; account: AccountRef }[];
+}
+export const accountKey = ({ provider, id }: AccountRef) => `${provider}/${id}`;
+export const isUsageTask = (
+  schedule: Schedule | UsageTask
+): schedule is UsageTask => Boolean(schedule.automations?.length);
+
+/** The two kinds of task the editor makes, with what each checks. */
+export const USAGE_PRESETS = {
+  remaining: {
+    label: "Use remaining subscription",
+    billing: "subscription",
+    task: {
+      trigger: { period: "allowance", leadMinutes: 12 * 60 },
+      conditions: [{ kind: "remaining", value: "75" }]
+    }
+  },
+  spend: {
+    label: "Under monthly API spend",
+    billing: "api",
+    task: {
+      repeat: "daily",
+      time: "09:00",
+      conditions: [{ kind: "spend", value: "100" }]
+    }
+  }
+} as const;
+export type UsagePreset = keyof typeof USAGE_PRESETS;
+export const presetOf = (task: Pick<UsageTask, "conditions">): UsagePreset =>
+  task.conditions?.some(({ kind }) => kind === "spend") ? "spend" : "remaining";
+
+/** The accounts that an automation runs for. */
+const accountsFor = (task: UsageTask, { targets }: Automation) =>
+  task.targets.filter(
+    target =>
+      !targets?.length ||
+      targets.some(entry => accountKey(entry) === accountKey(target))
+  );
+
+/** When a task starts its list, and how many threads that can be. */
+export function describeUsageTask(task: UsageTask) {
+  const combined = task.scopeMode === "combined";
+  const threads = task.automations.reduce(
+    (sum, entry) => sum + (combined ? 1 : accountsFor(task, entry).length),
+    0
+  );
+  const hours = (task.trigger?.leadMinutes ?? 0) / 60;
+  const lead = `the final ${Number(hours.toFixed(2))} hours of `;
+  const allowances = [
+    ...new Set(task.targets.map(({ allowance }) => allowance ?? ""))
+  ].join(" and ");
+  const [when, each] =
+    task.trigger?.period === "allowance"
+      ? [`In ${lead}each ${allowances} allowance`, "allowance period"]
+      : task.trigger
+        ? [`In ${lead}each calendar month`, "month"]
+        : [
+            {
+              hourly: "Every hour",
+              daily: `Every day at ${task.time}`,
+              weekdays: `Weekdays at ${task.time}`,
+              weekly: `Weekly at ${task.time}`
+            }[task.repeat || "daily"],
+            task.limit === "month" ? "month" : "check"
+          ];
+  const conditions = (task.conditions ?? []).map(({ kind, value }) =>
+    kind === "remaining"
+      ? `if more than ${value}% is left`
+      : `if ${combined ? "they" : "it"} spent less than $${value} this month${combined ? " together" : ""}`
+  );
+  return `${[when, ...conditions].join(", ")} (${task.zone}). At most ${threads} ${threads === 1 ? "thread" : "threads"} per ${each}${
+    !combined && threads > task.automations.length
+      ? ", because an automation runs once for each account"
+      : ""
+  }.`;
+}
+
+/** Moves an entry of a list to another place. */
+export const moveEntry = <T>(list: T[], from: number, to: number) => {
+  if (to < 0 || to >= list.length) return list;
+  const rest = list.toSpliced(from, 1);
+  return rest.toSpliced(to, 0, list[from]!);
+};
 export interface TerminalCommand {
   id: string;
   command: string;
@@ -351,6 +499,8 @@ export interface Harness {
   permissions: Permission[];
   plan: boolean;
   steer: boolean;
+  /** Whether its threads can be bound to an account. */
+  accounts?: boolean;
 }
 export interface GitStatus {
   repository: boolean;
@@ -669,6 +819,19 @@ export function createControlClient(api: ManagementClient, device = LOCAL) {
       post<Schedule>("schedules", schedule),
     runSchedule: async (id: string) =>
       post<Thread>(`schedules/${query(id)}/run`),
+    usageAccounts: async () =>
+      (await get<{ accounts: UsageAccount[] }>("accounts")).accounts,
+    saveUsageTask: async (task: UsageTask) =>
+      post<UsageTask>("schedules", task),
+    /** What a task would do now. It starts and saves nothing. */
+    previewUsageTask: async (task: UsageTask) =>
+      post<UsagePreview>("schedules/preview", task),
+    /** Starts one automation, whatever the task's conditions say. */
+    runAutomation: async (
+      id: string,
+      automationId: string,
+      account: AccountRef
+    ) => post<Thread>(`schedules/${query(id)}/run`, { automationId, account }),
     deleteSchedule: async (id: string) => post(`schedules/${query(id)}/delete`),
     /** Makes a code that lets one more machine join this router. */
     pair: async () => post<{ code: string }>("devices/pair"),

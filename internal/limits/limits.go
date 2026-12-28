@@ -3,6 +3,8 @@
 package limits
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -48,6 +50,52 @@ func FromHeaders(header http.Header) []Window {
 	return windows
 }
 
+// FromUsage returns the windows in an answer of the usage endpoints that Codex
+// and Claude Code read. A null or missing window is skipped.
+func FromUsage(body []byte) ([]Window, error) {
+	type codex struct {
+		Used    *float64 `json:"used_percent"`
+		Seconds int64    `json:"limit_window_seconds"`
+		Resets  int64    `json:"reset_at"`
+	}
+	type claude struct {
+		Used   *float64  `json:"utilization"` // in percent, unlike in the headers
+		Resets time.Time `json:"resets_at"`
+	}
+	var usage struct {
+		RateLimit struct {
+			Primary   codex `json:"primary_window"`
+			Secondary codex `json:"secondary_window"`
+		} `json:"rate_limit"`
+		FiveHour       claude `json:"five_hour"`
+		SevenDay       claude `json:"seven_day"`
+		SevenDayOpus   claude `json:"seven_day_opus"`
+		SevenDaySonnet claude `json:"seven_day_sonnet"`
+	}
+	if err := json.Unmarshal(body, &usage); err != nil {
+		return nil, errors.New("the usage answer has an unknown format")
+	}
+	var windows []Window
+	add := func(name string, used *float64, resets time.Time) {
+		if used != nil && *used >= 0 && *used < 1e12 {
+			windows = append(windows, Window{Name: name, UsedPercent: *used, ResetsAt: resets})
+		}
+	}
+	for _, window := range []codex{usage.RateLimit.Primary, usage.RateLimit.Secondary} {
+		if window.Seconds >= 60 && window.Resets > 0 {
+			add(length(window.Seconds/60), window.Used, time.Unix(window.Resets, 0).UTC())
+		}
+	}
+	add("5h", usage.FiveHour.Used, usage.FiveHour.Resets.UTC())
+	add("7d", usage.SevenDay.Used, usage.SevenDay.Resets.UTC())
+	add("7d_opus", usage.SevenDayOpus.Used, usage.SevenDayOpus.Resets.UTC())
+	add("7d_sonnet", usage.SevenDaySonnet.Used, usage.SevenDaySonnet.Resets.UTC())
+	if len(windows) == 0 {
+		return nil, errors.New("the usage answer names no allowance")
+	}
+	return windows, nil
+}
+
 func number(header http.Header, name string) (float64, bool) {
 	value, err := strconv.ParseFloat(header.Get(name), 64)
 	// Rejects NaN too, which SQLite and JSON can't hold.
@@ -71,4 +119,15 @@ func length(minutes int64) string {
 	default:
 		return strconv.FormatInt(minutes, 10) + "m"
 	}
+}
+
+// Length returns how long the window with a name such as "5h" or "7d_opus" is.
+func Length(name string) (time.Duration, bool) {
+	name, _, _ = strings.Cut(name, "_")
+	if name == "" {
+		return 0, false
+	}
+	unit := map[byte]time.Duration{'d': 24 * time.Hour, 'h': time.Hour, 'm': time.Minute}[name[len(name)-1]]
+	count, err := strconv.ParseUint(name[:len(name)-1], 10, 16)
+	return time.Duration(count) * unit, err == nil && count > 0 && unit > 0
 }

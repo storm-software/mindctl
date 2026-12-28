@@ -58,6 +58,14 @@ func claudeArguments(options openOptions) []string {
 	if options.Effort != "" {
 		arguments = append(arguments, "--effort", options.Effort)
 	}
+	if options.Pin != "" {
+		// These win over the user's settings and environment. Another platform
+		// would not go through the router at all.
+		settings, _ := json.Marshal(map[string]any{"env": map[string]string{
+			"ANTHROPIC_BASE_URL": options.Pin, "CLAUDE_CODE_USE_BEDROCK": "0", "CLAUDE_CODE_USE_VERTEX": "0", "CLAUDE_CODE_USE_FOUNDRY": "0",
+		}})
+		arguments = append(arguments, "--settings", string(settings))
+	}
 	if options.Resume != "" {
 		arguments = append(arguments, "--resume", options.Resume)
 		if options.ResumeAt != "" {

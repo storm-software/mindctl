@@ -173,6 +173,15 @@ routing:
 #   # join this router with a pairing code, and is needed on those machines too.
 #   control:
 #     enabled: false
+#     # Optional: how old a subscription's reported usage may be when a usage
+#     # task checks it (default 15m). Raise it if only this router uses the
+#     # account, because providers report usage only with a response.
+#     usage_max_age: 15m
+#     # Optional: ask these providers how much of a subscription is used when a
+#     # usage task checks it, so an idle account is known too. This costs no
+#     # usage. It calls the endpoint that Codex (openai) or Claude Code
+#     # (anthropic) itself uses, which is not a documented API and may change.
+#     usage_sources: [openai, anthropic]
 #     # Optional: more agents, each a command that speaks the Agent Client
 #     # Protocol (ACP) on its standard input and output.
 #     harnesses:

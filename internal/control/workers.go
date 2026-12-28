@@ -115,7 +115,7 @@ func (m *Manager) StartWorker(parent string, request NewWorker) (Worker, error) 
 			working++
 		}
 	}
-	settings, project, base := p.Settings, m.projects[p.ProjectID], p.Branch
+	settings, project, base, account := p.Settings, m.projects[p.ProjectID], p.Branch, p.Account
 	// A worker starts from where each of the parent's repositories is.
 	names, bases := branchesOf(p.Repos, func(member Repo) string { return member.Branch })
 	m.mu.Unlock()
@@ -130,7 +130,7 @@ func (m *Manager) StartWorker(parent string, request NewWorker) (Worker, error) 
 		settings.Model, settings.Effort = request.Model, ""
 	}
 	settings.Plan = false
-	return m.startWith(NewThread{ProjectID: project.ID, Settings: settings, Worktree: project.Git || len(names) > 0, Base: base, Members: names, Bases: bases, Parent: parent}, request)
+	return m.startWith(NewThread{ProjectID: project.ID, Settings: settings, Worktree: project.Git || len(names) > 0, Base: base, Members: names, Bases: bases, Parent: parent, Account: account}, request)
 }
 
 // branchesOf names a thread's repositories, and the branch that a thread

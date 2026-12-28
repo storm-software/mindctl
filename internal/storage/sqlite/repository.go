@@ -798,9 +798,9 @@ func (db *DB) BeginProviderAttempt(ctx context.Context, attempt storage.Provider
 			created = time.Now().UTC()
 		}
 		if _, err := conn.ExecContext(ctx, `INSERT INTO provider_attempts
-			(id, response_id, sequence, provider, model_id, tier, decision_json, status, created_at, account_id)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 'started', ?, ?)`, attempt.ID, attempt.ResponseID, sequence, attempt.Decision.Provider,
-			attempt.Decision.ModelID, attempt.Decision.Tier, string(decision), created.UnixNano(), attempt.AccountID); err != nil {
+			(id, response_id, sequence, provider, model_id, tier, decision_json, status, created_at, account_id, billing, max_cost)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'started', ?, ?, ?, ?)`, attempt.ID, attempt.ResponseID, sequence, attempt.Decision.Provider,
+			attempt.Decision.ModelID, attempt.Decision.Tier, string(decision), created.UnixNano(), attempt.AccountID, attempt.Billing, attempt.MaxCost); err != nil {
 			return failure("insert provider attempt", err)
 		}
 		return nil
@@ -881,7 +881,9 @@ func (db *DB) CommitConversationResult(ctx context.Context, clientID, responseID
 	})
 }
 
-func (db *DB) FailProviderAttempt(ctx context.Context, clientID, responseID, attemptID, providerRequestID string, body []byte) error {
+// FailProviderAttempt records a failure. A positive maxCost replaces the
+// estimate from before the request was sent.
+func (db *DB) FailProviderAttempt(ctx context.Context, clientID, responseID, attemptID, providerRequestID string, body []byte, unbilled bool, maxCost float64) error {
 	return inTransaction(ctx, db.db, true, func(conn *sql.Conn) error {
 		var count int
 		if err := conn.QueryRowContext(ctx, `SELECT count(*) FROM provider_attempts a JOIN responses r ON r.id = a.response_id
@@ -890,6 +892,9 @@ func (db *DB) FailProviderAttempt(ctx context.Context, clientID, responseID, att
 		}
 		if count == 0 {
 			return storage.ErrNotFound
+		}
+		if _, err := conn.ExecContext(ctx, "UPDATE provider_attempts SET unbilled = ?, max_cost = CASE WHEN ? > 0 THEN ? ELSE max_cost END WHERE id = ?", unbilled, maxCost, maxCost, attemptID); err != nil {
+			return failure("mark provider attempt", err)
 		}
 		return completeAttempt(ctx, conn, db.keyring, attemptID, "failed", providerRequestID, body, time.Now().UTC())
 	})
@@ -1096,12 +1101,12 @@ func (db *DB) RecordAttemptSavings(ctx context.Context, clientID, responseID, at
 		if _, err := conn.ExecContext(ctx, `INSERT INTO attempt_savings
 			(attempt_id, created_at, input_tokens, cached_input_tokens, cache_write_input_tokens, output_tokens, actual_cost,
 			baseline_provider, baseline_model_id, baseline_cost, compression_tokens_before, compression_tokens_saved, compression_savings,
-			tool_tokens_before, tool_tokens_saved, tool_savings)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (attempt_id) DO NOTHING`,
+			tool_tokens_before, tool_tokens_saved, tool_savings, priced)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (attempt_id) DO NOTHING`,
 			attemptID, time.Now().UTC().UnixNano(), record.InputTokens, record.CachedInputTokens, record.CacheWriteInputTokens, record.OutputTokens, record.ActualCost,
 			record.BaselineProvider, record.BaselineModelID, record.BaselineCost,
 			record.CompressionTokensBefore, record.CompressionTokensSaved, record.CompressionSavings,
-			record.ToolTokensBefore, record.ToolTokensSaved, record.ToolSavings); err != nil {
+			record.ToolTokensBefore, record.ToolTokensSaved, record.ToolSavings, record.Priced); err != nil {
 			return failure("insert attempt savings", err)
 		}
 		return nil

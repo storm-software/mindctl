@@ -92,6 +92,8 @@ type Thread struct {
 
 	// Parent is the thread whose agent started this one as a worker.
 	Parent string `json:"parent,omitempty"`
+	// Account is the only one that the thread's agent may use, if it has one.
+	Account *AccountRef `json:"account,omitempty"`
 
 	Cwd      string `json:"cwd"`
 	Branch   string `json:"branch,omitempty"`
@@ -258,6 +260,8 @@ type Harness struct {
 	Permissions []Permission `json:"permissions"`
 	Plan        bool         `json:"plan"`
 	Steer       bool         `json:"steer"`
+	// Accounts reports that a thread can be bound to an account.
+	Accounts bool `json:"accounts"`
 }
 
 // Model is one model a harness offers.

@@ -94,6 +94,10 @@ func (s *codexSession) open(options openOptions) error {
 	if options.Model != "" {
 		params["model"] = options.Model
 	}
+	if options.Pin != "" {
+		// The rest of the provider, with its gateway token, is the user's own.
+		params["modelProvider"], params["config"] = "mindctl", object{"model_providers.mindctl.base_url": options.Pin + "/v1"}
+	}
 	method := "thread/start"
 	if options.Resume != "" {
 		method = "thread/resume"

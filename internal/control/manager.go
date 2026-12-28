@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"regexp"
 	"slices"
@@ -32,6 +33,8 @@ const (
 type Store interface {
 	ControlDocuments(ctx context.Context, kind, parent string) ([][]byte, error)
 	WriteControlDocuments(ctx context.Context, documents []storage.ControlDocument) error
+	// ClaimScheduleEntry returns false for a claim that was made before.
+	ClaimScheduleEntry(ctx context.Context, claim storage.ScheduleClaim) (bool, error)
 }
 
 // Options configure a Manager.
@@ -48,6 +51,11 @@ type Options struct {
 	Listen, Version string
 	// Agents are more agents that speak the Agent Client Protocol.
 	Agents []ACPAgent
+	// Usage reads what accounts have used. Without it this machine only has
+	// tasks that run at a time.
+	Usage UsageReader
+	// Logger notes what usage-aware tasks decide. It may be nil.
+	Logger *slog.Logger
 
 	harnesses []harness
 }
@@ -63,6 +71,9 @@ type Manager struct {
 	name  string
 	env   []string
 	kinds []harness
+
+	usage UsageReader
+	log   *slog.Logger
 
 	probing sync.Mutex
 	probed  []Harness
@@ -83,6 +94,8 @@ type Manager struct {
 	setup       serverPairing // of the server that AddServer sets up now
 	tunnels     map[string]context.CancelFunc
 	agents      map[string]string // the thread of each agent token
+	pins        map[string]string // the thread of each pin
+	checking    map[string]bool   // usage-aware tasks being checked or started
 	closed      bool
 
 	adding sync.Mutex // held while a server is set up
@@ -108,6 +121,8 @@ type thread struct {
 	byID     map[string]*Item
 	loaded   bool
 	attached *attachment
+	pin      string // binds the agent to Account; see pinURL
+	routed   bool   // a pinned request has arrived
 	token    string // lets the thread's agent start workers; see threadEnv
 	capture  int    // the ended turn whose changes are not recorded yet
 	keepOn   bool   // continue with the queue after an interrupt
@@ -130,12 +145,15 @@ type attachment struct {
 // stopped are settled as failed.
 func New(options Options) (*Manager, error) {
 	m := &Manager{
-		store: options.Store, dir: options.Dir, name: firstNonEmpty(options.Name, "This machine"), env: agentEnv(options.Environ, options.Secrets), kinds: options.harnesses,
+		store: options.Store, dir: options.Dir, name: firstNonEmpty(options.Name, "This machine"), env: agentEnv(options.Environ, options.Secrets), kinds: options.harnesses, usage: options.Usage,
 		projects: map[string]*Project{}, threads: map[string]*thread{}, dirty: map[document]bool{},
 		subscribers: map[*Subscription]bool{}, stop: make(chan struct{}),
 		schedules: map[string]*Schedule{}, devices: map[string]*Device{},
 		links: map[string]*Link{}, linked: make(chan struct{}), expected: map[string]time.Time{},
-		tunnels: map[string]context.CancelFunc{}, agents: map[string]string{}, listen: options.Listen, version: options.Version,
+		tunnels: map[string]context.CancelFunc{}, agents: map[string]string{}, pins: map[string]string{}, checking: map[string]bool{}, listen: options.Listen, version: options.Version,
+	}
+	if m.log = options.Logger; m.log == nil {
+		m.log = slog.New(slog.DiscardHandler)
 	}
 	if m.kinds == nil {
 		m.kinds = defaultHarnesses()
@@ -427,6 +445,7 @@ func (m *Manager) settle(t *thread, result turnResult) {
 	}
 	t.keepOn = false
 	m.touch(t)
+	m.settleEntry(t, result)
 }
 
 // checkpoints reports whether the thread works in a Git repository.
@@ -760,8 +779,14 @@ func (m *Manager) open(t *thread, kind harness, settings Settings) (*attachment,
 			cancel()
 			return nil, fail("the turn was stopped")
 		}
+		pin, err := m.pinURL(t)
+		if err != nil {
+			m.mu.Unlock()
+			cancel()
+			return nil, err
+		}
 		t.attached = attached
-		options := openOptions{Settings: settings, Context: ctx, Cwd: t.Cwd, Env: m.threadEnv(t), Resume: t.Native, ResumeAt: t.ResumeAt, Fork: t.Fork}
+		options := openOptions{Pin: pin, Settings: settings, Context: ctx, Cwd: t.Cwd, Env: m.threadEnv(t), Resume: t.Native, ResumeAt: t.ResumeAt, Fork: t.Fork}
 		attached.resumed = t.Native != ""
 		m.mu.Unlock()
 		opened, err := kind.open(options, func(e event) { m.handle(t, attached, e) })

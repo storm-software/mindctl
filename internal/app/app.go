@@ -300,7 +300,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	a.executor.SetContextStore(contexts)
 	a.executor.SetAccountRouting(selector, aliases)
 	a.executor.SetProtocolClients(protocolFactory(a.httpClient))
-	a.executor.SetLimitRecorder(func(providerID, accountID string, windows []limits.Window) {
+	recordLimits := func(providerID, accountID string, windows []limits.Window) {
 		observed := time.Now()
 		// In the background: a busy database must never delay a response. One
 		// lost observation is replaced by the next response's.
@@ -311,7 +311,16 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 				debugLogger.Debug("limits.record.failed", "provider", providerID, "error", err.Error())
 			}
 		}()
-	})
+	}
+	a.executor.SetLimitRecorder(recordLimits)
+	configuredBilling := map[string]string{}
+	for _, providerConfig := range cfg.Providers {
+		configuredBilling[providerConfig.ID] = accounts.BillingSubscription
+		if account, ok := staticAccount(providerConfig, getenv); ok {
+			configuredBilling[providerConfig.ID] = accounts.Billing(account.Account, account.Secret)
+		}
+	}
+	a.executor.SetConfiguredBilling(configuredBilling)
 	gateway := api.Verifiers{}
 	if clientToken, _ := getenv(cfg.ClientAuth.TokenEnv); clientToken != "" {
 		gateway = append(gateway, api.StaticTokens{{ID: "configured-client", Value: clientToken}})
@@ -364,12 +373,14 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	})
 	mux.Handle("/healthz", operations)
 	mux.Handle("/readyz", operations)
+	forwarder := &forward.Forwarder{
+		Selector: selector, Aliases: aliases, Models: append([]domain.Model(nil), a.catalog...), HTTP: a.httpClient,
+		RecordLimits: recordLimits, RecordUnmetered: unmeteredRecorder(a.store.RecordUnmetered),
+	}
 	named := &api.Named{
 		Executor: a.executor,
-		Forward: &forward.Forwarder{
-			Selector: selector, Aliases: aliases, Models: append([]domain.Model(nil), a.catalog...), HTTP: a.httpClient,
-		},
-		Config: responsesConfig, Aliases: aliases, Models: append([]domain.Model(nil), a.catalog...),
+		Forward:  forwarder,
+		Config:   responsesConfig, Aliases: aliases, Models: append([]domain.Model(nil), a.catalog...),
 		ClaudeBaseURL: claudeBaseURL, ClaudeToken: gatewayClaudeToken,
 	}
 	clientAuth := api.Authenticate(bindContext(named.Responses(responses)), cfg.ClientAuth.HeaderName(), gateway)
@@ -399,8 +410,17 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 			}
 			managementAuth = append(managementAuth, signIn)
 		}
+		reader := &accountUsage{
+			store: a.store, pool: pool, models: forwarder, maxAge: cfg.Management.Control.UsageMaxAge,
+			sources: cfg.Management.Control.UsageSources, codexAuthFile: gatewayCodexAuthFile, logger: debugLogger,
+		}
 		if cfg.Management.Control.Enabled {
-			if a.control, a.relay.path, err = newControl(a.store, cfg); err != nil {
+			// Where another router chooses accounts, none can be named here.
+			var usage control.UsageReader
+			if cfg.Home.JWT == "" {
+				usage = reader
+			}
+			if a.control, a.relay.path, err = newControl(a.store, cfg, usage, debugLogger); err != nil {
 				_ = a.Close()
 				return nil, err
 			}
@@ -411,6 +431,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		}
 		if a.control != nil {
 			a.relay.handler = management.RelayHandler()
+			mux.Handle(control.PinPath+"{token}/", reader.pinned(a.control, mux))
 			mux.Handle("/v8/relay/", api.Relay(a.control))
 			mux.Handle("/v8/agent/", api.Agent(a.control))
 		}
@@ -629,7 +650,7 @@ func (a *App) EndStreams() {
 // newControl starts harness control. Agents get mindctl's environment without
 // its secrets, except for the gateway token, which harnesses set up to use
 // this gateway need.
-func newControl(store *sqlite.DB, cfg config.Config) (manager *control.Manager, relay string, err error) {
+func newControl(store *sqlite.DB, cfg config.Config, usage control.UsageReader, logger *slog.Logger) (manager *control.Manager, relay string, err error) {
 	providers, err := config.ProvidersPath()
 	if err != nil {
 		return nil, "", err
@@ -653,7 +674,7 @@ func newControl(store *sqlite.DB, cfg config.Config) (manager *control.Manager, 
 	}
 	manager, err = control.New(control.Options{
 		Store: store, Dir: dir, Name: name, Environ: os.Environ(), Secrets: secrets,
-		Listen: cfg.Listen, Version: cfg.Version, Agents: agents,
+		Listen: cfg.Listen, Version: cfg.Version, Agents: agents, Usage: usage, Logger: logger,
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("start harness control: %w", err)
