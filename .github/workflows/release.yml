@@ -66,6 +66,8 @@ jobs:
       github.ref == 'refs/heads/experimental')))
     steps:
       - name: Send notification - Deployment started
+        # A notification that fails must not stop the release.
+        continue-on-error: true
         uses: storm-software/action-notify@main
         with:
           title: "Deployment for ${{ github.repository }} has started (In Progress)"
@@ -99,6 +101,14 @@ jobs:
       id-token: write
     needs:
       - start
+    # A release cannot push once its branch has moved, so a newer push cancels
+    # it and releases both. It must not end as a success: the next release
+    # starts from the last successful run. The bot's own release commit must not
+    # cancel the run that pushed it.
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'push' &&
+        !startsWith(github.event.head_commit.message, 'release(monorepo)') }}
     steps:
       - name: Setup workspace
         uses: storm-software/action-devenv-setup@main
@@ -136,6 +146,8 @@ jobs:
     environment: production
     steps:
       - name: Send notification - Deployment successful
+        # A notification that fails must not fail a finished release.
+        continue-on-error: true
         uses: storm-software/action-notify@main
         with:
           title: "Deployment for ${{ github.repository }} has finished (Success)"
