@@ -68,8 +68,24 @@ func TestWorkers(t *testing.T) {
 	if err := m.TellWorker(parent.ID, parent.ID, "hello"); err == nil {
 		t.Fatal("a thread wrote to itself as its worker")
 	}
-	if err := m.TellWorker(parent.ID, worker.ID, "hello"); err != nil {
-		t.Fatal(err)
+	// A message that cannot start yet, as while the last turn's files are
+	// recorded, is work too: `thread wait` must not return the old reply.
+	m.mu.Lock()
+	busy := m.threads[worker.ID]
+	m.mu.Unlock()
+	busy.op.Lock()
+	err = m.TellWorker(parent.ID, worker.ID, "hello")
+	told, _ := m.Worker(parent.ID, worker.ID)
+	m.mu.Lock()
+	busy.Paused = true
+	m.mu.Unlock()
+	paused, _ := m.Worker(parent.ID, worker.ID)
+	m.mu.Lock()
+	busy.Paused = false
+	m.mu.Unlock()
+	busy.op.Unlock()
+	if err != nil || told.Status != StatusRunning || paused.Status != StatusIdle {
+		t.Fatalf("told %+v, paused %+v, %v", told, paused, err)
 	}
 	eventually(t, m, worker.ID, "the second turn", turns(2))
 
