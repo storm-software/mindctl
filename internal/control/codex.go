@@ -14,6 +14,7 @@ import (
 const (
 	callTimeout  = time.Minute
 	probeTimeout = 20 * time.Second
+	authTimeout  = 10 * time.Second
 )
 
 // codexSession drives `codex app-server`, the protocol of Codex's own clients.

@@ -45,7 +45,10 @@ type Error struct {
 	UpstreamParam   string
 	UpstreamMessage string
 	FailureStage    string
-	Err             error
+	// Final errors must not be retried with any account or model, because the
+	// provider may have run and charged the request.
+	Final bool
+	Err   error
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("provider request failed (%s)", e.Kind) }

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
+	"time"
 )
 
 // acpSession drives any agent that speaks the Agent Client Protocol, such as
@@ -41,16 +43,50 @@ type acpOpened struct {
 	}
 }
 
-func initializeACP(r *rpc) (load bool, err error) {
-	var agent struct {
-		AgentCapabilities struct{ LoadSession bool }
+// acpAuthRequired is the protocol's error code for a session that needs a call
+// to authenticate first.
+const acpAuthRequired = -32000
+
+type authRequired struct{ error }
+
+func (e authRequired) Unwrap() error { return e.error }
+
+// acpEnv keeps an agent that is not signed in from opening a browser.
+func acpEnv(env []string) []string { return append(slices.Clip(env), "NO_OPEN_BROWSER=1") }
+
+type acpAgent struct {
+	AgentCapabilities struct{ LoadSession bool }
+	AuthMethods       []struct{ ID string }
+}
+
+// session opens a session. Cursor and Grok want to be told to use the login
+// they already have. Other methods would start a new login, which is for the
+// user to do.
+func (a acpAgent) session(r *rpc, method string, params object, opened *acpOpened, timeout time.Duration) error {
+	err := r.call(method, params, opened, timeout)
+	if !errors.As(err, new(authRequired)) {
+		return err
 	}
+	for _, auth := range a.AuthMethods {
+		if auth.ID != "cursor_login" && auth.ID != "cached_token" {
+			continue
+		}
+		// Without a login, Cursor waits for one instead of answering.
+		if r.call("authenticate", object{"methodId": auth.ID, "_meta": object{"headless": true}}, nil, authTimeout) != nil {
+			break
+		}
+		return r.call(method, params, opened, timeout)
+	}
+	return fail("the agent is not signed in; sign in with its command on this machine")
+}
+
+func initializeACP(r *rpc) (agent acpAgent, err error) {
 	err = r.call("initialize", object{
 		"protocolVersion":    1,
 		"clientInfo":         object{"name": "mindctl", "version": "1"},
 		"clientCapabilities": object{"fs": object{"readTextFile": false, "writeTextFile": false}, "terminal": false},
 	}, &agent, probeTimeout)
-	return agent.AgentCapabilities.LoadSession, err
+	return agent, err
 }
 
 func openACP(command ...string) func(openOptions, func(event)) (session, error) {
@@ -58,7 +94,7 @@ func openACP(command ...string) func(openOptions, func(event)) (session, error) 
 		s := &acpSession{emit: emit, settings: options.Settings, titles: map[string]Item{}}
 		ready := make(chan struct{})
 		var err error
-		s.rpc, err = startRPC(options.Context, options.Cwd, options.Env, command, func(message rpcMessage) {
+		s.rpc, err = startRPC(options.Context, options.Cwd, acpEnv(options.Env), command, func(message rpcMessage) {
 			<-ready // s.rpc is set
 			s.message(message)
 		}, func(err error) { emit(event{Exited: err}) })
@@ -77,24 +113,24 @@ func openACP(command ...string) func(openOptions, func(event)) (session, error) 
 var errCannotResume = errors.New("the agent cannot resume this session")
 
 func (s *acpSession) start(options openOptions) error {
-	load, err := initializeACP(s.rpc)
+	agent, err := initializeACP(s.rpc)
 	if err != nil {
 		return err
 	}
 	var opened acpOpened
 	params := object{"cwd": options.Cwd, "mcpServers": []any{}}
 	if options.Resume != "" {
-		if !load || options.Fork {
+		if !agent.AgentCapabilities.LoadSession || options.Fork {
 			return errCannotResume
 		}
 		s.mu.Lock()
 		s.id, s.loading = options.Resume, true
 		s.mu.Unlock()
 		params["sessionId"] = options.Resume
-		if err := s.call("session/load", params, &opened, callTimeout); err != nil {
+		if err := agent.session(s.rpc, "session/load", params, &opened, callTimeout); err != nil {
 			return errors.Join(errCannotResume, err)
 		}
-	} else if err := s.call("session/new", params, &opened, callTimeout); err != nil {
+	} else if err := agent.session(s.rpc, "session/new", params, &opened, callTimeout); err != nil {
 		return err
 	}
 	id := firstNonEmpty(opened.SessionID, options.Resume)
@@ -364,16 +400,17 @@ func (s *acpSession) ask(message rpcMessage) {
 
 func probeACP(command ...string) func(string, []string) ([]Model, error) {
 	return func(dir string, env []string) ([]Model, error) {
-		r, err := startRPC(context.Background(), dir, env, command, func(rpcMessage) {}, func(error) {})
+		r, err := startRPC(context.Background(), dir, acpEnv(env), command, func(rpcMessage) {}, func(error) {})
 		if err != nil {
 			return nil, err
 		}
 		defer r.close()
-		if _, err := initializeACP(r); err != nil {
+		agent, err := initializeACP(r)
+		if err != nil {
 			return nil, err
 		}
 		var opened acpOpened
-		if err := r.call("session/new", object{"cwd": dir, "mcpServers": []any{}}, &opened, probeTimeout); err != nil {
+		if err := agent.session(r, "session/new", object{"cwd": dir, "mcpServers": []any{}}, &opened, probeTimeout); err != nil {
 			return nil, err
 		}
 		models := []Model{}

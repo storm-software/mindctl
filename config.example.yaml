@@ -193,12 +193,18 @@ routing:
 #         name: Gemini CLI
 #         command: gemini
 #         args: [--acp]
+#       # Grok Build, after `grok login`. The ID cursor is built in.
+#       - id: grok-build
+#         name: Grok Build
+#         command: grok
+#         args: [--no-auto-update, agent, stdio]
 # plugins:
 #   enabled: false
 
 providers:
   # Supported provider IDs are openai, anthropic, gemini, deepseek, and meta.
-  # Other IDs set protocol to openai, openai-compatible, codex, anthropic, or gemini.
+  # Other IDs set protocol to openai, openai-compatible, codex, anthropic, gemini,
+  # or cursor-agent.
   # auth: oauth reads tokens from oauth.auth_dir instead of an API key.
   # Authentication modes are exclusive. ChatGPT OAuth passthrough needs no OPENAI_API_KEY;
   # Codex supplies its caller-managed credential on each request.
@@ -208,6 +214,14 @@ providers:
     # Optional: use this machine's Codex login instead of the caller's, so
     # remote clients need no login of their own. Re-read on every request.
     # credential_file: /home/you/.codex/auth.json
+  # EXPERIMENTAL, off by default: answer plain text prompts with a local Cursor
+  # agent that has no tools, billed to your Cursor plan. That it uses only the
+  # plan's allowance is NOT verified; read "Cursor subscription" in the README.
+  # - id: cursor
+  #   protocol: cursor-agent
+  #   api_key_env: CURSOR_API_KEY # a personal key, not a team's service key
+  #   bridge: /opt/cursor-sdk-bridge/bin/cursor-sdk-bridge # SDK Bridge v1.7.0
+  #   owner: configured-client # the only gateway client that may use it
   # API-key alternative (auth defaults to api_key when omitted):
   # - id: openai
   #   base_url: https://api.openai.com
@@ -832,6 +846,17 @@ models:
     latency_p95: 0s
     success_prior: 1
     task_success_priors: {}
+
+  # Needs the cursor provider above. The ID is cursor-agent/ and the ID of one
+  # SDK model; auto is refused. Without prices, the cost is reported as unknown.
+  # - id: cursor-agent/composer-2
+  #   provider: cursor
+  #   tier: T4
+  #   capabilities: [chat]
+  #   context_window: 200000
+  #   available: true
+  #   explicit_only: true
+  #   success_prior: 1
 
   # Use the Model API ID rather than Cursor's display alias.
   - id: muse-wonder-1.0

@@ -69,6 +69,7 @@
   - [Context manager](#context-manager)
     - [Commands, web pages and notes](#commands-web-pages-and-notes)
   - [External identity provider](#external-identity-provider)
+  - [Cursor subscription](#cursor-subscription)
   - [Dashboard on another host](#dashboard-on-another-host)
   - [Agent threads](#agent-threads)
   - [Session affinity](#session-affinity)
@@ -735,6 +736,45 @@ export async function POST(request: Request) {
 
 Each verification counts against the key's Better Auth rate limit. The cache
 absorbs most of them, so raise or disable that limit for gateway keys.
+
+## Cursor subscription
+
+A Cursor plan can pay for work in two ways. Neither changes how the Cursor IDE
+uses Mindctl.
+
+**Agent threads.** Run `cursor-agent login` as the user that runs Mindctl, then
+start a Cursor thread from the dashboard. See [Agent threads](#agent-threads).
+For Grok Build, run `grok login` and add the `grok-build` entry from
+[`config.example.yaml`](config.example.yaml).
+
+**Gateway requests (experimental, off by default).** Cursor has no API for model
+inference, so the `cursor-agent` protocol starts a local agent without tools for
+each request and returns its text. It needs Linux with
+[bubblewrap](https://github.com/containers/bubblewrap), a personal API key and
+the `linux` archive of the
+[SDK Bridge v1.7.0](https://github.com/cursor/sdk-bridge/releases/tag/v1.7.0).
+Check the archive against the release's `SHA256SUMS.txt`, then uncomment the
+`cursor` provider and model in `config.example.yaml`.
+
+> [!WARNING]
+> It is not verified which allowance these runs use. Turn off overages in your
+> Cursor account first, and compare its usage page before and after one request.
+> Mindctl cannot limit what Cursor charges.
+
+- Only the gateway client named in `owner` can use it. The static gateway token
+  is the client `configured-client`, so everyone who has that token counts as the
+  owner. Use it only on a gateway that is yours alone.
+- A request is one user message of text through Responses or Chat Completions.
+  Instructions, history, images, tools, schemas, output limits and streaming are
+  refused. Messages requests are always refused, because they must set
+  `max_tokens`.
+- Runs go one at a time, for at most five minutes each. A run sees an empty home
+  and work folder, which are deleted afterward.
+- A failed run is never repeated, and no other model or account takes over,
+  because Cursor may have charged it already.
+
+To turn it off, run `mindctl provider disable cursor`, or remove the provider and
+its models from the config, then revoke the key.
 
 ## Dashboard on another host
 

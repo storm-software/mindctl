@@ -44,6 +44,10 @@ type ErrorDetail struct {
 func WriteError(w http.ResponseWriter, err error) {
 	status, detail := errorDetail(err)
 	w.Header().Set("Content-Type", "application/json")
+	var providerErr *provider.Error
+	if errors.As(err, &providerErr) && providerErr.Final {
+		w.Header().Set("X-Should-Retry", "false") // The OpenAI and Anthropic SDKs obey it.
+	}
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(ErrorBody{Error: detail})
 }
