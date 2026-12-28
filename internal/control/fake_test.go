@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -191,6 +192,10 @@ func fakeACP() {
 		_ = json.Unmarshal(lines.Bytes(), &message)
 		if !signedIn && strings.HasPrefix(message.Method, "session/") {
 			say(`{"jsonrpc":"2.0","id":%s,"error":{"code":-32000,"message":"Authentication required"}}`, message.ID)
+			continue
+		}
+		if os.Getenv("FAKE_HARNESS") == "cursor-agent" && !slices.Contains(os.Args, "--trust") && strings.HasPrefix(message.Method, "session/") {
+			say(`{"jsonrpc":"2.0","id":%s,"error":{"code":-32600,"message":"Workspace Trust Required"}}`, message.ID)
 			continue
 		}
 		reply := func(id, result string) { say(`{"jsonrpc":"2.0","id":%s,"result":%s}`, id, result) }
