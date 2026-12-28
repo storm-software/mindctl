@@ -141,6 +141,12 @@ func TestRelay(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\necho https://github.com/storm/example/pull/7\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// A Git hook that runs the tests sets these to the repository being
+	// committed to, and the commands below would change that one.
+	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR"} {
+		t.Setenv(name, "") // Puts it back afterwards.
+		_ = os.Unsetenv(name)
+	}
 	for _, arguments := range [][]string{
 		{"init", "--quiet", "--bare", origin}, {"init", "--quiet", "--initial-branch=main", work},
 		{"-C", work, "config", "user.name", "Test"}, {"-C", work, "config", "user.email", "test@example.com"},

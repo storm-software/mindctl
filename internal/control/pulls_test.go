@@ -16,6 +16,7 @@ case "$*" in
 "pr view https://github.com/o/r/pull/7 --json reviews,comments")
   echo '{"reviews":[{"author":{"login":"ann"},"body":"Rename it","state":"CHANGES_REQUESTED"},{"author":{"login":"bob"},"body":"","state":"APPROVED"}],"comments":[]}' ;;
 "pr checks https://github.com/o/r/pull/7 --json name,bucket,link")
+  [ -f "$GH_NONE.checks" ] && { echo "GraphQL: Resource not accessible by personal access token (node.statusCheckRollup)" >&2; exit 1; }
   echo '[{"name":"lint","bucket":"fail","link":"https://github.com/o/r/actions/runs/11/job/22"},{"name":"test","bucket":"pass","link":""},{"name":"deploy","bucket":"pending","link":""}]'
   exit 1 ;;
 "run view 11 --repo github.com/o/r --job 22 --log-failed") echo "lint	step	unused variable x" ;;
@@ -56,6 +57,22 @@ func TestPullRequestFeedback(t *testing.T) {
 	}
 	if found, _, _ := m.tree(thread.ID); found.PullRequest != pull.URL {
 		t.Fatalf("the thread's pull request is %q", found.PullRequest)
+	}
+
+	// A token that may not read checks still shows the pull request, but asking
+	// for its checks says why there are none.
+	if err := os.WriteFile(none+".checks", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pull, err = m.PullRequest(thread.ID)
+	if err != nil || pull != (PullRequest{URL: "https://github.com/o/r/pull/7", State: "OPEN", Review: "CHANGES_REQUESTED"}) {
+		t.Fatalf("pull request without its checks: %+v %v", pull, err)
+	}
+	if err := m.Feedback(thread.ID, "checks"); err == nil || !strings.Contains(err.Error(), "not accessible") {
+		t.Fatalf("sent checks it can't read: %v", err)
+	}
+	if err := os.Remove(none + ".checks"); err != nil {
+		t.Fatal(err)
 	}
 
 	said := func(turn int) string {

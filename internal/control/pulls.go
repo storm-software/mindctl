@@ -153,6 +153,10 @@ func (m *Manager) pullIn(dir, known string) (PullRequest, error) {
 		return pull, nil
 	}
 	checks, err := m.checks(dir, pull.URL)
+	// GitHub lets no fine-grained token read checks. The rest still holds.
+	if err != nil && strings.Contains(err.Error(), "not accessible by personal access token") {
+		err = nil
+	}
 	for _, check := range checks {
 		switch check.Bucket {
 		case "pass":
