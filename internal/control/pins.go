@@ -1,6 +1,7 @@
 package control
 
 import (
+	"context"
 	"crypto/rand"
 	"slices"
 	"strings"
@@ -32,6 +33,9 @@ func (m *Manager) pinURL(t *thread) (string, error) {
 func (m *Manager) Pinned(token string) (AccountRef, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if account, ok := m.asking[token]; ok {
+		return account, true
+	}
 	t := m.threads[m.pins[token]]
 	if t == nil || t.Account == nil {
 		delete(m.pins, token)
@@ -39,6 +43,38 @@ func (m *Manager) Pinned(token string) (AccountRef, bool) {
 	}
 	t.routed = true
 	return *t.Account, true
+}
+
+// askClaude has Claude Code send its smallest request on an account, so that
+// the response reports the allowance. This uses a little of it, and may start
+// a new period. Claude refuses a subscription's token to other programs.
+func (m *Manager) askClaude(ctx context.Context, account AccountRef) {
+	const model = "claude-haiku-5-5"
+	if err := m.canUse(Settings{Harness: "claude", Model: model}, account); err != nil {
+		m.log.Debug("usage.ask.failed", "account", account.String(), "error", err.Error())
+		return
+	}
+	token := rand.Text()
+	m.mu.Lock()
+	local, ok := loopback(m.listen)
+	if ok {
+		m.asking[token] = account
+	}
+	m.mu.Unlock()
+	if !ok {
+		return
+	}
+	defer func() {
+		m.mu.Lock()
+		delete(m.asking, token)
+		m.mu.Unlock()
+	}()
+	ctx, cancel := context.WithTimeout(ctx, usageTimeout*2/3) // Leaves time to read it.
+	defer cancel()
+	if _, err := run(ctx, m.dir, m.env, "claude", "--print", "--safe-mode", "--tools", "", "--no-session-persistence",
+		"--model", model, "--settings", claudePin("http://"+local+PinPath+token), "Reply with only: ok"); err != nil {
+		m.log.Debug("usage.ask.failed", "account", account.String(), "error", err.Error())
+	}
 }
 
 // canUse checks that an agent with these settings can be bound to an account.

@@ -363,7 +363,8 @@ type ControlConfig struct {
 	UsageMaxAge time.Duration `yaml:"usage_max_age"`
 	// UsageSources are the providers, openai or anthropic, that a scheduled
 	// task may ask how much of a subscription is used. It uses the endpoint of
-	// the provider's own CLI, which is not a documented API.
+	// the provider's own CLI, which is not a documented API. For a Claude login
+	// that is not mindctl's own, it runs Claude Code with a tiny prompt instead.
 	UsageSources []string `yaml:"usage_sources"`
 }
 

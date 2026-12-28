@@ -48,8 +48,8 @@ func TestRemainingAllowance(t *testing.T) {
 		{"early, seen long ago", "2026-12-30T06:00:00Z", 24, 24 * time.Hour, Skipped, "2027-01-01T06:00:00Z"},
 		{"the last minutes", "2027-01-01T17:58:00Z", 24, 0, Eligible, end},
 		{"at the end", end, 24, 0, Unknown, "2027-01-01T18:05:00Z"},
-		{"just fresh", "2027-01-01T06:00:00Z", 24, maxObservation, Eligible, "2027-01-01T06:05:00Z"},
-		{"stale", "2027-01-01T06:00:00Z", 24, maxObservation + 1, Unknown, "2027-01-01T06:05:00Z"},
+		{"just fresh", "2027-01-01T06:00:00Z", 24, MaxObservation, Eligible, "2027-01-01T06:05:00Z"},
+		{"stale", "2027-01-01T06:00:00Z", 24, MaxObservation + 1, Unknown, "2027-01-01T06:05:00Z"},
 		{"from the future", "2027-01-01T06:00:00Z", 24, -time.Second, Unknown, "2027-01-01T06:05:00Z"},
 		{"not a number", "2027-01-01T06:00:00Z", math.NaN(), 0, Unknown, "2027-01-01T06:05:00Z"},
 	} {

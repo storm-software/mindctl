@@ -42,6 +42,7 @@ For combined spend, use the first compatible authorized target in configured ord
 - A response that was cut off counts toward spend at its estimated maximum cost, instead of making the month unknown.
 - The editor is `apps/web/src/UsageTasks.tsx`. `components/ui/agent-threads` is generated from Cyclone UI, so changes there would be overwritten.
 - Idle subscriptions are read from the usage endpoints of Codex and Claude Code, only for the providers in `management.control.usage_sources`. It is off by default, because these endpoints are not documented APIs. Codex's format comes from its source, and Claude's from the strings and SDK types of Claude Code. Neither was called with a real account.
+- Claude's usage endpoint refuses a token from `claude setup-token`, and its API refuses that token to programs other than Claude Code. For a `claude_oauth_passthrough` provider, a tiny run of Claude Code reads the allowance instead. This is the one exception to never generating traffic to refresh, and it needs `anthropic` in `usage_sources`. Checked with a real setup token on 2026-12-28: about 2,300 input tokens of Haiku, and both the 5h and 7d allowances were reported.
 - The debug log notes changed decisions, starts and refused duplicate claims, without prompts or credentials. A rollback needs no switch, because an older mindctl never runs these tasks.
 - Left: with a real account, compare a usage source with the provider's own usage page before turning it on, and a month's spend estimate with its invoice.
 

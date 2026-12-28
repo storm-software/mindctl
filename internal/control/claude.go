@@ -59,12 +59,7 @@ func claudeArguments(options openOptions) []string {
 		arguments = append(arguments, "--effort", options.Effort)
 	}
 	if options.Pin != "" {
-		// These win over the user's settings and environment. Another platform
-		// would not go through the router at all.
-		settings, _ := json.Marshal(map[string]any{"env": map[string]string{
-			"ANTHROPIC_BASE_URL": options.Pin, "CLAUDE_CODE_USE_BEDROCK": "0", "CLAUDE_CODE_USE_VERTEX": "0", "CLAUDE_CODE_USE_FOUNDRY": "0",
-		}})
-		arguments = append(arguments, "--settings", string(settings))
+		arguments = append(arguments, "--settings", claudePin(options.Pin))
 	}
 	if options.Resume != "" {
 		arguments = append(arguments, "--resume", options.Resume)
@@ -76,6 +71,16 @@ func claudeArguments(options openOptions) []string {
 		}
 	}
 	return arguments
+}
+
+// claudePin returns settings that send Claude Code's requests to an address.
+// They win over the user's settings and environment. Another platform would not
+// go through the router at all.
+func claudePin(address string) string {
+	settings, _ := json.Marshal(map[string]any{"env": map[string]string{
+		"ANTHROPIC_BASE_URL": address, "CLAUDE_CODE_USE_BEDROCK": "0", "CLAUDE_CODE_USE_VERTEX": "0", "CLAUDE_CODE_USE_FOUNDRY": "0",
+	}})
+	return string(settings)
 }
 
 func openClaude(options openOptions, emit func(event)) (session, error) {
