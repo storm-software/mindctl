@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/storm-software/mindctl/internal/config"
 	"github.com/storm-software/mindctl/internal/control"
 )
 
@@ -28,7 +29,9 @@ func routerControl(ctx context.Context, command *cobra.Command, settings *viper.
 	if err != nil {
 		return err
 	}
-	cfg, err := loadGatewayConfig(configPath)
+	// Only the router needs the secrets that its config names, such as the
+	// encryption key. This environment may lack them or have others.
+	cfg, err := config.Read(configPath)
 	if err != nil {
 		return err
 	}
