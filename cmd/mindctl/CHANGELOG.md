@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.92](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.92) (12/28/2026)
+
+### Bug Fixes
+
+- **mindctl:** Let thread and remote commands run without the router's secrets ([c1b1cc7](https://github.com/storm-software/mindctl/commit/c1b1cc7))
+
 ## [0.1.86](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.86) (12/27/2026)
 
 ### Bug Fixes
