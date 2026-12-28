@@ -180,7 +180,7 @@ func fakeCodex() {
 
 func fakeACP() {
 	lines := bufio.NewScanner(os.Stdin)
-	prompt := ""
+	prompt, signedIn := "", os.Getenv("FAKE_HARNESS") != "cursor-agent"
 	for lines.Scan() {
 		var message struct {
 			ID     json.RawMessage
@@ -189,13 +189,20 @@ func fakeACP() {
 			Result json.RawMessage
 		}
 		_ = json.Unmarshal(lines.Bytes(), &message)
+		if !signedIn && strings.HasPrefix(message.Method, "session/") {
+			say(`{"jsonrpc":"2.0","id":%s,"error":{"code":-32000,"message":"Authentication required"}}`, message.ID)
+			continue
+		}
 		reply := func(id, result string) { say(`{"jsonrpc":"2.0","id":%s,"result":%s}`, id, result) }
 		update := func(body string) {
 			say(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"S","update":%s}}`, body)
 		}
 		switch message.Method {
 		case "initialize":
-			reply(string(message.ID), `{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}`)
+			reply(string(message.ID), `{"protocolVersion":1,"agentCapabilities":{"loadSession":true},"authMethods":[{"id":"web"},{"id":"cursor_login"}]}`)
+		case "authenticate":
+			signedIn = strings.Contains(string(message.Params), `"cursor_login"`) && os.Getenv("NO_OPEN_BROWSER") != ""
+			reply(string(message.ID), `{}`)
 		case "session/new":
 			reply(string(message.ID), `{"sessionId":"S","models":{"currentModelId":"auto","availableModels":[{"modelId":"auto","name":"Auto"}]}}`)
 		case "session/load":

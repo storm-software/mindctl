@@ -226,6 +226,9 @@ func (r *rpc) decode(message rpcMessage, ok bool, result any) error {
 		return r.dead
 	}
 	if message.Error != nil {
+		if message.Error.Code == acpAuthRequired {
+			return authRequired{fail(message.Error.Message)}
+		}
 		return fail(message.Error.Message)
 	}
 	if result == nil {
