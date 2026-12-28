@@ -862,6 +862,29 @@ full-screen programs such as `vim` do not work. Commands and their output stay
 in memory only: they are gone when mindctl restarts. On Windows, commands run in
 `cmd` and neither the folder nor variables carry over.
 
+**Chats from a terminal or editor.** Claude Code, Codex and other programs that
+use this router on their own can show here too, live, as threads marked
+_Terminal_. This is off by default, because everyone with management access can
+then read those chats:
+
+```yaml
+management:
+  control:
+    enabled: true
+    routed_threads: true
+```
+
+The program owns its chat, so you can only read it here, and rename, pin, settle,
+archive or delete the thread. To go on with it, send a message: mindctl continues
+in a copy, and the chat in the terminal stays as it is. That needs the program's
+own record of the session on the router's machine, which also says which project
+the chat belongs to. A chat from another machine has no project and cannot be
+continued. An open chat appears with its history at its next message; chats that
+ended before you turned this on do not. Threads without a pin are deleted
+`sqlite.retention` after their last message. Images show only as attachments,
+and requests that the router forwards unread, such as WebSocket, native Gemini
+and media calls, do not show.
+
 **Issue links.** Mention a GitHub, GitLab, Linear or Jira issue by its URL and
 the thread links it, or add any `https://` link from the thread's menu. A pull
 request opened from the thread refers to its issues without closing them.

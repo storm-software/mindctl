@@ -173,6 +173,10 @@ routing:
 #   # join this router with a pairing code, and is needed on those machines too.
 #   control:
 #     enabled: false
+#     # Optional: also show the conversations that Claude Code, Codex and other
+#     # programs have through this router as threads. Everyone with management
+#     # access can then read them.
+#     routed_threads: false
 #     # Optional: how old a subscription's reported usage may be when a usage
 #     # task checks it (default 15m). Raise it if only this router uses the
 #     # account, because providers report usage only with a response.

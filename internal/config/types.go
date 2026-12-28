@@ -355,6 +355,9 @@ type ManagementConfig struct {
 // lets anyone with management access run commands as the user mindctl runs as.
 type ControlConfig struct {
 	Enabled bool `yaml:"enabled"`
+	// RoutedThreads also shows the conversations of programs that use this
+	// router as threads, to everyone with management access.
+	RoutedThreads bool `yaml:"routed_threads"`
 	// Harnesses adds agents that speak the Agent Client Protocol on their
 	// standard input and output, beside the built-in ones.
 	Harnesses []HarnessConfig `yaml:"harnesses"`
@@ -836,6 +839,9 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 		if source != "openai" && source != "anthropic" {
 			errs = append(errs, fmt.Errorf("management control usage_sources: %q is not openai or anthropic", source))
 		}
+	}
+	if cfg.Management.Control.RoutedThreads && !cfg.Management.Control.Enabled {
+		errs = append(errs, errors.New("management control routed_threads requires control to be enabled"))
 	}
 	if cfg.Management.Control.Enabled && !cfg.Management.Enabled {
 		errs = append(errs, errors.New("management control requires management to be enabled"))

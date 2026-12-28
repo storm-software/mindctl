@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
   existsSync,
@@ -8,9 +9,10 @@ import {
   readFileSync,
   writeFileSync
 } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { MACHINE } from "../playwright.config";
+import { MACHINE, ROUTER_HOME } from "../playwright.config";
 
 const TOKEN = "e2e-management-token";
 
@@ -804,4 +806,70 @@ test("a usage task runs with the browser closed and mindctl restarted", async ({
   } finally {
     await stop(router);
   }
+});
+
+test("a chat in a terminal shows as a thread and continues in a copy", async ({
+  page,
+  request
+}) => {
+  const folder = await start(page);
+  // Claude Code's own record of the session, which says where it runs.
+  const session = randomUUID();
+  const records = join(ROUTER_HOME, ".claude/projects/e2e");
+  mkdirSync(records, { recursive: true });
+  writeFileSync(
+    join(records, `${session}.jsonl`),
+    `${JSON.stringify({ cwd: folder })}\n`
+  );
+  const provider = createServer((_, response) => {
+    response.setHeader("Content-Type", "application/json");
+    response.end(
+      JSON.stringify({
+        id: "resp_1",
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            role: "assistant",
+            content: [{ type: "output_text", text: "The parser is fixed." }]
+          }
+        ],
+        usage: { input_tokens: 1, output_tokens: 1 }
+      })
+    );
+  }).listen(18799, "127.0.0.1");
+  await once(provider, "listening");
+  const reply = await request.post("/v1/responses", {
+    headers: {
+      Authorization: "Bearer e2e-gateway-token",
+      "X-Claude-Code-Session-Id": session
+    },
+    data: {
+      model: "chat-e2e",
+      input: `Fix the parser of ${session}`,
+      tools: [{ type: "function", name: "Bash", parameters: {} }]
+    }
+  });
+  provider.close();
+  expect(reply.status(), await reply.text()).toBe(200);
+
+  await page
+    .getByRole("button", { name: new RegExp(`^Terminal · Fix.*${session}`) })
+    .click();
+  await expect(page.getByText("The parser is fixed.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Terminal", exact: true })
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /rewind/i })).toHaveCount(0);
+
+  await page.screenshot({ path: test.info().outputPath("terminal.png") });
+
+  await box(page).fill("Now the lexer");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: /^Fix the parser.*\(fork\)$/, level: 1 })
+  ).toBeVisible();
+  await expect(page.getByText("Now the lexer", { exact: true })).toBeVisible();
+  await expect(page.getByText("The parser is fixed.")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("copy.png") });
 });

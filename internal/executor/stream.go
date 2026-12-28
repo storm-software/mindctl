@@ -38,7 +38,7 @@ type EventWriter interface {
 
 // Stream executes a routed provider stream. A retry may begin only before the
 // writer observes a visible event; afterwards a failure is terminal.
-func (s *Service) Stream(ctx context.Context, in Input, writer EventWriter) error {
+func (s *Service) Stream(ctx context.Context, in Input, writer EventWriter) (failed error) {
 	if err := inference.ValidateRequest(in.Request); err != nil {
 		return err
 	}
@@ -60,6 +60,12 @@ func (s *Service) Stream(ctx context.Context, in Input, writer EventWriter) erro
 	if err != nil {
 		return err
 	}
+	committed, ended := false, s.observed(in, turn)
+	defer func() {
+		if !committed {
+			ended(nil, failed)
+		}
+	}()
 	decisions := s.streamCandidates(in, decision)
 	s.trace("route.stream.candidates",
 		"response_id", turn.ResponseID,
@@ -166,6 +172,9 @@ func (s *Service) Stream(ctx context.Context, in Input, writer EventWriter) erro
 				persistCtx, cancel := persistenceContext(ctx)
 				err = s.conversations.CommitResult(persistCtx, turn, pin, result)
 				if err == nil {
+					// Before the client hears of it, and so can ask what comes next.
+					committed = true
+					ended(&result, nil)
 					s.recordSavings(persistCtx, in, attempt, model, result.Usage, reduced)
 				}
 				cancel()

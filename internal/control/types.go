@@ -90,6 +90,10 @@ type Thread struct {
 	Title     string `json:"title"`
 	Settings
 
+	// Source is SourceRouter for a conversation that another program has
+	// through this router, and Session what identifies it there.
+	Source  string `json:"source,omitempty"`
+	Session string `json:"session,omitempty"`
 	// Parent is the thread whose agent started this one as a worker.
 	Parent string `json:"parent,omitempty"`
 	// Account is the only one that the thread's agent may use, if it has one.

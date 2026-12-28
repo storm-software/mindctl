@@ -183,6 +183,9 @@ func logEnd(log string) string {
 // Feedback sends the agent what the pull request's failing checks or its
 // reviewers say, as a message from the user.
 func (m *Manager) Feedback(id, kind string) error {
+	if err := m.owned(id); err != nil {
+		return err
+	}
 	t, tree, err := m.tree(id)
 	if err != nil {
 		return err

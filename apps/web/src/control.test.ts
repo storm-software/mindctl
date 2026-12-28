@@ -330,14 +330,16 @@ test("only threads that just stopped are news", () => {
     thread({ id: "a", status: "running", title: "Fix it" }),
     thread({ id: "b", status: "running" }),
     thread({ id: "c", status: "running" }),
-    thread({ id: "d", status: "idle" })
+    thread({ id: "d", status: "idle" }),
+    thread({ id: "f", status: "running", source: "router" })
   ];
   const after = [
     thread({ id: "a", status: "waiting", title: "Fix it" }),
     thread({ id: "b", status: "idle", error: "boom" }),
     thread({ id: "c", status: "running" }),
     thread({ id: "d", status: "idle" }),
-    thread({ id: "e", status: "idle", title: "New" })
+    thread({ id: "e", status: "idle", title: "New" }),
+    thread({ id: "f", status: "idle", source: "router" })
   ];
   expect(threadNews(before, after)).toEqual([
     { id: "a", title: "Fix it", body: "Needs your answer" },

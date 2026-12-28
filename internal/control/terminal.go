@@ -89,6 +89,9 @@ func (t *thread) runningCommand() *command {
 // Terminal takes what the user typed: a line for the running command or, when
 // there is none, a new command. "\x03" interrupts the running command.
 func (m *Manager) Terminal(id, input string) error {
+	if err := m.owned(id); err != nil {
+		return err
+	}
 	if len(input) > maxText {
 		return fail("the input is too long")
 	}

@@ -78,6 +78,7 @@ type Service struct {
 	protocols     func(string) (provider.Provider, bool)
 	billing       map[string]string
 	recordLimits  func(providerID, accountID string, windows []limits.Window)
+	observe       func(inference.Exchange)
 	// routingDisabled serves every request with exactly the model it names.
 	routingDisabled bool
 	// compressionOptional sends the original request when compression fails.
@@ -191,6 +192,27 @@ func (s *Service) SetLimitRecorder(record func(providerID, accountID string, win
 	}
 }
 
+// SetObserver receives every accepted request when it starts and when it ends.
+// It runs on the request's path, so it must not block.
+func (s *Service) SetObserver(observe func(inference.Exchange)) {
+	if s != nil {
+		s.observe = observe
+	}
+}
+
+// observed reports that a request started, and returns what reports its end.
+func (s *Service) observed(in Input, turn conversation.Turn) func(*inference.Result, error) {
+	if s.observe == nil {
+		return func(*inference.Result, error) {}
+	}
+	exchange := inference.Exchange{ClientID: in.ClientID, ResponseID: turn.ResponseID, ConversationID: turn.ConversationID, Request: in.Request}
+	s.observe(exchange)
+	return func(result *inference.Result, err error) {
+		exchange.Done, exchange.Result, exchange.Err = true, result, err
+		s.observe(exchange)
+	}
+}
+
 // SetConfiguredBilling says how each provider's configured credential, which
 // automatic routing uses, is charged: "api" or "subscription".
 func (s *Service) SetConfiguredBilling(billing map[string]string) {
@@ -242,7 +264,7 @@ type Output struct {
 
 // Execute performs exactly one non-streaming provider attempt. It deliberately
 // does not retry, verify, or escalate; those behaviors are layered on later.
-func (s *Service) Execute(ctx context.Context, in Input) (Output, error) {
+func (s *Service) Execute(ctx context.Context, in Input) (output Output, failed error) {
 	if err := inference.ValidateRequest(in.Request); err != nil {
 		return Output{}, err
 	}
@@ -264,6 +286,14 @@ func (s *Service) Execute(ctx context.Context, in Input) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
+	ended := s.observed(in, turn)
+	defer func() {
+		if failed != nil {
+			ended(nil, failed)
+		} else {
+			ended(&output.Result, nil)
+		}
+	}()
 	if s.routingDisabled {
 		turn.Floor = domain.T0
 	}

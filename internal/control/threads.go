@@ -387,6 +387,9 @@ type Changes struct {
 // UpdateThread applies changes. New settings apply from the next turn.
 func (m *Manager) UpdateThread(id string, changes Changes) error {
 	if changes.Settings != nil {
+		if err := m.owned(id); err != nil {
+			return err
+		}
 		if err := m.checkSettings(*changes.Settings); err != nil {
 			return err
 		}
@@ -494,7 +497,7 @@ func (m *Manager) DeleteThread(id string, force bool) error {
 			}
 		}
 	}
-	if err := m.Stop(id); err != nil {
+	if err := m.halt(id); err != nil {
 		return err
 	}
 	m.mu.Lock()
@@ -524,14 +527,7 @@ func (m *Manager) DeleteThread(id string, force bool) error {
 		}
 	}
 	m.mu.Lock()
-	delete(m.threads, id)
-	m.dirty[document{"thread", "", id}] = true
-	for key := range m.dirty {
-		if key.parent == id {
-			delete(m.dirty, key) // Deleted with the thread.
-		}
-	}
-	m.publish("", map[string]any{"type": "threadDeleted", "id": id})
+	m.forgetThread(t)
 	m.mu.Unlock()
 	return m.flush()
 }
@@ -567,6 +563,9 @@ func (m *Manager) cutAt(t *thread, items []*Item, index int) {
 // message for editing. With files it also restores the files to how they were
 // when that turn began.
 func (m *Manager) Rewind(id, itemID string, files bool) (Message, error) {
+	if err := m.owned(id); err != nil {
+		return Message{}, err
+	}
 	m.mu.Lock()
 	t, err := m.find(id)
 	m.mu.Unlock()
@@ -635,9 +634,15 @@ func (m *Manager) ForkThread(id, itemID string) (Thread, error) {
 		return Thread{}, err
 	}
 	index := len(source.items)
-	if itemID != "" {
+	routed := source.Source == SourceRouter
+	switch _, unknown := m.harness(source.Harness); {
+	case routed && source.Cwd == "":
+		err = errNoFolder
+	case routed && unknown != nil:
+		err = fail("no agent here can continue this conversation")
+	case itemID != "":
 		index, err = m.idleItem(source, itemID)
-	} else if source.Status != StatusIdle {
+	case source.Status != StatusIdle && !routed: // A copy does not disturb the other program.
 		err = fail("stop the agent first")
 	}
 	if err != nil {
@@ -653,8 +658,12 @@ func (m *Manager) ForkThread(id, itemID string) (Thread, error) {
 		fork.Repos[index].PullRequest, fork.Repos[index].Pull = "", nil
 	}
 	fork.Pinned, fork.Settled, fork.Archived, fork.SnoozedUntil = false, false, false, nil
+	fork.Source, fork.Session, fork.Status = "", "", StatusIdle
 	for _, item := range source.items[:index] {
 		copied := *item
+		if copied.Status == itemRunning {
+			copied.Status = itemDone
+		}
 		fork.items = append(fork.items, &copied)
 		fork.byID[copied.ID] = &copied
 		m.dirty[document{"item", fork.ID, copied.ID}] = true
@@ -731,6 +740,9 @@ func (m *Manager) tree(id string) (Thread, repo, error) {
 	t := m.threads[id]
 	if t == nil {
 		return Thread{}, repo{}, errNoThread
+	}
+	if t.Cwd == "" {
+		return Thread{}, repo{}, errNoFolder
 	}
 	return t.Thread, repo{t.Cwd, m.env}, nil
 }
@@ -849,6 +861,9 @@ type GitAction struct {
 // a name, on each that the action applies to: a commit on those with
 // changes, a push or a pull request on those with commits of the thread.
 func (m *Manager) Git(id string, action GitAction) (GitStatus, error) {
+	if err := m.owned(id); err != nil {
+		return GitStatus{}, err
+	}
 	t, trees, err := m.checkouts(id)
 	if err != nil {
 		return GitStatus{}, err

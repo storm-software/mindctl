@@ -205,7 +205,7 @@ export default function Threads({
   const items = machine?.items ?? NO_ITEMS;
   const work = useWork(
     clientFor(on),
-    open,
+    open?.cwd ? open : undefined,
     items,
     machine?.terminal.filter(({ exitCode }) => exitCode !== undefined).length ??
       0
@@ -247,7 +247,7 @@ export default function Threads({
     const status = isOpen ? work.git : undefined;
     return {
       id: thread.id,
-      title: `${thread.parent ? "↳ " : ""}${thread.title || "New thread"}`,
+      title: `${thread.parent ? "↳ " : ""}${thread.source ? "Terminal · " : ""}${thread.title || "New thread"}`,
       projectId: thread.projectId,
       settings: toAgentSettings(thread),
       status:
@@ -368,14 +368,17 @@ export default function Threads({
           filename: name
         }))
       })),
-      terminal: isOpen
-        ? machine?.terminal.map(({ id, command, output, line, exitCode }) => ({
-            id,
-            command,
-            output: output + line,
-            exitCode
-          }))
-        : undefined
+      terminal:
+        isOpen && !thread.source
+          ? machine?.terminal.map(
+              ({ id, command, output, line, exitCode }) => ({
+                id,
+                command,
+                output: output + line,
+                exitCode
+              })
+            )
+          : undefined
     };
   };
 
@@ -385,6 +388,23 @@ export default function Threads({
       settings: { harness, model, effort, permission, plan: false }
     });
     await at(thread).send(thread.id, "Implement the plan.", [], false);
+  };
+  /** Continues a conversation of another program in a copy, and opens that. */
+  const continueCopy = async (
+    thread: AgentThread,
+    message: AgentThreadMessage
+  ) => {
+    const client = at(thread);
+    const { id } = await client.fork(thread.id);
+    made.current.set(id, homeOf(thread.id));
+    try {
+      await client.send(id, message.text, toAttachments(message), false);
+    } catch (failed) {
+      // The message stays in the composer, so the copy is of no use.
+      await client.deleteThread(id, true).catch(() => {});
+      throw failed;
+    }
+    go(id);
   };
   /** Answers a question, or skips it with no answers. */
   const answer = async (
@@ -539,6 +559,7 @@ export default function Threads({
           return id;
         }}
         onSend={async (thread, message, delivery) => {
+          if (stored(thread)?.source) return continueCopy(thread, message);
           const files = toAttachments(message);
           const plan = stored(thread)?.requests.find(
             ({ kind }) => kind === "plan"
@@ -684,6 +705,8 @@ export default function Threads({
           clientFor(LOCAL).updateDevice(id, { connected: value })
         }
         onPairDevice={command}
+        {...(open?.source && READ_ONLY)}
+        {...(open?.source && !open.cwd && { onSend: undefined })}
       />
 
       {(dialog === "projects" || dialog === "add") && (
@@ -763,6 +786,17 @@ function BarButton({
 }
 
 const MAX_PATCHES = 20;
+
+/** What the program that owns a conversation does itself, so it is not here. */
+const READ_ONLY = {
+  onStop: undefined,
+  onSettingsChange: undefined,
+  onCommit: undefined,
+  onPush: undefined,
+  onCreatePullRequest: undefined,
+  onRewind: undefined,
+  onTerminalInput: undefined
+};
 
 /** What a turn changed: only the file list once its checkpoint is gone. */
 async function turnFiles(client: ControlClient, thread: string, item: Item) {

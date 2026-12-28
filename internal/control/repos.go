@@ -116,6 +116,9 @@ func (m *Manager) checkouts(id string) (Thread, []checkout, error) {
 	}
 	copied := t.Thread
 	m.mu.Unlock()
+	if copied.Cwd == "" {
+		return Thread{}, nil, errNoFolder
+	}
 	return copied, m.checkoutsOf(copied), nil
 }
 
@@ -126,7 +129,7 @@ func (m *Manager) checkoutsOf(t Thread) []checkout {
 	for _, member := range t.Repos {
 		found = append(found, checkout{repo{member.Dir, m.env}, member.Name, member.Base})
 	}
-	if len(t.Repos) == 0 {
+	if len(t.Repos) == 0 && t.Cwd != "" {
 		if top, ok := (repo{t.Cwd, m.env}).top(); ok {
 			found = append(found, checkout{top, "", t.Base})
 		}
