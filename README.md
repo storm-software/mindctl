@@ -864,6 +864,13 @@ A task never starts on usage that is not known:
   the endpoint of the provider's own CLI, which is not a documented API. Without
   it, raise `management.control.usage_max_age` if only this router uses the
   account.
+- That endpoint refuses a token from `claude setup-token`. For an `anthropic`
+  provider with `claude_oauth_passthrough`, mindctl runs Claude Code with a tiny
+  prompt on `claude-haiku-5-5` instead, and reads the allowance from the
+  response. It does so only when a task checks an allowance that is too old.
+  This uses a little of the subscription and may start a new 5-hour window. It
+  needs Claude Code on the router's machine and that model in the configuration,
+  and learns nothing about an allowance for other models, such as `7d_opus`.
 - Spend counts what this router sent, at the prices in its configuration. It is
   not known for the rest of the month after a request to a model without a price
   of its own in the configuration, or a forwarded request such as image

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"net/http"
@@ -41,14 +42,16 @@ type accountUsage struct {
 const askAgain = time.Minute
 
 // refresh asks the provider for the allowance of an account. Failing that, the
-// latest one known stays, and becomes too old.
-func (u *accountUsage) refresh(ctx context.Context, account accounts.BillingAccount) {
+// latest one known stays, and becomes too old. It reports whether only a run
+// of the account's own agent can tell, as for a Claude login that is not
+// mindctl's: the usage endpoint refuses the tokens of `claude setup-token`.
+func (u *accountUsage) refresh(ctx context.Context, account accounts.BillingAccount) (ask bool) {
 	if account.Billing != accounts.BillingSubscription || !slices.Contains(u.sources, account.Provider) {
-		return
+		return false
 	}
 	used, err := u.store.LatestAttempt(ctx, storage.AccountQuery{Provider: account.Provider, IDs: account.IDs()})
 	if err != nil {
-		return
+		return false
 	}
 	// From before the request, because the answer may not include later usage.
 	now, key := time.Now(), control.AccountRef{Provider: account.Provider, ID: account.ID}
@@ -56,7 +59,7 @@ func (u *accountUsage) refresh(ctx context.Context, account accounts.BillingAcco
 	last := u.asked[key]
 	if now.Sub(last) < askAgain && !used.After(last) {
 		u.mu.Unlock()
-		return
+		return false
 	}
 	if u.asked == nil {
 		u.asked = map[control.AccountRef]time.Time{}
@@ -72,6 +75,9 @@ func (u *accountUsage) refresh(ctx context.Context, account accounts.BillingAcco
 				secret = accounts.Secret{AccessToken: login.AccessToken, AccountID: login.AccountID}
 			}
 		}
+		if credential.Enabled && credential.Kind == accounts.KindPassthrough && credential.Provider == "anthropic" {
+			ask = !u.recent(ctx, account, now)
+		}
 		if !credential.Enabled || secret.AccessToken == "" {
 			continue
 		}
@@ -80,12 +86,23 @@ func (u *accountUsage) refresh(ctx context.Context, account accounts.BillingAcco
 			err = u.store.RecordLimits(ctx, credential.Provider, credential.ID, windows, now)
 		}
 		if err == nil {
-			return
+			return false
 		}
 		if u.logger != nil {
 			u.logger.Debug("usage.read.failed", "provider", credential.Provider, "error", err.Error())
 		}
 	}
+	return ask
+}
+
+// recent reports whether an allowance of an account is known well enough for a
+// task. Any of them counts, because responses may never report some.
+func (u *accountUsage) recent(ctx context.Context, account accounts.BillingAccount, now time.Time) bool {
+	reported, err := u.store.Limits(ctx, now.Add(-cmp.Or(u.maxAge, control.MaxObservation)))
+	return err != nil || slices.ContainsFunc(reported, func(limit storage.SubscriptionLimit) bool {
+		return limit.Provider == account.Provider && slices.Contains(account.IDs(), limit.AccountID) &&
+			(limit.ResetsAt == nil || limit.ResetsAt.After(now))
+	})
 }
 
 func (u *accountUsage) account(ref control.AccountRef) (accounts.BillingAccount, bool) {
@@ -128,9 +145,16 @@ func (u *accountUsage) Serves(ref control.AccountRef, model string) bool {
 func (u *accountUsage) Read(ctx context.Context, targets []control.Target, month time.Time) (control.UsageSnapshot, error) {
 	usage := control.UsageSnapshot{MaxAge: u.maxAge, Allowances: map[control.Target]control.Allowance{}, Spend: map[control.AccountRef]control.Spend{}}
 	var asking sync.WaitGroup
+	var asks sync.Mutex
 	for _, target := range targets {
 		if account, ok := u.account(target.AccountRef); ok && target.Allowance != "" {
-			asking.Go(func() { u.refresh(ctx, account) })
+			asking.Go(func() {
+				if u.refresh(ctx, account) {
+					asks.Lock()
+					defer asks.Unlock()
+					usage.Ask = append(usage.Ask, target.AccountRef)
+				}
+			})
 		}
 	}
 	asking.Wait()

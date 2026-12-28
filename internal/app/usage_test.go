@@ -296,3 +296,114 @@ func TestIdleSubscriptionIsAsked(t *testing.T) {
 		t.Fatalf("after a refusal: %+v, asked %q", usage, asked)
 	}
 }
+
+// Only Claude Code may use a setup token, so a tiny run of it, bound to the
+// account, has the allowance reported, and only when that is not known.
+func TestIdleClaudeLoginIsAskedThroughClaudeCode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake Claude Code is a shell script")
+	}
+	reset := time.Now().Add(6 * time.Hour)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer setup-token" {
+			t.Errorf("%s %s used %q", r.Method, r.URL.Path, r.Header.Get("Authorization"))
+		}
+		w.Header().Set("anthropic-ratelimit-unified-7d-utilization", "0.25")
+		w.Header().Set("anthropic-ratelimit-unified-7d-reset", fmt.Sprint(reset.Unix()))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"m","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+	}))
+	defer upstream.Close()
+	bin, fake := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(`#!/bin/sh
+echo "$@" >> "$FAKE_DIR/args"
+while [ ! -e "$FAKE_DIR/go" ]; do sleep 0.02; done
+`), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("FAKE_DIR", fake)
+	cfg, env := fixture(t)
+	env["TEST_MANAGEMENT_TOKEN"], env["TEST_SETUP_TOKEN"] = "management-secret", "setup-token"
+	cfg.ClaudeMessages.Enabled, cfg.ClientAuth.Header = true, "X-Mindctl-Token"
+	cfg.Providers = []config.ProviderConfig{{ID: "anthropic", BaseURL: upstream.URL, Auth: string(config.ProviderAuthClaudeOAuthPassthrough), CredentialEnv: "TEST_SETUP_TOKEN"}}
+	cfg.Models[0].ID, cfg.Models[0].Provider, cfg.Models[0].MaxOutputTokens = "claude-haiku-5-5", "anthropic", 1000
+	cfg.Management = config.ManagementConfig{Enabled: true, TokenEnv: "TEST_MANAGEMENT_TOKEN", Control: config.ControlConfig{Enabled: true, UsageSources: []string{"anthropic"}}}
+	app, err := newWithLookup(context.Background(), cfg, lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	app.Listening("127.0.0.1:1")
+	send := func(path, token, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest("POST", path, strings.NewReader(body))
+		request.Header.Set("Authorization", "Bearer "+token)
+		request.Header.Set("X-Mindctl-Token", token)
+		request.Header.Set("Content-Type", "application/json")
+		answer := httptest.NewRecorder()
+		app.Handler().ServeHTTP(answer, request)
+		return answer
+	}
+	folder, _ := json.Marshal(t.TempDir())
+	var project struct{ ID string }
+	if answer := send("/v8/management/control/projects", "management-secret", `{"path":`+string(folder)+`}`); json.Unmarshal(answer.Body.Bytes(), &project) != nil || project.ID == "" {
+		t.Fatalf("%d %s", answer.Code, answer.Body)
+	}
+	runs := func() []string {
+		text, _ := os.ReadFile(filepath.Join(fake, "args"))
+		return strings.Split(strings.TrimSuffix(string(text), "\n"), "\n")
+	}
+	check := func(count int, decision string) {
+		t.Helper()
+		answer := send("/v8/management/control/schedules/preview", "management-secret", `{"name":"t","enabled":true,"zone":"UTC","trigger":{"period":"allowance","leadMinutes":1440},`+
+			`"targets":[{"provider":"anthropic","id":"config:anthropic","allowance":"7d"}],"conditions":[{"kind":"remaining","value":"30"}],`+
+			`"automations":[{"name":"review","prompt":"go","projectId":"`+project.ID+`","settings":{"harness":"claude","model":"claude-haiku-5-5","permission":"supervised"}}]}`)
+		var preview struct {
+			Checks []struct{ Decision, Reason string }
+		}
+		if json.Unmarshal(answer.Body.Bytes(), &preview) != nil || len(preview.Checks) != 1 || preview.Checks[0].Decision != decision || len(runs()) != count {
+			t.Fatalf("%d %s after runs %q, want %s after %d", answer.Code, answer.Body, runs(), decision, count)
+		}
+	}
+	var pin string
+	done := make(chan struct{})
+	go func() { // Plays Claude Code.
+		defer close(done)
+		defer func() { _ = os.WriteFile(filepath.Join(fake, "go"), nil, 0o600) }()
+		for range 200 {
+			if pin = regexp.MustCompile(`/v8/pin/[^"]+`).FindString(runs()[0]); pin != "" {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if answer := send(pin+"/v1/messages", env["TEST_GATEWAY_TOKEN"], `{"model":"claude-haiku-5-5","max_tokens":1,"messages":[{"role":"user","content":"x"}]}`); answer.Code != http.StatusOK {
+			t.Errorf("%q: %d %s", pin, answer.Code, answer.Body)
+		}
+		for range 200 {
+			if known, _ := app.store.Limits(context.Background(), time.Time{}); len(known) > 0 {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	check(1, "eligible")
+	<-done
+	if run := runs()[0]; !strings.HasPrefix(run, "--print --safe-mode --tools  --no-session-persistence --model claude-haiku-5-5 --settings ") {
+		t.Fatalf("Claude Code was run with %s", run)
+	}
+	if answer := send(pin+"/v1/messages", env["TEST_GATEWAY_TOKEN"], `{}`); answer.Code != http.StatusNotFound {
+		t.Fatalf("the address outlived the run: %d", answer.Code)
+	}
+	check(1, "eligible") // Known well enough, so it costs nothing.
+	// Used since, but not reported for too long.
+	for change, value := range map[string]int64{
+		"UPDATE subscription_limits SET observed_at = observed_at - ?": int64(16 * time.Minute), "UPDATE provider_attempts SET created_at = ?": time.Now().UnixNano(),
+	} {
+		if _, err := app.store.SQL().Exec(change, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(2, "unknown") // This run reports nothing.
+	check(2, "unknown") // Too soon to ask again.
+}

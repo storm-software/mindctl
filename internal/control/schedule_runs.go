@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/storm-software/mindctl/internal/storage"
@@ -136,6 +137,16 @@ func (m *Manager) usageOf(ctx context.Context, s Schedule, now time.Time) UsageS
 	ctx, cancel := context.WithTimeout(ctx, usageTimeout)
 	defer cancel()
 	usage, err := m.usage.Read(ctx, s.Targets, monthOf(now, zone))
+	if err == nil && len(usage.Ask) > 0 {
+		var asking sync.WaitGroup
+		for _, account := range usage.Ask {
+			asking.Go(func() { m.askClaude(ctx, account) })
+		}
+		asking.Wait()
+		// ponytail: the router records a response's limits in the background.
+		// If this is sooner, the next check finds them.
+		usage, err = m.usage.Read(ctx, s.Targets, monthOf(now, zone))
+	}
 	if err != nil {
 		return UsageSnapshot{}
 	}

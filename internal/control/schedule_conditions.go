@@ -38,8 +38,8 @@ const (
 	Skipped  = "skipped"
 	Unknown  = "unknown"
 
-	// maxObservation is how old an observed allowance may be.
-	maxObservation = 15 * time.Minute
+	// MaxObservation is how old an observed allowance may be by default.
+	MaxObservation = 15 * time.Minute
 	// recheck is how soon a pending check is repeated, and retryUnknown how long
 	// a clock schedule waits for usage that is not known at its time.
 	recheck      = 5 * time.Minute
@@ -113,6 +113,9 @@ type UsageSnapshot struct {
 	MaxAge     time.Duration
 	Allowances map[Target]Allowance
 	Spend      map[AccountRef]Spend
+	// Ask are the accounts whose allowance is too old, and is only reported to
+	// their own agent.
+	Ask []AccountRef
 }
 
 // Allowance is one observation of a target's allowance.
@@ -412,7 +415,7 @@ func (c Condition) holds(targets []Target, now, month time.Time, usage UsageSnap
 			return Unknown, "The " + name + " allowance has not been reported yet."
 		case allowance.End.IsZero() || !now.Before(allowance.End):
 			return Unknown, "The reported " + name + " allowance has ended."
-		case allowance.ObservedAt.After(now) && allowance.ObservedAt.After(usage.At) || now.Sub(allowance.ObservedAt) > cmp.Or(usage.MaxAge, maxObservation):
+		case allowance.ObservedAt.After(now) && allowance.ObservedAt.After(usage.At) || now.Sub(allowance.ObservedAt) > cmp.Or(usage.MaxAge, MaxObservation):
 			return Unknown, "The " + name + " allowance was not reported recently."
 		case allowance.Uncovered != "":
 			return Unknown, "The " + name + " allowance is out of date: " + allowance.Uncovered

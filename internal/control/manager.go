@@ -93,9 +93,10 @@ type Manager struct {
 	pairing     Pairing
 	setup       serverPairing // of the server that AddServer sets up now
 	tunnels     map[string]context.CancelFunc
-	agents      map[string]string // the thread of each agent token
-	pins        map[string]string // the thread of each pin
-	checking    map[string]bool   // usage-aware tasks being checked or started
+	agents      map[string]string     // the thread of each agent token
+	pins        map[string]string     // the thread of each pin
+	asking      map[string]AccountRef // the account of each pin without one
+	checking    map[string]bool       // usage-aware tasks being checked or started
 	closed      bool
 
 	adding sync.Mutex // held while a server is set up
@@ -150,7 +151,7 @@ func New(options Options) (*Manager, error) {
 		subscribers: map[*Subscription]bool{}, stop: make(chan struct{}),
 		schedules: map[string]*Schedule{}, devices: map[string]*Device{},
 		links: map[string]*Link{}, linked: make(chan struct{}), expected: map[string]time.Time{},
-		tunnels: map[string]context.CancelFunc{}, agents: map[string]string{}, pins: map[string]string{}, checking: map[string]bool{}, listen: options.Listen, version: options.Version,
+		tunnels: map[string]context.CancelFunc{}, agents: map[string]string{}, pins: map[string]string{}, asking: map[string]AccountRef{}, checking: map[string]bool{}, listen: options.Listen, version: options.Version,
 	}
 	if m.log = options.Logger; m.log == nil {
 		m.log = slog.New(slog.DiscardHandler)
