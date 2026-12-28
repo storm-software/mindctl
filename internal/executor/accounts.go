@@ -162,6 +162,7 @@ func (s *Service) protocolAdapter(providerID string, account accounts.Account) (
 }
 
 func (s *Service) attemptContext(ctx context.Context, selection accounts.Selection) (context.Context, error) {
+	ctx = conversation.WithBilling(ctx, accounts.Billing(selection.Account, selection.Secret))
 	if selection.Account.Kind == accounts.KindServiceAccount && selection.Secret.PrivateKey != "" {
 		token, err := oauth.GoogleAccessToken(ctx, oauth.ServiceAccount{
 			ClientEmail: selection.Secret.ClientEmail,

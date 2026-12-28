@@ -22,6 +22,8 @@ type openOptions struct {
 	Resume   string // native session ID; empty starts a new one
 	ResumeAt string // where to cut the resumed history: see harness.cut
 	Fork     bool
+	// Pin is the router address that binds the agent to an account, if any.
+	Pin string
 }
 
 // session is one running harness process attached to a thread. Its events are

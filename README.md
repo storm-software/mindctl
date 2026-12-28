@@ -835,6 +835,50 @@ of its last run still works or waits for an answer. A new task can start from a
 template, such as updating dependencies or triaging new issues, which fills in a
 name, a prompt and a time that you can change.
 
+**Usage tasks.** A usage task starts a list of agents only while an account has
+usage to spare. Mindctl checks this itself, so the browser can be closed. It
+checks one of two things:
+
+- *Remaining subscription*: more than a share, such as 75%, of a named allowance
+  is left in the hours before it resets. This is a window that the provider
+  reports, such as `7d` or `5h`. It is not your billing period, which no provider
+  reports to mindctl.
+- *Monthly API spend*: the account's estimated spend this calendar month is below
+  an amount. The task checks at a time you choose, or in the final hours of the
+  month, for each account or for all of them together.
+
+The first automation of the list has the highest priority. They run one at a
+time, and usage is checked again after each. The list runs once for each account
+in each period or at each check. A failure, a stop or a condition that no longer
+holds ends it. Each automation needs a model by name, and Claude Code or Codex
+set up to use this router, because its requests are bound to the account and
+never fall back to another. **Check now** shows what would start.
+
+A task never starts on usage that is not known:
+
+- Providers report an allowance with their responses. One reported more than 15
+  minutes ago is too old, so an account that nobody uses starts nothing. To have
+  mindctl ask the provider at each check, name it in
+  `management.control.usage_sources`: `openai` for a ChatGPT login, `anthropic`
+  for a Claude login made with `mindctl login`. This costs no usage, but calls
+  the endpoint of the provider's own CLI, which is not a documented API. Without
+  it, raise `management.control.usage_max_age` if only this router uses the
+  account.
+- Spend counts what this router sent, at the prices in its configuration. It is
+  not known for the rest of the month after a request to a model without a price
+  of its own in the configuration, or a forwarded request such as image
+  generation. After an upgrade, complete records begin with the next month.
+
+A response that was cut off, such as when you stop an agent, counts toward spend
+at the most it can have cost: its input and the longest output it was allowed.
+The task shows how much of the spend that is.
+
+A run can take the spend above the limit: the check decides what starts, and
+does not cap it. To try a task before it runs by itself, use **Check now**
+in its editor, or save it and choose **Pause**. With `debug: true`, the debug
+log notes each changed decision and each start, without prompts. Before you go
+back to an older mindctl, pause the usage tasks.
+
 **Pull requests.** With `gh`, the thread shows how its pull request stands:
 its checks and its review. It also finds a pull request that the agent opened
 for the thread's branch itself. From the thread's menu you can send the agent

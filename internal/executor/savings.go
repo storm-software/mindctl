@@ -2,6 +2,7 @@ package executor
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/storm-software/mindctl/internal/conversation"
 	"github.com/storm-software/mindctl/internal/domain"
@@ -43,4 +44,47 @@ func (s *Service) recordSavings(
 		"compression_tokens_saved", record.CompressionTokensSaved,
 		"compression_savings_usd", record.CompressionSavings,
 	)
+}
+
+// requestTokens estimates the most input tokens of a request, from its size
+// with a token for every three bytes, up to the context window.
+func requestTokens(model domain.Model, request inference.Request, turn conversation.Turn) inference.Usage {
+	request.Input = turn.TranscriptFor(model.Provider)
+	body, err := json.Marshal(request)
+	tokens := int64(len(body)+2) / 3
+	if model.ContextWindow > 0 && (err != nil || tokens > model.ContextWindow) {
+		tokens = model.ContextWindow
+	}
+	usage := inference.Usage{Known: err == nil || model.ContextWindow > 0, InputTokens: tokens}
+	// At the dearest input price, because it may be written to a cache.
+	if model.Pricing.CacheWriteInputPerMillion > model.Pricing.InputPerMillion {
+		usage.CacheWriteInputTokens = tokens
+		if model.Provider == "anthropic" {
+			usage.InputTokens = 0 // The others count it among the input.
+		}
+	}
+	return usage
+}
+
+// maxCost prices an input with the longest output that the request allows. It
+// is zero when the price or that length is not known.
+func maxCost(model domain.Model, request inference.Request, input inference.Usage) float64 {
+	output := request.MaxOutputTokens
+	if output <= 0 {
+		output = model.MaxOutputTokens
+	}
+	if output <= 0 {
+		output = model.ContextWindow
+	}
+	if !input.Known || !model.Priced() || output <= 0 {
+		return 0
+	}
+	input.OutputTokens = max(output, input.OutputTokens)
+	return savings.Cost(model.Pricing, input, model.Provider)
+}
+
+// observedMaxCost is maxCost with the input that the provider reported before
+// a response was cut off, if it did. How much it went on to write is not known.
+func observedMaxCost(model domain.Model, request inference.Request, usage inference.Usage) float64 {
+	return maxCost(model, request, usage)
 }

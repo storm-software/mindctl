@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -75,6 +76,9 @@ func (m *Management) readControl(r *http.Request, parts []string) (any, error) {
 		return map[string]any{"tools": m.Control.Tools()}, nil
 	case len(parts) == 1 && parts[0] == "harnesses":
 		return map[string]any{"harnesses": m.Control.Harnesses(query.Has("refresh"))}, nil
+	case len(parts) == 1 && parts[0] == "accounts":
+		accounts, err := m.Control.UsageAccounts(r.Context())
+		return map[string]any{"accounts": accounts}, err
 	case len(parts) == 1 && parts[0] == "folders":
 		return m.Control.Folders(query.Get("path"))
 	case len(parts) == 1 && parts[0] == "search":
@@ -131,10 +135,21 @@ func (m *Management) changeControl(w http.ResponseWriter, r *http.Request, parts
 			return nil, err
 		}
 		return m.Control.CreateThread(request)
-	case len(parts) == 1 && parts[0] == "schedules":
+	case parts[0] == "schedules" && (len(parts) == 1 || len(parts) == 2 && parts[1] == "preview"):
 		var request control.Schedule
 		if err := decode(&request); err != nil {
 			return nil, err
+		}
+		if len(request.Automations) > 0 {
+			// A condition this version does not know must not be dropped.
+			strict := json.NewDecoder(bytes.NewReader(body))
+			strict.DisallowUnknownFields()
+			if err := strict.Decode(new(control.Schedule)); err != nil {
+				return nil, &control.Error{Message: "the scheduled task has a field that this version of mindctl does not know"}
+			}
+		}
+		if len(parts) == 2 {
+			return m.Control.PreviewSchedule(r.Context(), request)
 		}
 		return m.Control.SaveSchedule(request)
 	case len(parts) == 1 && parts[0] == "workers":
@@ -246,6 +261,18 @@ func (m *Management) changeControl(w http.ResponseWriter, r *http.Request, parts
 		}
 		return nil, m.Control.Feedback(id, request.Kind)
 	case "schedules/run":
+		var request struct {
+			AutomationID string
+			Account      *control.AccountRef
+		}
+		if len(body) > 0 {
+			if err := decode(&request); err != nil {
+				return nil, err
+			}
+		}
+		if request.AutomationID != "" {
+			return m.Control.RunAutomation(id, request.AutomationID, request.Account)
+		}
 		return m.Control.RunSchedule(id)
 	case "schedules/delete":
 		return nil, m.Control.DeleteSchedule(id)

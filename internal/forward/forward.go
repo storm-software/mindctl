@@ -14,6 +14,7 @@ import (
 
 	"github.com/storm-software/mindctl/internal/accounts"
 	"github.com/storm-software/mindctl/internal/domain"
+	"github.com/storm-software/mindctl/internal/limits"
 	"github.com/storm-software/mindctl/internal/translate"
 	"github.com/storm-software/mindctl/internal/upstreamauth"
 )
@@ -42,7 +43,12 @@ type Forwarder struct {
 	Aliases  []accounts.Alias
 	Models   []domain.Model
 	HTTP     *http.Client
-	cache    modelCache
+	// RecordLimits receives the subscription limits that responses report, and
+	// RecordUnmetered the API accounts that may charge for a request, because
+	// nothing here prices one. Neither may be slow. Both are optional.
+	RecordLimits    func(providerID, accountID string, windows []limits.Window)
+	RecordUnmetered func(providerID, accountID string)
+	cache           modelCache
 }
 
 // Resolve returns the catalog model and provider for a client name.
@@ -124,6 +130,9 @@ func (f *Forwarder) Do(ctx context.Context, call Call) (Result, error) {
 			translated = true
 		}
 		result, callErr := f.once(ctx, selection, call, body)
+		if (callErr != nil || result.Status < 400) && call.Method != http.MethodGet {
+			f.unmetered(selection)
+		}
 		if callErr != nil {
 			f.Selector.ReportFailure(ctx, call.SessionKey, selection.Account.ID, accounts.FailureTransient)
 			lastErr = callErr
@@ -200,6 +209,9 @@ func (f *Forwarder) once(ctx context.Context, selection accounts.Selection, call
 		return Result{}, err
 	}
 	defer response.Body.Close()
+	if windows := limits.FromHeaders(response.Header); f.RecordLimits != nil && selection.Account.ID != "" && len(windows) > 0 {
+		f.RecordLimits(selection.Account.Provider, selection.Account.ID, windows)
+	}
 	payload, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
 	if err != nil {
 		return Result{}, err
@@ -212,6 +224,39 @@ func (f *Forwarder) once(ctx context.Context, selection accounts.Selection, call
 		header.Set("Content-Type", contentType)
 	}
 	return Result{Status: response.StatusCode, Header: header, Body: payload}, nil
+}
+
+// Usage asks a subscription's provider how much of its allowance is used, the
+// way Codex and Claude Code do. It is not a model request and costs nothing.
+func (f *Forwarder) Usage(ctx context.Context, selection accounts.Selection) ([]limits.Window, error) {
+	call := Call{Method: http.MethodGet}
+	base := strings.TrimRight(selection.Account.BaseURL, "/")
+	switch selection.Account.Provider {
+	case "openai":
+		root, ok := strings.CutSuffix(base, "/backend-api/codex")
+		if !ok {
+			return nil, errors.New("forward: the account does not use ChatGPT")
+		}
+		selection.Account.BaseURL, call.Path = root, "/backend-api/wham/usage"
+	case "anthropic":
+		selection.Account.BaseURL, call.Path = strings.TrimSuffix(base, "/v1"), "/api/oauth/usage"
+	default:
+		return nil, errors.New("forward: the provider has no known usage source")
+	}
+	result, err := f.once(ctx, selection, call, nil)
+	if err != nil {
+		return nil, err
+	}
+	if result.Status != http.StatusOK {
+		return nil, fmt.Errorf("forward: the usage source answered %d", result.Status)
+	}
+	return limits.FromUsage(result.Body)
+}
+
+func (f *Forwarder) unmetered(selection accounts.Selection) {
+	if f.RecordUnmetered != nil && accounts.Billing(selection.Account, selection.Secret) == accounts.BillingAPI {
+		f.RecordUnmetered(selection.Account.Provider, selection.Account.ID)
+	}
 }
 
 func applyUpstreamAuth(request *http.Request, selection accounts.Selection) {

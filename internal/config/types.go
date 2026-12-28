@@ -358,6 +358,13 @@ type ControlConfig struct {
 	// Harnesses adds agents that speak the Agent Client Protocol on their
 	// standard input and output, beside the built-in ones.
 	Harnesses []HarnessConfig `yaml:"harnesses"`
+	// UsageMaxAge is how old a subscription's reported usage may be when a
+	// scheduled task checks it. Zero is 15 minutes.
+	UsageMaxAge time.Duration `yaml:"usage_max_age"`
+	// UsageSources are the providers, openai or anthropic, that a scheduled
+	// task may ask how much of a subscription is used. It uses the endpoint of
+	// the provider's own CLI, which is not a documented API.
+	UsageSources []string `yaml:"usage_sources"`
 }
 
 // HarnessConfig is an agent that harness control starts as a command.
@@ -764,6 +771,14 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 			errs = append(errs, fmt.Errorf("management control harness %q needs a command and an id of its own", harness.ID))
 		}
 		harnessIDs[harness.ID] = true
+	}
+	if cfg.Management.Control.UsageMaxAge < 0 {
+		errs = append(errs, errors.New("management control usage_max_age must not be negative"))
+	}
+	for _, source := range cfg.Management.Control.UsageSources {
+		if source != "openai" && source != "anthropic" {
+			errs = append(errs, fmt.Errorf("management control usage_sources: %q is not openai or anthropic", source))
+		}
 	}
 	if cfg.Management.Control.Enabled && !cfg.Management.Enabled {
 		errs = append(errs, errors.New("management control requires management to be enabled"))

@@ -131,11 +131,15 @@ type NewTurn struct {
 // successful Result and failed Error bodies are encrypted by the repository.
 type ProviderAttempt struct {
 	ID, ClientID, ResponseID, Status, AccountID string
-	Sequence                                    int
-	Decision                                    router.Decision
-	CreatedAt, CompletedAt                      time.Time
-	Result                                      *inference.Result
-	Error                                       []byte
+	// Billing is "api", "subscription" or empty when not known.
+	Billing string
+	// MaxCost is the most it can cost in US dollars, or zero when not known.
+	MaxCost                float64
+	Sequence               int
+	Decision               router.Decision
+	CreatedAt, CompletedAt time.Time
+	Result                 *inference.Result
+	Error                  []byte
 }
 
 // HistoryFilter selects response history. Attempt filters must all match the
@@ -294,6 +298,24 @@ type SubscriptionLimit struct {
 	UsedPercent               float64
 	ResetsAt                  *time.Time
 	ObservedAt                time.Time
+	// Period identifies the period that ends at ResetsAt, however that drifts.
+	Period int64
+}
+
+// AccountQuery names one billing account by the credentials that reach it.
+type AccountQuery struct {
+	Provider string
+	IDs      []string
+}
+
+// AccountSpend is an estimate from configured prices. Uncovered says why it
+// is not complete, if it is not.
+type AccountSpend struct {
+	MicroUSD int64
+	// CutOffMicroUSD is the part that responses without a reported cost may
+	// have cost at most.
+	CutOffMicroUSD int64
+	Uncovered      string
 }
 
 // ContextScope owns stored tool results. Every field must match to read,
@@ -326,7 +348,7 @@ type ConversationRepository interface {
 	GetConversationTurn(context.Context, string, string) (ConversationTurn, error)
 	BeginProviderAttempt(context.Context, ProviderAttempt) error
 	CommitConversationResult(context.Context, string, string, router.Pin, inference.Result) error
-	FailProviderAttempt(context.Context, string, string, string, string, []byte) error
+	FailProviderAttempt(ctx context.Context, clientID, responseID, attemptID, providerRequestID string, body []byte, unbilled bool, maxCost float64) error
 	RaiseConversationFloor(context.Context, string, string, domain.Tier) error
 	// RecordAttemptSavings stores telemetry for a succeeded attempt.
 	RecordAttemptSavings(context.Context, string, string, string, savings.Record) error
@@ -344,6 +366,12 @@ type Repository interface {
 	// idleTTL at now and returns the count. Zero idleTTL performs no work.
 	DeleteExpiredSessions(context.Context, time.Duration, time.Time) (int64, error)
 	Ready(context.Context) error
+}
+
+// ScheduleClaim is one automation started for one occurrence of a task.
+type ScheduleClaim struct {
+	ScheduleID, Scope, Occurrence, EntryID string
+	At                                     time.Time
 }
 
 // ControlDocument is one project, thread or transcript item of the harness

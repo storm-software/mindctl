@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"regexp"
 	"slices"
 	"strings"
@@ -75,6 +76,7 @@ type Service struct {
 	selector      accounts.Selector
 	aliases       []accounts.Alias
 	protocols     func(string) (provider.Provider, bool)
+	billing       map[string]string
 	recordLimits  func(providerID, accountID string, windows []limits.Window)
 	// routingDisabled serves every request with exactly the model it names.
 	routingDisabled bool
@@ -151,6 +153,15 @@ func (s *Service) SetCompressionOptional(optional bool) {
 // compressed was sent uncompressed because compression failed.
 func (s *Service) CompressionBypassed() bool { return s.compressionBypassed.Load() }
 
+// checkPinned refuses what would not select an account, for a request that is
+// bound to one.
+func (s *Service) checkPinned(ctx context.Context, in Input) error {
+	if _, pinned := accounts.Only(ctx); pinned && (s.selector == nil || !namedModel(in.Request.Model)) {
+		return inference.Invalid("model", "a thread that is bound to an account needs a named model")
+	}
+	return nil
+}
+
 // applyRoutingDisabled removes the model-choosing inputs from a request.
 func (s *Service) applyRoutingDisabled(in *Input) error {
 	if !s.routingDisabled {
@@ -178,6 +189,37 @@ func (s *Service) SetLimitRecorder(record func(providerID, accountID string, win
 	if s != nil {
 		s.recordLimits = record
 	}
+}
+
+// SetConfiguredBilling says how each provider's configured credential, which
+// automatic routing uses, is charged: "api" or "subscription".
+func (s *Service) SetConfiguredBilling(billing map[string]string) {
+	if s != nil {
+		s.billing = billing
+	}
+}
+
+// withBilling completes the billing of an attempt without a selected account,
+// and adds the most that one charged per token can cost.
+func (s *Service) withBilling(ctx context.Context, in Input, turn conversation.Turn, model domain.Model) context.Context {
+	if conversation.Billing(ctx) == "" {
+		ctx = conversation.WithBilling(ctx, s.billing[model.Provider])
+	}
+	if conversation.Billing(ctx) != accounts.BillingAPI {
+		return ctx
+	}
+	return conversation.WithMaxCost(ctx, maxCost(model, in.Request, requestTokens(model, in.Request, turn)))
+}
+
+// refused reports whether the provider answered with an error instead of a
+// response, or was never reached. It does not charge for either.
+func refused(err error) bool {
+	var network *net.OpError
+	if errors.As(err, &network) && network.Op == "dial" {
+		return true
+	}
+	var providerErr *provider.Error
+	return errors.As(err, &providerErr) && providerErr.Status >= 400
 }
 
 // SetProtocolClients supplies adapters used only when a named model's account
@@ -211,6 +253,9 @@ func (s *Service) Execute(ctx context.Context, in Input) (Output, error) {
 		return Output{}, errors.New("executor: dependencies are required")
 	}
 	if err := s.applyRoutingDisabled(&in); err != nil {
+		return Output{}, err
+	}
+	if err := s.checkPinned(ctx, in); err != nil {
 		return Output{}, err
 	}
 	s.applyAlias(&in)
@@ -385,7 +430,7 @@ func (s *Service) executeDecision(ctx context.Context, in Input, turn conversati
 	if !ok || adapter == nil {
 		return Output{}, fmt.Errorf("executor: provider %q is unavailable", decision.Provider)
 	}
-	attempt, err := s.conversations.BeginAttempt(ctx, turn, decision)
+	attempt, err := s.conversations.BeginAttempt(s.withBilling(ctx, in, turn, model), turn, decision)
 	if err != nil {
 		return Output{}, err
 	}
@@ -398,6 +443,7 @@ func (s *Service) executeDecision(ctx context.Context, in Input, turn conversati
 	)
 	request, reduced, err := s.prepare(ctx, in, turn, decision, model, attempt.ID)
 	if err != nil {
+		attempt.Unbilled = true // It was never sent.
 		if failErr := s.conversations.FailAttempt(ctx, attempt, "", err); failErr != nil {
 			return Output{}, errors.Join(err, failErr)
 		}
@@ -413,6 +459,7 @@ func (s *Service) executeDecision(ctx context.Context, in Input, turn conversati
 		}
 		attributes = append(attributes, errorDiagnostic(err)...)
 		s.trace("route.attempt.failed", attributes...)
+		attempt.Unbilled = refused(err)
 		if failErr := s.conversations.FailAttempt(ctx, attempt, providerRequestID(err), err); failErr != nil {
 			return Output{}, errors.Join(err, failErr)
 		}
@@ -420,6 +467,7 @@ func (s *Service) executeDecision(ctx context.Context, in Input, turn conversati
 	}
 	if !provider.IsSuccessfulCompletion(result.Status) {
 		err := provider.UnsuccessfulCompletionError(result.ProviderRequestID)
+		attempt.MaxCost = observedMaxCost(model, in.Request, result.Usage)
 		s.trace("route.attempt.failed",
 			"response_id", turn.ResponseID,
 			"attempt_id", attempt.ID,

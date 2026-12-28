@@ -99,6 +99,7 @@ func (f *Forwarder) proxyOne(ctx context.Context, w http.ResponseWriter, r *http
 		return err
 	}
 	defer client.Close()
+	f.unmetered(selection)
 	done := make(chan struct{}, 2)
 	go func() {
 		_, _ = io.Copy(conn, client)

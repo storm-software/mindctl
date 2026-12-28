@@ -92,6 +92,13 @@ func TestHarnessControl(t *testing.T) {
 	}
 	folder, _ := json.Marshal(t.TempDir())
 	project := create("projects", `{"path":`+string(folder)+`}`)
+	// A condition this version does not know is never dropped.
+	for field, reason := range map[string]string{`"zone":"UTC"`: "one account", `"condition":[]`: "does not know"} {
+		code, body := call("POST", "schedules", "management-secret", `{"name":"x","automations":[{"name":"x","prompt":"x"}],`+field+`}`)
+		if code != http.StatusBadRequest || !strings.Contains(body, reason) {
+			t.Fatalf("schedule with %s: %d %s", field, code, body)
+		}
+	}
 	thread := create("threads", `{"projectId":"`+project+`","harness":"claude","permission":"supervised"}`)
 
 	server := httptest.NewServer(app.Handler())

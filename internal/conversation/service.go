@@ -103,7 +103,14 @@ func (t Turn) TranscriptFor(provider string) []inference.Item {
 	return items
 }
 
-type Attempt struct{ ID, ResponseID, ClientID string }
+type Attempt struct {
+	ID, ResponseID, ClientID string
+	// Unbilled marks an attempt that the provider cannot have charged for,
+	// before it is failed.
+	Unbilled bool
+	// MaxCost replaces what WithMaxCost said, once more is known.
+	MaxCost float64
+}
 
 func (s *service) Start(ctx context.Context, clientID string, request inference.Request) (Turn, error) {
 	if clientID == "" {
@@ -208,11 +215,37 @@ func AccountID(ctx context.Context) string {
 	return accountID
 }
 
+type billingKey struct{}
+
+// WithBilling records how the attempt's credential is charged: "api" or
+// "subscription".
+func WithBilling(ctx context.Context, billing string) context.Context {
+	return context.WithValue(ctx, billingKey{}, billing)
+}
+
+// Billing returns what WithBilling attached.
+func Billing(ctx context.Context) string {
+	billing, _ := ctx.Value(billingKey{}).(string)
+	return billing
+}
+
+type maxCostKey struct{}
+
+// WithMaxCost records the most that the attempt can cost in US dollars.
+func WithMaxCost(ctx context.Context, cost float64) context.Context {
+	return context.WithValue(ctx, maxCostKey{}, cost)
+}
+
+func maxCost(ctx context.Context) float64 {
+	cost, _ := ctx.Value(maxCostKey{}).(float64)
+	return cost
+}
+
 func (s *service) BeginAttempt(ctx context.Context, turn Turn, decision router.Decision) (Attempt, error) {
 	attempt := Attempt{ID: randomID("att_"), ResponseID: turn.ResponseID, ClientID: turn.ClientID}
 	err := s.store.BeginProviderAttempt(ctx, storage.ProviderAttempt{
 		ID: attempt.ID, ClientID: turn.ClientID, ResponseID: turn.ResponseID, Decision: decision,
-		AccountID: AccountID(ctx), CreatedAt: time.Now().UTC(),
+		AccountID: AccountID(ctx), Billing: Billing(ctx), MaxCost: maxCost(ctx), CreatedAt: time.Now().UTC(),
 	})
 	if errors.Is(err, storage.ErrNotFound) {
 		return Attempt{}, ErrNotFound
@@ -245,7 +278,7 @@ func (s *service) FailAttempt(ctx context.Context, attempt Attempt, providerRequ
 	if cause == nil {
 		cause = errors.New("provider attempt failed")
 	}
-	err := s.store.FailProviderAttempt(ctx, attempt.ClientID, attempt.ResponseID, attempt.ID, providerRequestID, []byte(cause.Error()))
+	err := s.store.FailProviderAttempt(ctx, attempt.ClientID, attempt.ResponseID, attempt.ID, providerRequestID, []byte(cause.Error()), attempt.Unbilled, attempt.MaxCost)
 	if errors.Is(err, storage.ErrNotFound) {
 		return ErrNotFound
 	}

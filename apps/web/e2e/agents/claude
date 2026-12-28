@@ -8,6 +8,12 @@ import { createInterface } from "node:readline";
 const say = frame => process.stdout.write(`${JSON.stringify(frame)}\n`);
 let count = 0;
 
+// Like the real one, an agent that is bound to an account calls the address it
+// was given. The router only notes that it does.
+const settings = process.argv[process.argv.indexOf("--settings") + 1];
+if (process.argv.includes("--settings"))
+  await fetch(`${JSON.parse(settings).env.ANTHROPIC_BASE_URL}/v1/models`);
+
 function answer(text) {
   const id = `m${++count}`;
   const stream = event => say({ type: "stream_event", event });

@@ -120,6 +120,8 @@ type SelectRequest struct {
 	Round                                           int
 	Guardian                                        bool
 	Tried                                           []string
+	// Only limits the choice to these accounts, unless it is nil.
+	Only []string `json:",omitempty"`
 }
 
 // Selection is the account chosen for one attempt.

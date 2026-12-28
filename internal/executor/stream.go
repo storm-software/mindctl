@@ -51,6 +51,9 @@ func (s *Service) Stream(ctx context.Context, in Input, writer EventWriter) erro
 	if err := s.applyRoutingDisabled(&in); err != nil {
 		return err
 	}
+	if err := s.checkPinned(ctx, in); err != nil {
+		return err
+	}
 	s.applyAlias(&in)
 
 	turn, decision, err := s.streamDecision(ctx, in)
@@ -121,7 +124,7 @@ func (s *Service) Stream(ctx context.Context, in Input, writer EventWriter) erro
 				adapter = replacement
 			}
 		}
-		attempt, err := s.conversations.BeginAttempt(attemptCtx, turn, candidate)
+		attempt, err := s.conversations.BeginAttempt(s.withBilling(attemptCtx, in, turn, model), turn, candidate)
 		if err != nil {
 			return err
 		}
@@ -136,16 +139,19 @@ func (s *Service) Stream(ctx context.Context, in Input, writer EventWriter) erro
 		)
 		request, reduced, err := s.prepare(ctx, in, turn, candidate, model, attempt.ID)
 		if err != nil {
+			attempt.Unbilled = true // It was never sent.
 			if failErr := s.failStreamAttempt(ctx, attempt, "", err); failErr != nil {
 				return errors.Join(err, failErr)
 			}
 			return err
 		}
 		if err := writer.Start(StreamMetadata{ResponseID: turn.ResponseID, Model: candidate.ModelID, Provider: candidate.Provider, DecisionID: attempt.ID, Tier: candidate.Tier, Attempts: index + 1}); err != nil {
+			attempt.Unbilled = true
 			return s.failStreamAttempt(ctx, attempt, "", err)
 		}
 		stream, err := adapter.Stream(attemptCtx, model, request)
 		var result inference.Result
+		attempt.Unbilled = refused(err)
 		if err == nil {
 			var completion inference.Event
 			var attemptEmitted bool
@@ -192,6 +198,7 @@ func (s *Service) Stream(ctx context.Context, in Input, writer EventWriter) erro
 		}
 
 		lastErr = err
+		attempt.MaxCost = observedMaxCost(model, in.Request, result.Usage)
 		if selection.Account.ID != "" {
 			s.selector.ReportFailure(ctx, in.AccountSessionKey, selection.Account.ID, failureClass(err))
 		}

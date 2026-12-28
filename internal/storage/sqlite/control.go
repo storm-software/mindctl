@@ -68,3 +68,18 @@ func (db *DB) WriteControlDocuments(ctx context.Context, documents []storage.Con
 		return nil
 	})
 }
+
+// ClaimScheduleEntry records that an automation starts, and returns false if
+// that was recorded before. Claims outlive changes to the task.
+func (db *DB) ClaimScheduleEntry(ctx context.Context, claim storage.ScheduleClaim) (bool, error) {
+	result, err := db.db.ExecContext(ctx, `INSERT INTO schedule_claims (schedule_id, scope, occurrence, entry_id, claimed_at)
+		VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, claim.ScheduleID, claim.Scope, claim.Occurrence, claim.EntryID, claim.At.UnixNano())
+	if err != nil {
+		return false, failure("claim scheduled automation", err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return false, failure("claim scheduled automation", err)
+	}
+	return count == 1, nil
+}
