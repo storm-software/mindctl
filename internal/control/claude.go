@@ -455,7 +455,7 @@ func (s *claudeSession) result(frame claudeFrame) {
 func claudeTitle(tool string, raw json.RawMessage) string {
 	var input map[string]any
 	_ = json.Unmarshal(raw, &input)
-	for _, key := range []string{"file_path", "notebook_path", "command", "pattern", "url", "query", "description", "subject", "skill"} {
+	for _, key := range []string{"file_path", "notebook_path", "command", "pattern", "url", "query", "description", "subject", "skill", "task_name"} {
 		if value, ok := input[key].(string); ok && value != "" {
 			if key == "command" {
 				if description, ok := input["description"].(string); ok && description != "" {

@@ -167,6 +167,7 @@ func (n *Named) completions(w http.ResponseWriter, r *http.Request) {
 		Model: decoded.Model,
 		Input: []inference.Item{{Type: "message", Role: "user", Text: decoded.Prompt}},
 	}
+	request.Client = requestClient(r, request, "")
 	input := n.executorInput(clientID, request)
 	applyAccountSession(r, &input)
 	output, err := n.Executor.Execute(r.Context(), input)

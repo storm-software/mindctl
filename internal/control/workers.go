@@ -238,7 +238,7 @@ func (m *Manager) Workers(parent string) ([]Worker, error) {
 	defer m.mu.Unlock()
 	workers := []*thread{}
 	for _, t := range m.threads {
-		if t.Parent == parent {
+		if t.Parent == parent && t.Source == "" {
 			if err := m.loadItems(t); err != nil {
 				return nil, err
 			}

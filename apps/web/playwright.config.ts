@@ -18,6 +18,9 @@ const env = {
   E2E_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 };
 
+/** Where programs on the router's machine keep their records. */
+export const ROUTER_HOME = env.HOME;
+
 /** Another machine with mindctl, which joins the router through its relay. */
 export const MACHINE = {
   binary,

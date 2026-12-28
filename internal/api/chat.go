@@ -53,6 +53,7 @@ func (h *chatHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request.SessionKey = requestSessionKey(h.config, r, clientID, request, "")
+	request.Client = requestClient(r, request, "")
 	minTier, maxTier := tierBounds(h.config, Controls{})
 	input := executor.Input{
 		ClientID: clientID, Request: request, Models: append([]domain.Model(nil), h.config.Models...),

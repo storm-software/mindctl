@@ -91,6 +91,11 @@ export interface Thread extends Settings {
   id: string;
   projectId: string;
   title: string;
+  /**
+   * `router` for a conversation that another program, such as Claude Code in a
+   * terminal, has through the router. It can only be read and forked.
+   */
+  source?: "router";
   /** The thread whose agent started this one as a worker. */
   parent?: string;
   cwd: string;
@@ -374,6 +379,8 @@ export const pullSummary = (pull: PullRequest) =>
 /** The threads that stopped working since `before`, and why. */
 export const threadNews = (before: Thread[], after: Thread[]) =>
   after.flatMap(thread => {
+    // Whoever has that conversation is looking at it.
+    if (thread.source) return [];
     const was = before.find(({ id }) => id === thread.id);
     const body =
       thread.status !== "running" && was?.status === "running"

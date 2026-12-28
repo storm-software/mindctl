@@ -58,9 +58,8 @@ export function ThreadBar({
     ...repos.flatMap(({ name, pull }) => (pull ? [{ name, pull }] : []))
   ];
   const watching = pulls.some(({ pull }) => pull.state === "OPEN");
-  const items: Record<string, () => void> = {
-    Rename: () => setOpen("rename"),
-    "Link an issue": () => setOpen("issue"),
+  // What acts on the agent or its files.
+  const actions: Record<string, () => void> = {
     ...(git?.repository && { "Review changes": () => setOpen("review") }),
     // A worker cannot start workers.
     ...(!thread.parent && {
@@ -88,6 +87,11 @@ export function ThreadBar({
     ...(git &&
       !thread.worktree && { "Switch branch": () => setOpen("branch") }),
     "End agent session": () => void attempt(() => client.stop(id))
+  };
+  const items: Record<string, () => void> = {
+    Rename: () => setOpen("rename"),
+    "Link an issue": () => setOpen("issue"),
+    ...(!thread.source && actions)
   };
 
   return (

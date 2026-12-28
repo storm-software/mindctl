@@ -78,6 +78,7 @@ func (h *responsesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request.SessionKey = requestSessionKey(h.config, r, clientID, request, "")
+	request.Client = requestClient(r, request, "")
 	input, err := h.input(r.Context(), clientID, request, controls)
 	if err != nil {
 		WriteError(w, err)

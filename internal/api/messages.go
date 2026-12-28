@@ -54,6 +54,7 @@ func (h *messagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		decoded.Request.Model = id
 	}
 	decoded.Request.SessionKey = requestSessionKey(h.config, r, clientID, decoded.Request, messagesMetadataUserID(decoded.Request.AnthropicExtra))
+	decoded.Request.Client = requestClient(r, decoded.Request, messagesMetadataUserID(decoded.Request.AnthropicExtra))
 	ctx := r.Context()
 	if decoded.Native {
 		ctx = conversation.WithTrustedNativeInput(ctx)

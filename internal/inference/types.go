@@ -36,6 +36,31 @@ type Request struct {
 	// SessionKey is the gateway-internal routing-session digest. It is never
 	// serialized, so no provider or sidecar receives it.
 	SessionKey string `json:"-"`
+	// Client says which conversation the caller sent this for. Like
+	// SessionKey it stays in the gateway.
+	Client Client `json:"-"`
+}
+
+// Client identifies a conversation of the program that sent a request.
+type Client struct {
+	// App is claude, codex or cursor, or empty for another program.
+	App string
+	// Session is the program's own ID of the conversation, and Agent that of
+	// the subagent that asks, if one does.
+	Session, Agent string
+	// Side marks a request that is not part of the conversation, such as one
+	// for its title.
+	Side bool
+}
+
+// Exchange is a request that the gateway accepted, and once it is Done what
+// became of it: Result, or else Err.
+type Exchange struct {
+	ClientID, ResponseID, ConversationID string
+	Request                              Request
+	Done                                 bool
+	Result                               *Result
+	Err                                  error
 }
 
 type ThinkingOptions struct {

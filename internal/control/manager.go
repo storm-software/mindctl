@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/storm-software/mindctl/internal/inference"
 	"github.com/storm-software/mindctl/internal/storage"
 )
 
@@ -54,6 +55,10 @@ type Options struct {
 	// Usage reads what accounts have used. Without it this machine only has
 	// tasks that run at a time.
 	Usage UsageReader
+	// Routed shows the conversations that Observe receives as threads, which
+	// are kept for Retention after their last message, or always if it is zero.
+	Routed    bool
+	Retention time.Duration
 	// Logger notes what usage-aware tasks decide. It may be nil.
 	Logger *slog.Logger
 
@@ -105,6 +110,12 @@ type Manager struct {
 	listen  string
 	version string
 
+	retention time.Duration
+	exchanges chan inference.Exchange
+	// Guarded by mu.
+	routed    map[string]*thread // by session
+	continued map[string]string  // the session of a stored conversation
+
 	stop chan struct{}
 	work sync.WaitGroup
 }
@@ -128,6 +139,8 @@ type thread struct {
 	capture  int    // the ended turn whose changes are not recorded yet
 	keepOn   bool   // continue with the queue after an interrupt
 	lastUsed time.Time
+	flights  map[string]bool   // the requests of a routed thread being answered
+	agents   map[string]string // the items of a routed thread's subagents
 	terminal terminal
 }
 
@@ -152,6 +165,10 @@ func New(options Options) (*Manager, error) {
 		schedules: map[string]*Schedule{}, devices: map[string]*Device{},
 		links: map[string]*Link{}, linked: make(chan struct{}), expected: map[string]time.Time{},
 		tunnels: map[string]context.CancelFunc{}, agents: map[string]string{}, pins: map[string]string{}, asking: map[string]AccountRef{}, checking: map[string]bool{}, listen: options.Listen, version: options.Version,
+	}
+	m.retention, m.routed, m.continued = options.Retention, map[string]*thread{}, map[string]string{}
+	if options.Routed {
+		m.exchanges = make(chan inference.Exchange, 256)
 	}
 	if m.log = options.Logger; m.log == nil {
 		m.log = slog.New(slog.DiscardHandler)
@@ -184,6 +201,13 @@ func New(options Options) (*Manager, error) {
 		return nil, err
 	}
 	for _, t := range m.threads {
+		if t.Source == SourceRouter {
+			if known := m.routed[t.Session]; known == nil || known.UpdatedAt.Before(t.UpdatedAt) {
+				m.routed[t.Session] = t
+			}
+			t.lastUsed = time.Now() // Its program may still be working.
+			continue
+		}
 		t.Paused = t.Paused || len(t.Queue) > 0
 		if t.Status == StatusIdle {
 			continue
@@ -198,6 +222,9 @@ func New(options Options) (*Manager, error) {
 	}
 	m.work.Go(m.maintain)
 	m.work.Go(m.watchPulls)
+	if options.Routed {
+		m.work.Go(m.followRouted)
+	}
 	return m, nil
 }
 
@@ -233,6 +260,7 @@ func (m *Manager) loadItems(t *thread) error {
 func (m *Manager) maintain() {
 	ticker := time.NewTicker(flushInterval)
 	defer ticker.Stop()
+	tidied := time.Now()
 	for {
 		select {
 		case <-m.stop:
@@ -241,6 +269,10 @@ func (m *Manager) maintain() {
 		}
 		m.runDue(time.Now())
 		_ = m.flush() // Kept as dirty and tried again.
+		if now := time.Now(); now.Sub(tidied) > routedTidy {
+			tidied = now
+			m.tidyRouted(now)
+		}
 		m.mu.Lock()
 		idle := []*attachment{}
 		for _, t := range m.threads {
@@ -336,7 +368,7 @@ func (m *Manager) Close() error {
 	close(m.stop)
 	attachments, ends := []*attachment{}, []func(){}
 	for _, t := range m.threads {
-		if t.Status != StatusIdle {
+		if t.Status != StatusIdle && t.Source == "" {
 			m.settle(t, turnResult{Error: "mindctl stopped while the agent was working."})
 		}
 		attachments = append(attachments, m.detach(t))
@@ -464,6 +496,7 @@ func (m *Manager) handle(t *thread, attached *attachment, e event) {
 	}
 	if e.Native != "" {
 		attached.native = true
+		m.dropRouted(e.Native)
 		if t.Native != e.Native || t.Fork {
 			t.Native, t.Fork, t.ResumeAt = e.Native, false, ""
 			m.touch(t)
@@ -890,6 +923,9 @@ func checkMessage(message Message) error {
 // Send queues a message, which starts at once when the thread is idle. With
 // steer it goes into the running turn instead, if the harness can do that.
 func (m *Manager) Send(id string, message Message, steer bool) error {
+	if err := m.owned(id); err != nil {
+		return err
+	}
 	if err := checkMessage(message); err != nil {
 		return err
 	}
@@ -939,6 +975,9 @@ func (m *Manager) steer(t *thread, attached *attachment, message Message) error 
 
 // Queue edits, removes or sends a queued message, or resumes a paused queue.
 func (m *Manager) Queue(id, action, messageID, text string) error {
+	if err := m.owned(id); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	t, err := m.find(id)
 	if err != nil {
@@ -993,6 +1032,9 @@ func (m *Manager) Queue(id, action, messageID, text string) error {
 
 // Interrupt stops the running turn and keeps the session.
 func (m *Manager) Interrupt(id string) error {
+	if err := m.owned(id); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	t, err := m.find(id)
 	if err != nil || t.Status == StatusIdle {
@@ -1017,6 +1059,13 @@ func (m *Manager) Interrupt(id string) error {
 
 // Stop ends the thread's agent process. The next message resumes its session.
 func (m *Manager) Stop(id string) error {
+	if err := m.owned(id); err != nil {
+		return err
+	}
+	return m.halt(id)
+}
+
+func (m *Manager) halt(id string) error {
 	m.mu.Lock()
 	t, err := m.find(id)
 	if err != nil {
@@ -1035,6 +1084,9 @@ func (m *Manager) Stop(id string) error {
 
 // Answer resolves a request of the agent.
 func (m *Manager) Answer(id string, answer Answer) error {
+	if err := m.owned(id); err != nil {
+		return err
+	}
 	if answer.Decision != Accept && answer.Decision != AcceptSession && answer.Decision != Decline {
 		return fail("unknown decision")
 	}

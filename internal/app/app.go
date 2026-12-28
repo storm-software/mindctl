@@ -431,6 +431,9 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 			Pool: pool, Plugins: plugins, Models: append([]domain.Model(nil), a.catalog...), Usage: a.store.UsageReport,
 		}
 		if a.control != nil {
+			if cfg.Management.Control.RoutedThreads {
+				a.executor.SetObserver(a.control.Observe)
+			}
 			a.relay.handler = management.RelayHandler()
 			mux.Handle(control.PinPath+"{token}/", reader.pinned(a.control, mux))
 			mux.Handle("/v8/relay/", api.Relay(a.control))
@@ -689,6 +692,7 @@ func newControl(store *sqlite.DB, cfg config.Config, usage control.UsageReader, 
 	manager, err = control.New(control.Options{
 		Store: store, Dir: dir, Name: name, Environ: os.Environ(), Secrets: secrets,
 		Listen: cfg.Listen, Version: cfg.Version, Agents: agents, Usage: usage, Logger: logger,
+		Routed: cfg.Management.Control.RoutedThreads, Retention: cfg.SQLite.Retention,
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("start harness control: %w", err)

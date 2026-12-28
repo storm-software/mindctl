@@ -1,6 +1,6 @@
 # Router for the dashboard's browser tests (see playwright.config.ts). It never
-# reaches a provider: the tests either call only the management API or replace
-# its responses with fixtures.
+# reaches a provider: the tests call the management API, replace its responses
+# with fixtures, or are the provider themselves.
 listen: "127.0.0.1:18787"
 client_auth:
   token_env: E2E_GATEWAY_TOKEN
@@ -27,9 +27,15 @@ management:
   # The thread tests run e2e/agents/claude, a fake agent.
   control:
     enabled: true
+    routed_threads: true
 providers:
   - id: openai
     base_url: https://127.0.0.1:9
+    api_key_env: E2E_PROVIDER_KEY
+  # A thread test answers here itself. The spend of openai stays zero.
+  - id: chat
+    protocol: openai
+    base_url: http://127.0.0.1:18799
     api_key_env: E2E_PROVIDER_KEY
 models:
   - id: gpt-e2e
@@ -37,4 +43,10 @@ models:
     tier: T4
     available: true
     capabilities: [chat]
+    context_window: 32000
+  - id: chat-e2e
+    provider: chat
+    tier: T4
+    available: true
+    capabilities: [chat, tools]
     context_window: 32000
