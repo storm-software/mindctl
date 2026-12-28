@@ -81,3 +81,12 @@ func TestNamedModelResponsesReportTheirAccountsLimits(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestFinalErrorsAreNotRetried(t *testing.T) {
+	for _, kind := range []provider.ErrorKind{provider.ErrorRetryable, provider.ErrorRateLimit, provider.ErrorOverloaded, provider.ErrorAuthentication} {
+		err := &provider.Error{Kind: kind, Final: true}
+		if class := failureClass(err); class != accounts.FailurePermanent || retryableStreamError(err) {
+			t.Errorf("%s: class %s, retryable %v", kind, class, retryableStreamError(err))
+		}
+	}
+}

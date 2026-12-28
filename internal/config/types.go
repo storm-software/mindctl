@@ -507,6 +507,62 @@ type ProviderConfig struct {
 	Protocol string `yaml:"protocol"`
 	// Prefix limits the configured credential to model IDs with this prefix.
 	Prefix string `yaml:"prefix"`
+	// Bridge is the absolute path of the Cursor SDK Bridge executable, and Owner
+	// the one gateway client whose Cursor account the key belongs to. Both are
+	// only for the cursor-agent protocol.
+	Bridge string `yaml:"bridge"`
+	Owner  string `yaml:"owner"`
+}
+
+// ProtocolCursorAgent runs a local Cursor SDK agent for each request.
+const ProtocolCursorAgent = "cursor-agent"
+
+// validateCursorAgent keeps a personal Cursor plan to its owner and to models
+// that a request names.
+func (cfg Config) validateCursorAgent() error {
+	var errs []error
+	agents := map[string]bool{}
+	for _, provider := range cfg.Providers {
+		if provider.Protocol != ProtocolCursorAgent {
+			if provider.Bridge != "" || provider.Owner != "" {
+				errs = append(errs, fmt.Errorf("provider %s: bridge and owner are only for protocol cursor-agent", provider.ID))
+			}
+			continue
+		}
+		agents[provider.ID] = true
+		switch provider.ID {
+		case "openai", "anthropic", "gemini", "deepseek", "meta":
+			errs = append(errs, fmt.Errorf("provider %s cannot use protocol cursor-agent", provider.ID))
+		}
+		if provider.AuthMode() != ProviderAuthAPIKey {
+			errs = append(errs, fmt.Errorf("provider %s: protocol cursor-agent needs auth api_key", provider.ID))
+		}
+		if provider.BaseURL != "" {
+			errs = append(errs, fmt.Errorf("provider %s: protocol cursor-agent takes no base_url", provider.ID))
+		}
+		if !filepath.IsAbs(provider.Bridge) {
+			errs = append(errs, fmt.Errorf("provider %s: bridge must be an absolute path", provider.ID))
+		}
+		if provider.Owner == "" {
+			errs = append(errs, fmt.Errorf("provider %s: owner must name the client that the Cursor key belongs to", provider.ID))
+		}
+	}
+	if len(agents) > 1 {
+		errs = append(errs, errors.New("only one provider can use protocol cursor-agent"))
+	}
+	for _, model := range cfg.Models {
+		if !agents[model.Provider] {
+			continue
+		}
+		id, prefixed := strings.CutPrefix(model.ID, ProtocolCursorAgent+"/")
+		if !prefixed || id == "" || id == "auto" || id == "auto-smart" || id == "default" {
+			errs = append(errs, fmt.Errorf("model %s: use cursor-agent/ and the ID of one fixed SDK model", model.ID))
+		}
+		if !model.ExplicitOnly {
+			errs = append(errs, fmt.Errorf("model %s: cursor-agent models need explicit_only: true", model.ID))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // AuthMode returns the configured upstream authentication mode while retaining
@@ -952,6 +1008,7 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 		}
 	}
 	validateRouting()
+	errs = append(errs, cfg.validateCursorAgent())
 
 	for _, model := range cfg.Models {
 		if _, ok := tierRank(model.Tier); !ok {
@@ -999,7 +1056,7 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 
 func validProviderProtocol(protocol string) bool {
 	switch protocol {
-	case "", "openai", "openai-compatible", "codex", "anthropic", "gemini":
+	case "", "openai", "openai-compatible", "codex", "anthropic", "gemini", ProtocolCursorAgent:
 		return true
 	default:
 		return false

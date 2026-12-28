@@ -223,6 +223,9 @@ func (s *Service) attemptContext(ctx context.Context, selection accounts.Selecti
 func failureClass(err error) accounts.FailureClass {
 	var providerErr *provider.Error
 	if errors.As(err, &providerErr) {
+		if providerErr.Final {
+			return accounts.FailurePermanent
+		}
 		switch providerErr.Kind {
 		case provider.ErrorAuthentication:
 			return accounts.FailureAuth

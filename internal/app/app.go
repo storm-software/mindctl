@@ -35,6 +35,7 @@ import (
 	"github.com/storm-software/mindctl/internal/pluginhost"
 	"github.com/storm-software/mindctl/internal/provider"
 	"github.com/storm-software/mindctl/internal/provider/anthropic"
+	"github.com/storm-software/mindctl/internal/provider/cursoragent"
 	"github.com/storm-software/mindctl/internal/provider/gemini"
 	"github.com/storm-software/mindctl/internal/provider/openai"
 	"github.com/storm-software/mindctl/internal/router"
@@ -166,7 +167,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 			value, exists := getenv(providerConfig.APIKeyEnv)
 			a.providerCredentials[providerConfig.ID] = providerConfig.APIKeyEnv == "" || (exists && value != "")
 		}
-		a.providerAvailability[providerConfig.ID] = validEndpoint(providerConfig.BaseURL)
+		a.providerAvailability[providerConfig.ID] = validEndpoint(providerConfig.BaseURL) || providerConfig.Protocol == config.ProtocolCursorAgent
 	}
 	for index, model := range cfg.Models {
 		tier, _ := domain.ParseTier(model.Tier)
@@ -299,7 +300,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	contexts := contextmode.New(a.store, cfg.ContextManager)
 	a.executor.SetContextStore(contexts)
 	a.executor.SetAccountRouting(selector, aliases)
-	a.executor.SetProtocolClients(protocolFactory(a.httpClient))
+	a.executor.SetProtocolClients(protocolFactory(a.httpClient, cfg.Providers, providers))
 	recordLimits := func(providerID, accountID string, windows []limits.Window) {
 		observed := time.Now()
 		// In the background: a busy database must never delay a response. One
@@ -495,12 +496,17 @@ func providerClient(cfg config.ProviderConfig, key string, httpClient *http.Clie
 			return openai.NewChatGPTOAuthClient(cfg.BaseURL, httpClient), nil
 		}
 		return openai.NewClient(cfg.BaseURL, key, httpClient), nil
+	case config.ProtocolCursorAgent:
+		return cursoragent.New(cfg.Bridge, key, func(ctx context.Context) bool {
+			clientID, ok := api.ClientID(ctx)
+			return ok && clientID == cfg.Owner
+		})
 	default:
 		return nil, errors.New("unsupported configured provider")
 	}
 }
 
-func protocolFactory(httpClient *http.Client) func(string) (provider.Provider, bool) {
+func protocolFactory(httpClient *http.Client, configs []config.ProviderConfig, providers map[string]provider.Provider) func(string) (provider.Provider, bool) {
 	return func(protocol string) (provider.Provider, bool) {
 		switch accounts.ProtocolFamily(protocol) {
 		case "anthropic":
@@ -509,6 +515,14 @@ func protocolFactory(httpClient *http.Client) func(string) (provider.Provider, b
 			return gemini.NewClient("", "", httpClient), true
 		case "openai":
 			return openai.NewClient("", "", httpClient), true
+		case config.ProtocolCursorAgent:
+			// It is bound to its owner's key, so there is only the configured one.
+			for _, cfg := range configs {
+				if cfg.Protocol == config.ProtocolCursorAgent {
+					return providers[cfg.ID], true
+				}
+			}
+			return nil, false
 		default:
 			return nil, false
 		}

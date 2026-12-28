@@ -455,7 +455,7 @@ func persistenceContext(ctx context.Context) (context.Context, context.CancelFun
 
 func retryableStreamError(err error) bool {
 	var providerErr *provider.Error
-	if !errors.As(err, &providerErr) {
+	if !errors.As(err, &providerErr) || providerErr.Final {
 		return false
 	}
 	switch providerErr.Kind {

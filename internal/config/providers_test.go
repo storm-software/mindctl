@@ -170,3 +170,55 @@ func TestProvidersFileRejectsDuplicateEntries(t *testing.T) {
 		t.Fatalf("ApplyProvidersFile error = %v", err)
 	}
 }
+
+func cursorAgentCatalog() Config {
+	return Config{
+		Providers: []ProviderConfig{{ID: "cursor", Protocol: ProtocolCursorAgent, APIKeyEnv: "KEY", Bridge: "/opt/cursor-sdk-bridge", Owner: "configured-client"}},
+		Models:    []ModelConfig{{ID: "cursor-agent/composer-2", Provider: "cursor", ExplicitOnly: true, Available: true}},
+	}
+}
+
+func TestCursorAgentRules(t *testing.T) {
+	if err := cursorAgentCatalog().validateCursorAgent(); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*Config){
+		"oauth":           func(c *Config) { c.Providers[0].Auth = "oauth" },
+		"base url":        func(c *Config) { c.Providers[0].BaseURL = "https://example.com" },
+		"relative bridge": func(c *Config) { c.Providers[0].Bridge = "bridge" },
+		"no owner":        func(c *Config) { c.Providers[0].Owner = "" },
+		"built-in ID":     func(c *Config) { c.Providers[0].ID, c.Models[0].Provider = "openai", "openai" },
+		"two providers": func(c *Config) {
+			second := c.Providers[0]
+			second.ID = "second"
+			c.Providers = append(c.Providers, second)
+		},
+		"bridge elsewhere": func(c *Config) { c.Providers = append(c.Providers, ProviderConfig{ID: "openai", Bridge: "/x"}) },
+		"routable model":   func(c *Config) { c.Models[0].ExplicitOnly = false },
+		"unprefixed model": func(c *Config) { c.Models[0].ID = "composer-2" },
+		"auto model":       func(c *Config) { c.Models[0].ID = "cursor-agent/auto" },
+	} {
+		cfg := cursorAgentCatalog()
+		change(&cfg)
+		if cfg.validateCursorAgent() == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+func TestProvidersFileTurnsCursorAgentOff(t *testing.T) {
+	cfg := cursorAgentCatalog()
+	path := filepath.Join(t.TempDir(), "providers.yaml")
+	if err := SetProviderEnabled(path, cfg, "cursor", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyProvidersFile(path, &cfg); err != nil || cfg.Models[0].Available {
+		t.Fatalf("available = %v, %v", cfg.Models[0].Available, err)
+	}
+	if err := SetModelEnabled(path, cfg, "cursor", "cursor-agent/composer-2", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyProvidersFile(path, &cfg); err != nil || !cfg.Models[0].Available || !cfg.Models[0].ExplicitOnly {
+		t.Fatalf("model = %+v, %v", cfg.Models[0], err)
+	}
+}
