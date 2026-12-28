@@ -82,6 +82,9 @@ func (m *Manager) AgentThread(token string) (string, bool) {
 
 func (t *thread) worker() Worker {
 	worker := Worker{ID: t.ID, Title: t.Title, Agent: t.Harness, Status: t.Status, Error: t.Error, Branch: t.Branch, Cwd: t.Cwd}
+	if t.Status == StatusIdle && len(t.Queue) > 0 && !t.Paused {
+		worker.Status = StatusRunning // Its next message starts by itself.
+	}
 	for index := len(t.items) - 1; index >= 0; index-- {
 		if item := t.items[index]; item.Kind == "user" && item.Parent == "" {
 			break // Nothing was said since the last message to it.
