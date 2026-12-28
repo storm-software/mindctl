@@ -54,8 +54,10 @@ func defaultHarnesses() []harness {
 			command: "claude", open: openClaude, probe: probeClaude, cut: cutAtHead},
 		{Harness: Harness{ID: "codex", Name: "Codex", Permissions: allPermissions, Plan: true, Steer: true, Accounts: true},
 			command: "codex", open: openCodex, probe: probeCodex, perTurn: true, cut: cutAtTurn},
+		// Cursor refuses a folder that nobody trusted in its terminal. Adding the
+		// project was that decision; commands and edits still ask.
 		{Harness: Harness{ID: "cursor", Name: "Cursor", Permissions: acp, Plan: true},
-			command: "cursor-agent", open: openACP("cursor-agent", "acp"), probe: probeACP("cursor-agent", "acp")},
+			command: "cursor-agent", open: openACP("cursor-agent", "acp", "--trust"), probe: probeACP("cursor-agent", "acp", "--trust")},
 		{Harness: Harness{ID: "opencode", Name: "OpenCode", Permissions: acp, Plan: true},
 			command: "opencode", open: openACP("opencode", "acp"), probe: probeACP("opencode", "acp")},
 	}
