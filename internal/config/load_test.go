@@ -1064,6 +1064,26 @@ func TestValidateManagementControlNeedsManagement(t *testing.T) {
 	}
 }
 
+func TestValidateUsageSources(t *testing.T) {
+	refused := func(cfg Config) bool {
+		err := cfg.Validate(func(string) (string, bool) { return "", false })
+		return err != nil && strings.Contains(err.Error(), "usage_sources")
+	}
+	cfg := cursorAgentCatalog()
+	cfg.Management.Control.UsageSources = []string{"openai", "anthropic", "cursor"}
+	if refused(cfg) {
+		t.Error("known sources were refused")
+	}
+	cfg.Providers = nil
+	if !refused(cfg) {
+		t.Error("cursor was accepted without its provider")
+	}
+	cfg.Management.Control.UsageSources = []string{"gemini"}
+	if !refused(cfg) {
+		t.Error("an unknown source was accepted")
+	}
+}
+
 func TestValidateManagementAllowedOrigins(t *testing.T) {
 	cfg := validConfig()
 	cfg.Management = ManagementConfig{Enabled: true, TokenEnv: "MINDCTL_MANAGEMENT_TOKEN", AllowedOrigins: []string{

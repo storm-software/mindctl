@@ -776,6 +776,15 @@ Check the archive against the release's `SHA256SUMS.txt`, then uncomment the
 To turn it off, run `mindctl provider disable cursor`, or remove the provider and
 its models from the config, then revoke the key.
 
+**Plan usage.** Add `cursor` to `management.control.usage_sources` to have the
+router read every five minutes how much of the plan is used, in Cursor itself
+too. `mindctl report` then lists it beside the limits of Claude and ChatGPT:
+`month` for the whole plan, `month_auto` for Cursor's own models and `month_api`
+for the others. Reading uses nothing of the plan. It exchanges the provider's API
+key and calls the service behind the `/usage` command of Cursor's CLI, as that CLI
+does; neither is a documented API, and both can change. Usage tasks cannot wait
+for this allowance. `mindctl provider disable cursor` does not stop it.
+
 ## Dashboard on another host
 
 The router serves its dashboard at `/dashboard/`. To run it from a different

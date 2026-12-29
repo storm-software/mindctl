@@ -43,6 +43,10 @@ Each request starts one bridge in bubblewrap with an empty home and work folder,
 - Everyone who has the static gateway token counts as the same client, so the owner check protects only private gateways.
 - A process per request adds startup time, and runs go one at a time.
 
+### Plan usage (added 2026-12-29)
+
+The usage of a personal plan has no documented API. With `cursor` in `usage_sources`, the router exchanges the same personal key and calls the service behind `/usage`, as Cursor's CLI does with `--api-key`. This departs from "only documented interfaces" for reading alone, is off by default like the sources for Codex and Claude Code, and still never reads a login of the IDE or the CLI. The format comes from the CLI's own message definitions and was not checked with a real key.
+
 ## Links
 
 - Related to [Route Cursor through Chat Completions](20261023-route-cursor-through-chat-completions.md)

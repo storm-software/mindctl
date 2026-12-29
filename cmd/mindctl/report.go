@@ -37,7 +37,8 @@ func newReportCommand(settings *viper.Viper) *cobra.Command {
 		Short: "Print this router's usage and subscription limits as JSON",
 		Long: "Print this router's usage, subscription limits, recent attempts and models as JSON, for\n" +
 			"another service to show. It holds no prompts, answers, endpoint URLs or credentials.\n" +
-			"Limits are the latest that Claude and ChatGPT sent with a response.",
+			"Limits are the latest that Claude and ChatGPT sent with a response, and the latest that\n" +
+			"the router read of a Cursor plan.",
 		Args: noArgs("unexpected arguments for report"),
 		RunE: func(command *cobra.Command, _ []string) error {
 			cfg, err := readHistoryConfig(command, settings)
