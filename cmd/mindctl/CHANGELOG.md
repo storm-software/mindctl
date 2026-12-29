@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.94](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.94) (12/29/2026)
+
+### Features
+
+- **mindctl:** Report how much of a Cursor plan is used ([8f14f75](https://github.com/storm-software/mindctl/commit/8f14f75))
+
 ## [0.1.92](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.92) (12/28/2026)
 
 ### Bug Fixes
