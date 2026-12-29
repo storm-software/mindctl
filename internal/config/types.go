@@ -364,10 +364,12 @@ type ControlConfig struct {
 	// UsageMaxAge is how old a subscription's reported usage may be when a
 	// scheduled task checks it. Zero is 15 minutes.
 	UsageMaxAge time.Duration `yaml:"usage_max_age"`
-	// UsageSources are the providers, openai or anthropic, that a scheduled
-	// task may ask how much of a subscription is used. It uses the endpoint of
+	// UsageSources are the providers, openai, anthropic or cursor, that a
+	// scheduled task may ask how much of a subscription is used. It uses the endpoint of
 	// the provider's own CLI, which is not a documented API. For a Claude login
 	// that is not mindctl's own, it runs Claude Code with a tiny prompt instead.
+	// With cursor, the plan of the cursor-agent provider is read every five
+	// minutes, only to report it: tasks cannot wait for it.
 	UsageSources []string `yaml:"usage_sources"`
 }
 
@@ -520,6 +522,10 @@ type ProviderConfig struct {
 
 // ProtocolCursorAgent runs a local Cursor SDK agent for each request.
 const ProtocolCursorAgent = "cursor-agent"
+
+// UsageSourceCursor in usage_sources names the cursor-agent provider, whatever
+// its ID is.
+const UsageSourceCursor = "cursor"
 
 // validateCursorAgent keeps a personal Cursor plan to its owner and to models
 // that a request names.
@@ -836,8 +842,14 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 		errs = append(errs, errors.New("management control usage_max_age must not be negative"))
 	}
 	for _, source := range cfg.Management.Control.UsageSources {
-		if source != "openai" && source != "anthropic" {
-			errs = append(errs, fmt.Errorf("management control usage_sources: %q is not openai or anthropic", source))
+		switch source {
+		case "openai", "anthropic":
+		case UsageSourceCursor:
+			if !slices.ContainsFunc(cfg.Providers, func(p ProviderConfig) bool { return p.Protocol == ProtocolCursorAgent }) {
+				errs = append(errs, errors.New("management control usage_sources: cursor needs a provider with protocol cursor-agent"))
+			}
+		default:
+			errs = append(errs, fmt.Errorf("management control usage_sources: %q is not openai, anthropic or cursor", source))
 		}
 	}
 	if cfg.Management.Control.RoutedThreads && !cfg.Management.Control.Enabled {

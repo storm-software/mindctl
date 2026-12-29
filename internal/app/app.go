@@ -63,6 +63,7 @@ type App struct {
 	compressionErr       error
 	control              *control.Manager
 	relay                relayClient
+	cursorUsage          cursorUsage
 }
 
 // relayClient connects this machine to the router it joined, if any.
@@ -322,6 +323,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		}
 	}
 	a.executor.SetConfiguredBilling(configuredBilling)
+	a.cursorUsage = newCursorUsage(cfg, a.httpClient, getenv)
 	gateway := api.Verifiers{}
 	if clientToken, _ := getenv(cfg.ClientAuth.TokenEnv); clientToken != "" {
 		gateway = append(gateway, api.StaticTokens{{ID: "configured-client", Value: clientToken}})
@@ -717,6 +719,10 @@ func (a *App) Close() error {
 		if a.relay.stop != nil {
 			a.relay.stop()
 			<-a.relay.done
+		}
+		if a.cursorUsage.stop != nil {
+			a.cursorUsage.stop()
+			<-a.cursorUsage.done
 		}
 		if a.control != nil {
 			a.closeErr = a.control.Close()
