@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.95](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.95) (12/29/2026)
+
+### Features
+
+- **mindctl:** Let agents message each other's threads over A2A ([ea8b798](https://github.com/storm-software/mindctl/commit/ea8b798))
+
 ## [0.1.94](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.94) (12/29/2026)
 
 ### Features
