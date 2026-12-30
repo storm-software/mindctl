@@ -83,8 +83,14 @@ type agentThreads struct {
 	tasks  map[string]string // the last task seen of each thread
 }
 
-func newAgentThreads(ctx context.Context) *agentThreads {
-	client := a2a.NewClient(os.Getenv("MINDCTL_AGENT_URL")+"/v8/agent/a2a", os.Getenv("MINDCTL_AGENT_TOKEN"))
+// newAgentThreads reaches the threads of the router's machine, or of the
+// machine that device names.
+func newAgentThreads(ctx context.Context, device string) *agentThreads {
+	path := "/v8/agent/a2a"
+	if device != "" {
+		path = "/v8/agent/on/" + url.PathEscape(device) + "/a2a"
+	}
+	client := a2a.NewClient(os.Getenv("MINDCTL_AGENT_URL")+path, os.Getenv("MINDCTL_AGENT_TOKEN"))
 	return &agentThreads{ctx, client, os.Getenv("MINDCTL_THREAD"), map[string]string{}}
 }
 
@@ -262,7 +268,7 @@ func newThreadCommand(ctx context.Context, settings *viper.Viper) *cobra.Command
 	// a terminal.
 	reach := func(command *cobra.Command) threadClient {
 		if os.Getenv("MINDCTL_AGENT_TOKEN") != "" {
-			return newAgentThreads(ctx)
+			return newAgentThreads(ctx, device)
 		}
 		return terminalThreads{func(method, path string, body, result any) error {
 			return terminal(command, method, path, body, result)
@@ -309,7 +315,15 @@ threads on this machine, which the user or another agent started:
 
 Your message is a new turn there, and its transcript names your thread. A
 thread takes up to 30 messages from agents in an hour. Conversations that
-other programs have through the router can only be read.`,
+other programs have through the router can only be read.
+
+With management.control.a2a.devices, all of this also works on the machines
+that are paired with the router. A worker there is in a project of that
+machine, and does not see your branch:
+
+  mindctl thread create --device build-server --project app "Run the tests on ..."
+  mindctl thread wait --device build-server
+  mindctl thread list --device build-server --all`,
 	}
 
 	var worker control.NewWorker
@@ -330,8 +344,8 @@ other programs have through the router can only be read.`,
 	create.Flags().StringVar(&worker.Agent, "agent", "", "claude, codex, cursor or opencode (default: this thread's agent)")
 	create.Flags().StringVar(&worker.Model, "model", "", "the worker's model (default: the agent's own choice)")
 	create.Flags().StringVar(&worker.Name, "name", "", "a short title for the worker")
-	create.Flags().StringVar(&worker.Project, "project", "", "at a terminal: the project's name, path or ID")
-	create.Flags().StringArrayVar(&worker.Members, "member", nil, "at a terminal: a repository of a project that has several (repeat; default: all)")
+	create.Flags().StringVar(&worker.Project, "project", "", "at a terminal or with --device: the project's name, path or ID")
+	create.Flags().StringArrayVar(&worker.Members, "member", nil, "at a terminal or with --device: a repository of a project that has several (repeat; default: all)")
 
 	var all bool
 	list := &cobra.Command{
@@ -401,7 +415,7 @@ other programs have through the router can only be read.`,
 		},
 	}
 
-	thread.PersistentFlags().StringVar(&device, "device", "", "at a terminal: the machine's name or ID, for threads on another machine")
+	thread.PersistentFlags().StringVar(&device, "device", "", "the machine's name or ID, for threads on a paired machine")
 	thread.AddCommand(create, list, wait, send)
 	return thread
 }

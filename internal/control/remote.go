@@ -59,11 +59,15 @@ func forward(port int, listen string) []string {
 
 // loopback is where this router listens, as this machine reaches it.
 func loopback(listen string) (string, bool) {
-	_, port, err := net.SplitHostPort(listen)
+	host, port, err := net.SplitHostPort(listen)
 	if err != nil || port == "" || port == "0" {
 		return "", false
 	}
-	return net.JoinHostPort("127.0.0.1", port), true
+	// One that listens on a single address answers at no other.
+	if ip := net.ParseIP(host); ip == nil || ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, port), true
 }
 
 func shellQuote(value string) string {

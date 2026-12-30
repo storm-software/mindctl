@@ -1,5 +1,5 @@
-// Runs a router whose agents talk to each other with `mindctl thread`, and an
-// outside client that speaks A2A to it. The agents are stand-ins. Everything
+// Runs a router whose agents talk to each other with `mindctl thread`, also on
+// a second machine, and an outside client that speaks A2A to it. The agents are stand-ins. Everything
 // is in a temporary folder, so it can run anywhere:
 //
 //   MINDCTL=<binary> node cmd/mindctl/e2e/a2a.mjs
@@ -30,18 +30,23 @@ const agents = resolve(import.meta.dirname, "../../../apps/web/e2e/agents");
 const work = mkdtempSync(join(tmpdir(), "mindctl-a2a-"));
 const TOKEN = "e2e-management-token";
 
-const port = await new Promise(done => {
-  const server = createServer().listen(0, "127.0.0.1", () => {
-    const { port } = server.address();
-    server.close(() => done(port));
+const freePort = () =>
+  new Promise(done => {
+    const server = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => done(port));
+    });
   });
+const port = await freePort();
+const homeAt = home => ({
+  HOME: home,
+  XDG_CONFIG_HOME: join(home, ".config"),
+  XDG_STATE_HOME: join(home, ".local/state"),
+  XDG_CACHE_HOME: join(home, ".cache")
 });
 const env = {
   ...process.env,
-  HOME: join(work, "home"),
-  XDG_CONFIG_HOME: join(work, "home/.config"),
-  XDG_STATE_HOME: join(work, "home/.local/state"),
-  XDG_CACHE_HOME: join(work, "home/.cache"),
+  ...homeAt(join(work, "home")),
   PATH: `${join(work, "bin")}:${process.env.PATH}`,
   E2E_GATEWAY_TOKEN: "e2e-gateway-token",
   E2E_MANAGEMENT_TOKEN: TOKEN,
@@ -70,22 +75,24 @@ git("commit", "-q", "--allow-empty", "-m", "first");
 
 const config = join(work, "router.yaml");
 const log = join(work, "router.log");
-let router;
-async function start(a2a) {
+let router, second;
+const configure = (file, port, database, a2a) =>
   writeFileSync(
-    config,
+    file,
     `listen: 127.0.0.1:${port}
 client_auth: { token_env: E2E_GATEWAY_TOKEN }
 routing: { enabled: false }
 compression: { enabled: false }
-sqlite: { path: ${JSON.stringify(join(work, "router.db"))} }
+sqlite: { path: ${JSON.stringify(join(work, database))} }
 encryption: { active_key_id: local, keys: { local: E2E_ENCRYPTION_KEY } }
 management:
   enabled: true
   token_env: E2E_MANAGEMENT_TOKEN
-  control: { enabled: true, a2a: { enabled: ${a2a} } }
+  control: { enabled: true, a2a: ${JSON.stringify(a2a)} }
 `
   );
+async function start(enabled, devices = false) {
+  configure(config, port, "router.db", { enabled, devices });
   const out = openSync(log, "a");
   router = spawn(mindctl, ["serve", "--config", config], {
     env,
@@ -220,6 +227,7 @@ try {
   failed = true;
   console.log("FAILED", error, readFileSync(log, "utf8").slice(-4000));
 } finally {
+  second?.kill();
   if (router) await stop();
   if (!failed) rmSync(work, { recursive: true, force: true });
 }
@@ -322,5 +330,80 @@ async function scenarios() {
         reply = (update.append ? reply : "") + update.artifact.parts[0].text;
     }
     assert.equal(reply, "You said: hello from outside");
+  });
+
+  // The other machine has A2A off: the router's setting counts.
+  const box = {
+    env: { ...env, ...homeAt(join(work, "box")) },
+    config: join(work, "box.yaml"),
+    project: join(work, "far")
+  };
+  const onBox = (...args) =>
+    execFileSync(mindctl, [...args, "--config", box.config], {
+      env: box.env,
+      encoding: "utf8",
+      timeout: 30_000
+    });
+  await step("a second machine is paired", async () => {
+    for (const dir of [".config", ".local/state"])
+      mkdirSync(join(work, "box", dir), { recursive: true });
+    mkdirSync(box.project);
+    configure(box.config, await freePort(), "box.db", { enabled: false });
+    const { code } = await api("devices/pair", {});
+    execFileSync(
+      mindctl,
+      ["relay", "join", `http://127.0.0.1:${port}`, code, "--name", "box"],
+      { env: box.env, stdio: "pipe" }
+    );
+    const out = openSync(join(work, "box.log"), "a");
+    second = spawn(mindctl, ["serve", "--config", box.config], {
+      env: box.env,
+      stdio: ["ignore", out, out]
+    });
+    for (const end = Date.now() + 15_000; ; await sleep(50)) {
+      const { devices } = await api("devices");
+      const joined = devices.find(({ relay }) => relay);
+      if (joined?.status === "online") {
+        await api(`on/${joined.id}/projects`, { path: box.project });
+        break;
+      }
+      assert.ok(Date.now() < end, "the second machine did not connect");
+    }
+  });
+
+  await step("an agent does not reach it unless that is allowed", () =>
+    assert.match(
+      ask(parent, `mindctl thread create --device box "run pwd"`),
+      /management\.control\.a2a\.devices[^]*exit 1/
+    )
+  );
+
+  await step("an agent works with the threads of the machine", async () => {
+    await stop();
+    await start(true, true);
+    for (const end = Date.now() + 45_000; ; await sleep(100)) {
+      const { devices } = await api("devices");
+      if (devices.some(({ relay, status }) => relay && status === "online"))
+        break;
+      assert.ok(Date.now() < end, "the second machine did not come back");
+    }
+    const said = ask(
+      parent,
+      `mindctl thread create --device box --name there "run pwd" && mindctl thread wait --device box`
+    );
+    assert.ok(said.includes(`${box.project}\n`), said);
+    assert.ok(!ask(parent, "mindctl thread list --all").includes("there"));
+    const theirs = id(onBox("thread", "create", "--project", "far", "hi"));
+    const seen = ask(parent, "mindctl thread list --device box --all");
+    assert.ok(seen.includes(theirs) && seen.includes("there"), seen);
+    const told = ask(
+      parent,
+      `mindctl thread send --device box ${theirs} "hello box" && mindctl thread wait --device box ${theirs}`
+    );
+    assert.match(told, /You said: hello box/);
+    assert.match(
+      ask(parent, "mindctl thread list --device nowhere"),
+      /there is box/
+    );
   });
 }

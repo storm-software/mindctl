@@ -19,12 +19,14 @@ type A2AAgent struct {
 	ID, Name string
 	// Card is the address of its agent card. Token authenticates mindctl.
 	Card, Token string
+	// Project is where another mindctl works, if it has several.
+	Project string
 }
 
 func (a A2AAgent) harness() harness {
 	return harness{
 		Harness: Harness{ID: a.ID, Name: firstNonEmpty(a.Name, a.ID), Permissions: []Permission{Supervised}},
-		open:    openA2A(a.Card, a.Token),
+		open:    openA2A(a),
 		probe: func(string, []string) ([]Model, error) {
 			_, err := fetchA2A(context.Background(), a.Card, a.Token)
 			return []Model{}, err
@@ -50,6 +52,7 @@ var a2aRetries = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 
 // agent runs, and not in the thread's folder.
 type a2aSession struct {
 	client *a2a.Client
+	about  a2a.Metadata // of each message
 	emit   func(event)
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -75,16 +78,23 @@ type a2aAsked struct {
 	request string
 }
 
-func openA2A(card, token string) func(openOptions, func(event)) (session, error) {
+func openA2A(agent A2AAgent) func(openOptions, func(event)) (session, error) {
 	return func(options openOptions, emit func(event)) (session, error) {
 		if options.Fork {
 			return nil, errCannotResume
 		}
-		client, err := fetchA2A(options.Context, card, token)
+		client, err := fetchA2A(options.Context, agent.Card, agent.Token)
 		if err != nil {
 			return nil, err
 		}
 		s := &a2aSession{client: client, emit: emit, context: options.Resume, resumed: options.Resume != ""}
+		if agent.Project != "" {
+			body, err := json.Marshal(NewWorker{Project: agent.Project})
+			if err != nil {
+				return nil, err
+			}
+			s.about = a2a.Metadata{metadataKey: body}
+		}
 		s.ctx, s.cancel = context.WithCancel(options.Context)
 		return s, nil
 	}
@@ -134,7 +144,7 @@ func (s *a2aSession) send(parts []a2a.Part) error {
 	accepted, ended := make(chan error, 1), make(chan struct{})
 	s.mu.Lock()
 	s.leave, s.left = cancel, ended
-	request := a2a.SendMessageRequest{Message: a2a.Message{MessageID: rand.Text(), ContextID: s.context, TaskID: s.task, Role: a2a.RoleUser, Parts: parts}}
+	request := a2a.SendMessageRequest{Metadata: s.about, Message: a2a.Message{MessageID: rand.Text(), ContextID: s.context, TaskID: s.task, Role: a2a.RoleUser, Parts: parts}}
 	s.mu.Unlock()
 	go func() {
 		defer close(ended)

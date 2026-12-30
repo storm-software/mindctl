@@ -335,3 +335,14 @@ func TestWorktreeSetup(t *testing.T) {
 		t.Fatalf("worktrees: %s", trees)
 	}
 }
+
+func TestLoopback(t *testing.T) {
+	for listen, want := range map[string]string{
+		":8080": "127.0.0.1:8080", "0.0.0.0:8080": "127.0.0.1:8080", "[::]:8080": "127.0.0.1:8080", "localhost:8080": "127.0.0.1:8080",
+		"127.0.0.1:8080": "127.0.0.1:8080", "192.168.1.5:8080": "192.168.1.5:8080", "[::1]:8080": "[::1]:8080", "127.0.0.1:0": "", "": "",
+	} {
+		if got, ok := loopback(listen); got != want || ok != (want != "") {
+			t.Errorf("%q: %q", listen, got)
+		}
+	}
+}

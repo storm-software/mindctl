@@ -199,6 +199,9 @@ routing:
 #     # permission than the agent that sends it.
 #     a2a:
 #       enabled: false
+#       # Also let those agents start, read and message threads on every
+#       # machine that is paired with this one (`mindctl thread --device`).
+#       devices: false
 #     # Optional: more agents, each a command that speaks the Agent Client
 #     # Protocol (ACP) on its standard input and output.
 #     harnesses:
@@ -217,6 +220,7 @@ routing:
 #         name: Reviewer
 #         a2a: https://reviewer.example.com/.well-known/agent-card.json
 #         token_env: REVIEWER_TOKEN # optional: a bearer token
+#         project: app # optional: where it works, if it is a mindctl with several
 # plugins:
 #   enabled: false
 

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"fmt"
 	"net"
 	"net/http"
 	"slices"
@@ -389,6 +390,33 @@ func (m *Manager) Links() (map[string]*Link, <-chan struct{}) {
 		links[id] = link
 	}
 	return links, m.linked
+}
+
+// FindDevice returns the ID of the machine with that ID or name. The refusal
+// names the machines there are, for an agent that has no other way to know.
+func (m *Manager) FindDevice(name string) (string, error) {
+	found, names := []string{}, []string{}
+	for _, device := range m.Devices() {
+		if !device.Relay {
+			continue
+		}
+		if device.ID == name {
+			return device.ID, nil
+		}
+		if strings.EqualFold(device.Name, name) {
+			found = append(found, device.ID)
+		}
+		names = append(names, device.Name)
+	}
+	switch {
+	case len(found) == 1:
+		return found[0], nil
+	case len(found) > 1:
+		return "", fail(fmt.Sprintf("several machines are called %q; give the ID, one of %s", name, strings.Join(found, ", ")))
+	case len(names) == 0:
+		return "", fail("no machine is paired with this router")
+	}
+	return "", fail(fmt.Sprintf("no machine is called %q; there is %s", name, strings.Join(names, ", ")))
 }
 
 // Link returns the connection of one machine.

@@ -3,6 +3,7 @@ package control
 import (
 	"cmp"
 	"crypto/rand"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -26,6 +27,8 @@ type NewWorker struct {
 	Members []string `json:"members"`
 	// Files go with the prompt.
 	Files []File `json:"-"`
+	// From is the agent that starts it from another machine.
+	From *RemoteAgent `json:"-"`
 }
 
 // Worker is a thread as the agent that started it sees it.
@@ -72,6 +75,37 @@ func (m *Manager) SetListen(address string) {
 	m.listen = address
 }
 
+// RemoteAgent is an agent on the router that this machine joined, as that
+// router describes it. This machine trusts the router, which may run anything
+// here, but not the agent.
+type RemoteAgent struct {
+	Thread     string     `json:"thread"`
+	Title      string     `json:"title"`
+	Agent      string     `json:"agent"`
+	Permission Permission `json:"permission"`
+	Machine    string     `json:"machine"`
+}
+
+// describe names an agent in the transcript of a thread that it writes to.
+func (a RemoteAgent) describe() string {
+	text := fmt.Sprintf("the agent of the thread %q (%s)", a.Title, a.Thread)
+	if a.Machine != "" {
+		text += " on " + a.Machine
+	}
+	return text
+}
+
+// AgentHere describes a thread of this machine to a machine that joined it.
+func (m *Manager) AgentHere(id string) (RemoteAgent, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t := m.threads[id]
+	if t == nil {
+		return RemoteAgent{}, errNoThread
+	}
+	return RemoteAgent{Thread: t.ID, Title: t.Title, Agent: t.Harness, Permission: t.Permission, Machine: m.name}, nil
+}
+
 // AgentThread returns the thread whose agent holds a token.
 func (m *Manager) AgentThread(token string) (string, bool) {
 	m.mu.Lock()
@@ -110,25 +144,30 @@ func (m *Manager) StartWorker(parent string, request NewWorker) (Worker, error) 
 	if parent == "" {
 		return m.startThread(request)
 	}
-	m.mu.Lock()
-	p := m.threads[parent]
-	if p == nil {
-		m.mu.Unlock()
-		return Worker{}, errNoThread
-	}
 	working := 0
+	m.mu.Lock()
 	for _, t := range m.threads {
 		if t.Parent == parent && t.Status != StatusIdle {
 			working++
 		}
 	}
+	if working >= maxWorkers {
+		m.mu.Unlock()
+		return Worker{}, fail("too many workers are working; wait for one to finish")
+	}
+	if request.From != nil {
+		m.mu.Unlock()
+		return m.startThread(request)
+	}
+	p := m.threads[parent]
+	if p == nil {
+		m.mu.Unlock()
+		return Worker{}, errNoThread
+	}
 	settings, project, base, account := p.Settings, m.projects[p.ProjectID], p.Branch, p.Account
 	// A worker starts from where each of the parent's repositories is.
 	names, bases := branchesOf(p.Repos, func(member Repo) string { return member.Branch })
 	m.mu.Unlock()
-	if working >= maxWorkers {
-		return Worker{}, fail("too many workers are working; wait for one to finish")
-	}
 	if project == nil {
 		return Worker{}, fail("the thread's project was removed")
 	}
@@ -151,8 +190,9 @@ func branchesOf(repos []Repo, branch func(Repo) string) ([]string, map[string]st
 	return names, bases
 }
 
-// startThread starts a thread of its own for someone at a terminal, in the
-// project with that ID, name or path.
+// startThread starts a thread in the project with that ID, name or path: one
+// of its own for someone at a terminal, or a worker for an agent on another
+// machine, which has the permission of that agent.
 func (m *Manager) startThread(request NewWorker) (Worker, error) {
 	var found []*Project
 	m.mu.Lock()
@@ -168,9 +208,14 @@ func (m *Manager) startThread(request NewWorker) (Worker, error) {
 	case len(found) > 1:
 		return Worker{}, fail("several projects have that name; give the path or the ID")
 	}
-	settings := Settings{Harness: firstNonEmpty(request.Agent, "claude"), Model: request.Model, Permission: Supervised}
+	parent, agent, settings := "", "claude", Settings{Permission: Supervised}
+	if from := request.From; from != nil {
+		parent, agent, settings.Permission = from.Thread, from.Agent, from.Permission
+	}
+	settings = m.onAgent(settings, firstNonEmpty(request.Agent, agent))
+	settings.Model = request.Model
 	project := m.rescan(*found[0])
-	return m.startWith(NewThread{ProjectID: project.ID, Settings: settings, Worktree: project.Git || len(project.Repos) > 0, Members: request.Members}, request)
+	return m.startWith(NewThread{ProjectID: project.ID, Settings: settings, Worktree: project.Git || len(project.Repos) > 0, Members: request.Members, Parent: parent}, request)
 }
 
 func (m *Manager) startWith(thread NewThread, request NewWorker) (Worker, error) {
@@ -183,6 +228,13 @@ func (m *Manager) startWith(thread NewThread, request NewWorker) (Worker, error)
 		if err := m.UpdateThread(created.ID, Changes{Title: &name}); err != nil {
 			return Worker{}, err
 		}
+	}
+	if request.From != nil { // Its parent is not on this machine.
+		m.mu.Lock()
+		if t := m.threads[created.ID]; t != nil {
+			m.addItem(t, Item{Kind: "notice", Status: itemDone, Text: "Started by " + request.From.describe() + "."})
+		}
+		m.mu.Unlock()
 	}
 	if _, err := m.Send(created.ID, Message{Text: request.Prompt, Files: request.Files}, false); err != nil {
 		return Worker{}, err
