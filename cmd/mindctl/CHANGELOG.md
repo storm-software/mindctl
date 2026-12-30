@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.96](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.96) (12/30/2026)
+
+### Features
+
+- **mindctl:** Let agents use the threads of paired machines ([587e5f9](https://github.com/storm-software/mindctl/commit/587e5f9))
+
 ## [0.1.95](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.95) (12/29/2026)
 
 ### Features
