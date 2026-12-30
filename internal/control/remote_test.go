@@ -45,7 +45,8 @@ cat %[1]s/result
 func waitFile(t *testing.T, path string) string {
 	t.Helper()
 	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
-		if body, err := os.ReadFile(path); err == nil {
+		// A shell makes the file before it writes to it.
+		if body, err := os.ReadFile(path); err == nil && len(body) > 0 {
 			return string(body)
 		}
 	}
