@@ -371,15 +371,30 @@ type ControlConfig struct {
 	// With cursor, the plan of the cursor-agent provider is read every five
 	// minutes, only to report it: tasks cannot wait for it.
 	UsageSources []string `yaml:"usage_sources"`
+	// A2A lets other agents use the threads of this machine.
+	A2A A2AConfig `yaml:"a2a"`
 }
 
-// HarnessConfig is an agent that harness control starts as a command.
+// A2AConfig serves threads over the Agent2Agent protocol to clients with
+// management access. It also lets the agents that mindctl starts read and
+// message every thread of the machine, and not only their own workers. It is
+// off by default because it is another way to run commands here.
+type A2AConfig struct {
+	Enabled bool `yaml:"enabled"`
+}
+
+// HarnessConfig is an agent that harness control starts as a command, or an
+// agent elsewhere that speaks the Agent2Agent protocol.
 type HarnessConfig struct {
 	ID   string `yaml:"id"`
 	Name string `yaml:"name"`
 	// Command is the program and Args what puts it in ACP mode.
 	Command string   `yaml:"command"`
 	Args    []string `yaml:"args"`
+	// A2A is the address of an agent card, in place of a command. TokenEnv
+	// names the variable with the bearer token for that agent, if it wants one.
+	A2A      string `yaml:"a2a"`
+	TokenEnv string `yaml:"token_env"`
 }
 
 // OIDCConfig signs dashboard users in with an external OpenID Connect issuer
@@ -833,8 +848,17 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 	}
 	harnessIDs := map[string]bool{"claude": true, "codex": true, "cursor": true, "opencode": true}
 	for _, harness := range cfg.Management.Control.Harnesses {
-		if harness.ID == "" || harness.Command == "" || harnessIDs[harness.ID] {
-			errs = append(errs, fmt.Errorf("management control harness %q needs a command and an id of its own", harness.ID))
+		if harness.ID == "" || (harness.Command == "") == (harness.A2A == "") || harnessIDs[harness.ID] {
+			errs = append(errs, fmt.Errorf("management control harness %q needs an id of its own, and either a command or a2a", harness.ID))
+		}
+		if harness.A2A != "" && !validServiceURL(harness.A2A) {
+			errs = append(errs, fmt.Errorf("management control harness %q: a2a must be the URL of an agent card", harness.ID))
+		}
+		if harness.TokenEnv != "" {
+			if harness.A2A == "" {
+				errs = append(errs, fmt.Errorf("management control harness %q: token_env is for a2a only", harness.ID))
+			}
+			requireEnv("management control harness "+harness.ID, harness.TokenEnv)
 		}
 		harnessIDs[harness.ID] = true
 	}
@@ -854,6 +878,9 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 	}
 	if cfg.Management.Control.RoutedThreads && !cfg.Management.Control.Enabled {
 		errs = append(errs, errors.New("management control routed_threads requires control to be enabled"))
+	}
+	if cfg.Management.Control.A2A.Enabled && !cfg.Management.Control.Enabled {
+		errs = append(errs, errors.New("management control a2a requires control to be enabled"))
 	}
 	if cfg.Management.Control.Enabled && !cfg.Management.Enabled {
 		errs = append(errs, errors.New("management control requires management to be enabled"))

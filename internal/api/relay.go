@@ -55,6 +55,9 @@ func (m *Management) forward(w http.ResponseWriter, r *http.Request, device stri
 		Rewrite: func(request *httputil.ProxyRequest) {
 			request.Out.URL = deviceURL(device, strings.Join(parts, "/"), request.In.URL.RawQuery)
 			request.Out.Host = device
+			// The machine tells A2A clients the address that they used.
+			request.Out.Header.Set("X-Forwarded-Host", request.In.Host)
+			request.Out.Header.Set("X-Forwarded-Proto", scheme(request.In))
 			// The machine trusts the connection. The viewer's credentials
 			// are for this router only.
 			for _, name := range []string{"Authorization", "Cookie", "Origin", "Referer"} {

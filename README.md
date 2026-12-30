@@ -972,7 +972,7 @@ the agent gets all of them in one message.
 `list` and `send`. **Split into workers** in the thread's menu asks it to. A
 worker is a thread of its own, in the same project and with the same
 permissions, on its own branch in a Git worktree. The agent gets a token that
-reaches its own workers only, not the management API. Up to 8 workers work at a
+reaches its own workers only, unless A2A is on, and not the management API. Up to 8 workers work at a
 time, and a worker cannot start workers. **Try with another agent** gives a
 thread's first message to another agent on a branch of its own, so you can
 compare the results.
@@ -996,6 +996,32 @@ install dependencies. A setup that fails cancels the thread.
 **More agents.** Any agent that speaks the
 [Agent Client Protocol](https://agentclientprotocol.com) can be added under
 `management.control.harnesses` with its command; see `config.example.yaml`.
+
+**Agents that talk to each other (A2A).** With `management.control.a2a.enabled`,
+this machine is an agent of the
+[Agent2Agent protocol](https://a2a-protocol.org/latest/) 1.0. It is off by
+default, because it is another way to run commands here.
+
+- _Other programs_ find the agent card at `/.well-known/agent-card.json`. The
+  endpoint is `/v8/management/control/a2a`, or
+  `/v8/management/control/on/<device>/a2a` for a paired machine, and takes the
+  management token as a bearer token. A message without a `contextId` starts a
+  thread, which asks before commands and edits. Its `metadata.mindctl` can have
+  `project`, `agent`, `model`, `name` and `members`; the extended agent card
+  lists the projects and agents. A message with the `contextId` of a thread
+  continues it. Approvals are answered with a data part
+  `{"requestId": "…", "decision": "accept"}`, and questions with text.
+- _The agents that mindctl starts_ then reach every thread on the machine, and
+  not only their own workers: `mindctl thread list --all`, `wait` and `send`. The
+  receiving transcript names the thread that wrote. **A message can go to a
+  thread with more permission than the one that sends it**, so do not turn this
+  on where you rely on a supervised agent staying supervised. An agent can
+  approve only what it started itself, and only with full access of its own. A
+  thread takes up to 30 messages from agents in an hour.
+- _An agent elsewhere_ can be used like the installed ones. Add the URL of its
+  agent card as `a2a` under `management.control.harnesses`, and name the variable
+  with its bearer token in `token_env`. This works without `a2a.enabled`. Such an
+  agent works where it runs: it does not see the project's folder.
 
 **Notifications.** **Notify me** lets the dashboard tell you when a thread
 finishes or needs an answer while you look at another tab.

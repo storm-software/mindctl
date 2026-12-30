@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - "cmd/mindctl/**"
+      - "internal/a2a/**"
       - "internal/app/**"
       - "internal/control/**"
       - "apps/web/e2e/agents/**"
@@ -43,6 +44,10 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
+      - name: Let agents talk to each other over A2A
+        run: |
+          go build -o "$RUNNER_TEMP/mindctl-a2a" ./cmd/mindctl
+          MINDCTL="$RUNNER_TEMP/mindctl-a2a" node cmd/mindctl/e2e/a2a.mjs
       - name: Set a server up and run threads on it
         env:
           RELEASE: ${{ inputs.release }}

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/storm-software/mindctl/internal/a2a"
 	"github.com/storm-software/mindctl/internal/accounts"
 	"github.com/storm-software/mindctl/internal/api"
 	"github.com/storm-software/mindctl/internal/classifier"
@@ -423,7 +424,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 			if cfg.Home.JWT == "" {
 				usage = reader
 			}
-			if a.control, a.relay.path, err = newControl(a.store, cfg, usage, debugLogger); err != nil {
+			if a.control, a.relay.path, err = newControl(a.store, cfg, getenv, usage, debugLogger); err != nil {
 				_ = a.Close()
 				return nil, err
 			}
@@ -439,7 +440,10 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 			a.relay.handler = management.RelayHandler()
 			mux.Handle(control.PinPath+"{token}/", reader.pinned(a.control, mux))
 			mux.Handle("/v8/relay/", api.Relay(a.control))
-			mux.Handle("/v8/agent/", api.Agent(a.control))
+			mux.Handle("/v8/agent/a2a", api.Agent(a.control))
+			if cfg.Management.Control.A2A.Enabled {
+				mux.Handle("GET "+a2a.CardPath, api.AgentCard(a.control))
+			}
 		}
 		// Validate has rejected malformed origins; ParseOrigin canonicalizes
 		// them to the form browsers send.
@@ -669,7 +673,7 @@ func (a *App) EndStreams() {
 // newControl starts harness control. Agents get mindctl's environment without
 // its secrets, except for the gateway token, which harnesses set up to use
 // this gateway need.
-func newControl(store *sqlite.DB, cfg config.Config, usage control.UsageReader, logger *slog.Logger) (manager *control.Manager, relay string, err error) {
+func newControl(store *sqlite.DB, cfg config.Config, getenv func(string) (string, bool), usage control.UsageReader, logger *slog.Logger) (manager *control.Manager, relay string, err error) {
 	providers, err := config.ProvidersPath()
 	if err != nil {
 		return nil, "", err
@@ -687,14 +691,21 @@ func newControl(store *sqlite.DB, cfg config.Config, usage control.UsageReader, 
 		secrets = append(secrets, name)
 	}
 	secrets = slices.DeleteFunc(secrets, func(name string) bool { return name == cfg.ClientAuth.TokenEnv })
-	agents := []control.ACPAgent{}
+	agents, remotes := []control.ACPAgent{}, []control.A2AAgent{}
 	for _, harness := range cfg.Management.Control.Harnesses {
+		if harness.A2A != "" {
+			token, _ := getenv(harness.TokenEnv)
+			remotes = append(remotes, control.A2AAgent{ID: harness.ID, Name: harness.Name, Card: harness.A2A, Token: token})
+			secrets = append(secrets, harness.TokenEnv)
+			continue
+		}
 		agents = append(agents, control.ACPAgent{ID: harness.ID, Name: harness.Name, Command: harness.Command, Args: harness.Args})
 	}
 	manager, err = control.New(control.Options{
 		Store: store, Dir: dir, Name: name, Environ: os.Environ(), Secrets: secrets,
 		Listen: cfg.Listen, Version: cfg.Version, Agents: agents, Usage: usage, Logger: logger,
 		Routed: cfg.Management.Control.RoutedThreads, Retention: cfg.SQLite.Retention,
+		A2A: cfg.Management.Control.A2A.Enabled, Remotes: remotes,
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("start harness control: %w", err)

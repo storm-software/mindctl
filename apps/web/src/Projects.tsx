@@ -1,8 +1,28 @@
+/* -------------------------------------------------------------------
+
+                      🗲 Storm Software - Mindctl
+
+ This code was released as part of the Mindctl project. Mindctl
+ is maintained by Storm Software under the Apache-2.0 license, and is
+ free for commercial and private use. For more information, please visit
+ our licensing page at https://stormsoftware.com/licenses/projects/mindctl.
+
+ Website:                  https://stormsoftware.com
+ Repository:               https://github.com/storm-software/mindctl
+ Documentation:            https://docs.stormsoftware.com/projects/mindctl
+ Contact:                  https://stormsoftware.com/contact
+
+ SPDX-License-Identifier:  Apache-2.0
+
+ ------------------------------------------------------------------- */
+
 // The dialogs for projects, machines and searching messages.
 import { XStack, YStack } from "@tamagui/stacks";
 import { useEffect, useState } from "react";
 import { BodyText } from "./components/ui/body-text";
 import { Button } from "./components/ui/button";
+import { ContextMenu } from "./components/ui/context-menu";
+import { DotsVertical } from "./components/ui/icons/icons/DotsVertical";
 import { Folder } from "./components/ui/icons/icons/Folder";
 import { Input } from "./components/ui/input";
 import { NavigationSidebar } from "./components/ui/navigation-sidebar";
@@ -79,8 +99,8 @@ export function Projects({
         state.devices.length > 1
           ? `${nameOf(id)} · ${project.path}`
           : project.path,
-      rename: name => clientFor(id).renameProject(project.id, name),
-      remove: () => clientFor(id).deleteProject(project.id, true),
+      rename: async name => clientFor(id).renameProject(project.id, name),
+      remove: async () => clientFor(id).deleteProject(project.id, true),
       warning:
         "Its threads, their transcripts, scheduled tasks and worktrees are deleted, with any uncommitted changes in those worktrees. The project folder itself stays."
     }))
@@ -91,8 +111,8 @@ export function Projects({
       key: entry.id,
       name: entry.name,
       detail: entry.ssh ? `${entry.status} · ${entry.ssh}` : entry.status,
-      rename: name => clientFor(LOCAL).updateDevice(entry.id, { name }),
-      remove: () => clientFor(LOCAL).deleteDevice(entry.id),
+      rename: async name => clientFor(LOCAL).updateDevice(entry.id, { name }),
+      remove: async () => clientFor(LOCAL).deleteDevice(entry.id),
       warning: entry.ssh
         ? "Mindctl on it leaves this router and its service is stopped. Its projects and threads stay on it."
         : "It can no longer connect, unless you pair it again. Its projects and threads stay on it."
@@ -106,22 +126,34 @@ export function Projects({
             {entry.detail}
           </BodyText>
         </YStack>
-        <Button
-          aria-label={`Rename ${entry.name}`}
+        <ContextMenu
           size="sm"
-          variant="ghost"
-          flexGrow={0}
-          onPress={() => setRenaming(entry)}>
-          <Button.Text>Rename</Button.Text>
-        </Button>
-        <Button
-          aria-label={`Remove ${entry.name}`}
-          size="sm"
-          variant="ghost"
-          flexGrow={0}
-          onPress={() => setRemoving(entry)}>
-          <Button.Text>Remove</Button.Text>
-        </Button>
+          placement="bottom-end"
+          onValueChange={(value: string) =>
+            value === "remove" ? setRemoving(entry) : setRenaming(entry)
+          }>
+          <ContextMenu.Trigger asChild={true}>
+            <Button
+              aria-label={`Options for ${entry.name}`}
+              size="sm"
+              variant="ghost"
+              circular={true}
+              flexGrow={0}
+              flexShrink={0}>
+              <Button.Icon>
+                <DotsVertical />
+              </Button.Icon>
+            </Button>
+          </ContextMenu.Trigger>
+          <ContextMenu.Content>
+            <ContextMenu.Item value="rename">
+              <ContextMenu.Item.Text>Rename</ContextMenu.Item.Text>
+            </ContextMenu.Item>
+            <ContextMenu.Item value="remove" theme="danger">
+              <ContextMenu.Item.Text>Remove</ContextMenu.Item.Text>
+            </ContextMenu.Item>
+          </ContextMenu.Content>
+        </ContextMenu>
       </XStack>
     ));
 
@@ -202,7 +234,7 @@ export function Projects({
     );
   return (
     <Dialog title="Projects" onClose={onClose}>
-      <ScrollView maxHeight={360}>
+      <ScrollView width="100%" maxHeight={360}>
         <YStack gap="$2xl">
           {problems.map(problem => (
             <BodyText key={problem} size="sm" role="status">
@@ -261,6 +293,7 @@ export function SearchMessages({
             const thread = state.machines[device]?.threads.find(
               ({ id }) => id === match.threadId
             );
+
             return thread ? [{ thread, snippet: match.snippet }] : [];
           })
         )
@@ -268,6 +301,7 @@ export function SearchMessages({
       if (current) setMatches(found.flat());
     };
     const timer = setTimeout(() => void attempt(search), 250);
+
     return () => {
       current = false;
       clearTimeout(timer);
@@ -325,7 +359,7 @@ function FolderBrowser({
 }) {
   const [path, setPath] = useState("");
   const { data, error } = useLoad(
-    () => client.folders(path),
+    async () => client.folders(path),
     "Could not open the folder",
     [client, path]
   );
@@ -333,12 +367,14 @@ function FolderBrowser({
     await client.addProject(folder);
     onAdded();
   };
+
   return (
     <YStack gap="$4xl">
       <TextForm
         label="Folder path or Git URL"
         placeholder="/home/me/code/app"
         action="Add"
+        inline
         onSubmit={add}
       />
       <ErrorAlert>{error}</ErrorAlert>
@@ -347,11 +383,11 @@ function FolderBrowser({
           <BodyText size="sm" aria-live="polite">
             {data.path}
           </BodyText>
-          <ScrollView height={280}>
+          <ScrollView width="100%" height={280}>
             <YStack>
               {data.parent !== data.path && (
                 <NavigationSidebar.Item onPress={() => setPath(data.parent)}>
-                  .. (up)
+                  ..
                 </NavigationSidebar.Item>
               )}
               {data.folders.map(name => (
@@ -369,7 +405,7 @@ function FolderBrowser({
           <Button
             variant="primary"
             size="sm"
-            onPress={() => void attempt(() => add(data.path))}>
+            onPress={() => void attempt(async () => add(data.path))}>
             <Button.Text>Add this folder</Button.Text>
           </Button>
         </>

@@ -27,7 +27,9 @@ const (
 	// process is ended.
 	interruptGrace = 10 * time.Second
 	maxText        = 256 << 10
-	maxFiles       = 10
+	// stoppedNotice ends a turn that was interrupted.
+	stoppedNotice = "Stopped."
+	maxFiles      = 10
 )
 
 // Store persists the control plane's documents.
@@ -61,6 +63,10 @@ type Options struct {
 	Retention time.Duration
 	// Logger notes what usage-aware tasks decide. It may be nil.
 	Logger *slog.Logger
+	// A2A lets the agents mindctl starts read and message every thread, and
+	// not only their own workers. Remotes are outside agents that speak A2A.
+	A2A     bool
+	Remotes []A2AAgent
 
 	harnesses []harness
 }
@@ -116,6 +122,11 @@ type Manager struct {
 	routed    map[string]*thread // by session
 	continued map[string]string  // the session of a stored conversation
 
+	wide bool // see Options.A2A
+	// Guarded by mu. See a2a.go.
+	senders  map[string]string      // the thread whose agent sent a message
+	received map[string][]time.Time // when a thread got messages from agents
+
 	stop chan struct{}
 	work sync.WaitGroup
 }
@@ -137,11 +148,13 @@ type thread struct {
 	routed   bool   // a pinned request has arrived
 	token    string // lets the thread's agent start workers; see threadEnv
 	capture  int    // the ended turn whose changes are not recorded yet
-	keepOn   bool   // continue with the queue after an interrupt
-	lastUsed time.Time
-	flights  map[string]bool   // the requests of a routed thread being answered
-	agents   map[string]string // the items of a routed thread's subagents
-	terminal terminal
+	// recording is the turn whose changes are being listed right now.
+	recording int
+	keepOn    bool // continue with the queue after an interrupt
+	lastUsed  time.Time
+	flights   map[string]bool   // the requests of a routed thread being answered
+	agents    map[string]string // the items of a routed thread's subagents
+	terminal  terminal
 }
 
 // attachment is one harness process of a thread. Events of a process that is
@@ -167,6 +180,7 @@ func New(options Options) (*Manager, error) {
 		tunnels: map[string]context.CancelFunc{}, agents: map[string]string{}, pins: map[string]string{}, asking: map[string]AccountRef{}, checking: map[string]bool{}, listen: options.Listen, version: options.Version,
 	}
 	m.retention, m.routed, m.continued = options.Retention, map[string]*thread{}, map[string]string{}
+	m.wide, m.senders, m.received = options.A2A, map[string]string{}, map[string][]time.Time{}
 	if options.Routed {
 		m.exchanges = make(chan inference.Exchange, 256)
 	}
@@ -181,6 +195,9 @@ func New(options Options) (*Manager, error) {
 				Harness: Harness{ID: agent.ID, Name: firstNonEmpty(agent.Name, agent.ID), Permissions: acpPermissions, Plan: true},
 				command: agent.Command, open: openACP(command...), probe: probeACP(command...),
 			})
+		}
+		for _, agent := range options.Remotes {
+			m.kinds = append(m.kinds, agent.harness())
 		}
 	}
 	if err := os.MkdirAll(m.dir, 0o700); err != nil {
@@ -468,7 +485,7 @@ func (m *Manager) settle(t *thread, result turnResult) {
 	}
 	switch {
 	case result.Interrupted:
-		m.addItem(t, Item{Kind: "notice", Status: itemDone, Text: "Stopped."})
+		m.addItem(t, Item{Kind: "notice", Status: itemDone, Text: stoppedNotice})
 	case result.Error != "":
 		m.addItem(t, Item{Kind: "error", Status: itemFailed, Text: result.Error})
 	}
@@ -709,11 +726,16 @@ func title(message Message) string {
 func (m *Manager) record(t *thread) {
 	m.mu.Lock()
 	turn, copied := t.capture, t.Thread
-	t.capture = 0
+	t.capture, t.recording = 0, turn
 	m.mu.Unlock()
 	if turn == 0 {
 		return
 	}
+	defer func() {
+		m.mu.Lock()
+		t.recording = 0
+		m.mu.Unlock()
+	}()
 	trees := m.checkoutsOf(copied)
 	start, end := checkpoint(t.ID, turn, "start"), checkpoint(t.ID, turn, "end")
 	files, recorded := []ChangedFile{}, false
@@ -922,19 +944,20 @@ func checkMessage(message Message) error {
 
 // Send queues a message, which starts at once when the thread is idle. With
 // steer it goes into the running turn instead, if the harness can do that.
-func (m *Manager) Send(id string, message Message, steer bool) error {
+// It returns the ID that it gives the message.
+func (m *Manager) Send(id string, message Message, steer bool) (string, error) {
 	if err := m.owned(id); err != nil {
-		return err
+		return "", err
 	}
 	if err := checkMessage(message); err != nil {
-		return err
+		return "", err
 	}
 	message.ID = rand.Text()
 	m.mu.Lock()
 	t, err := m.find(id)
 	if err != nil {
 		m.mu.Unlock()
-		return err
+		return "", err
 	}
 	t.Archived, t.Settled, t.SnoozedUntil = false, false, nil
 	t.linkIssues(issuesIn(message.Text))
@@ -951,10 +974,10 @@ func (m *Manager) Send(id string, message Message, steer bool) error {
 		m.touch(t)
 		m.mu.Unlock()
 		m.background(func() { m.advance(t) })
-		return m.flush()
+		return message.ID, m.flush()
 	}
 	m.mu.Unlock()
-	return m.steer(t, attached, message)
+	return message.ID, m.steer(t, attached, message)
 }
 
 func (m *Manager) steer(t *thread, attached *attachment, message Message) error {

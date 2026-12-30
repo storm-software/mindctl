@@ -214,7 +214,8 @@ func (m *Manager) Feedback(id, kind string) error {
 	if len(message) > maxText {
 		message = strings.ToValidUTF8(message[:maxText], "")
 	}
-	return m.Send(id, Message{Text: message}, false)
+	_, err = m.Send(id, Message{Text: message}, false)
+	return err
 }
 
 // feedbackIn writes that message for one pull request.

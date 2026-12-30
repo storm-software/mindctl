@@ -514,16 +514,18 @@ test("another machine joins, and its threads run from here", async ({
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await page.getByRole("button", { name: "Remove laptop" }).click();
+  await page.getByRole("button", { name: "Options for laptop" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "Remove laptop" }).click();
+  await page.getByRole("button", { name: "Options for laptop" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   const projects = page.getByRole("dialog");
   await expect(
     projects.getByRole("heading", { name: "Projects" }).last()
   ).toBeVisible();
   await expect(
-    projects.getByRole("button", { name: "Remove laptop" })
+    projects.getByRole("button", { name: "Options for laptop" })
   ).toBeHidden();
   await projects.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Devices" }).click();

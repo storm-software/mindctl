@@ -446,7 +446,7 @@ func (m *Manager) start(l launch, now time.Time) {
 	}
 	m.log.Debug("schedule.started", "schedule", l.schedule, "scope", l.scope, "occurrence", l.occurrence, "entry", l.entry.ID, "thread", created.ID)
 	// Once queued it runs, also when saving that failed. settle ends it.
-	_ = m.Send(created.ID, Message{Text: l.entry.Prompt}, false)
+	_, _ = m.Send(created.ID, Message{Text: l.entry.Prompt}, false)
 }
 
 func (m *Manager) abandon(l launch, problem string) {
@@ -513,7 +513,8 @@ func (m *Manager) RunAutomation(id, automation string, account *AccountRef) (Thr
 		m.touchSchedule(saved)
 	}
 	m.mu.Unlock()
-	return created, m.Send(created.ID, Message{Text: entry.Prompt}, false)
+	_, err = m.Send(created.ID, Message{Text: entry.Prompt}, false)
+	return created, err
 }
 
 // Preview is what a task would do if it were checked now.

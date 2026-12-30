@@ -192,6 +192,13 @@ routing:
 #     # With cursor, the router reads every five minutes how much of the plan of
 #     # the cursor-agent provider below is used, for `mindctl report` only.
 #     usage_sources: [openai, anthropic]
+#     # Optional: let other agents use the threads of this machine over the
+#     # Agent2Agent protocol (A2A), with the management token. This also lets
+#     # each agent that mindctl starts read and message every thread here, and
+#     # not only its own workers. The message can go to a thread with more
+#     # permission than the agent that sends it.
+#     a2a:
+#       enabled: false
 #     # Optional: more agents, each a command that speaks the Agent Client
 #     # Protocol (ACP) on its standard input and output.
 #     harnesses:
@@ -204,6 +211,12 @@ routing:
 #         name: Grok Build
 #         command: grok
 #         args: [--no-auto-update, agent, stdio]
+#       # An agent elsewhere that speaks A2A 1.0, by the URL of its agent card.
+#       # It works where it runs, and not in the project's folder.
+#       - id: reviewer
+#         name: Reviewer
+#         a2a: https://reviewer.example.com/.well-known/agent-card.json
+#         token_env: REVIEWER_TOKEN # optional: a bearer token
 # plugins:
 #   enabled: false
 

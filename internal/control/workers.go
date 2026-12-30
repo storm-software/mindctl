@@ -24,6 +24,8 @@ type NewWorker struct {
 	// Members names the repositories to work in, of a project that has
 	// several, also for someone at a terminal. Without any it is all.
 	Members []string `json:"members"`
+	// Files go with the prompt.
+	Files []File `json:"-"`
 }
 
 // Worker is a thread as the agent that started it sees it.
@@ -35,6 +37,8 @@ type Worker struct {
 	Error  string `json:"error,omitempty"`
 	Branch string `json:"branch,omitempty"`
 	Cwd    string `json:"cwd"`
+	// Parent is the thread whose agent started it.
+	Parent string `json:"parent,omitempty"`
 	// Reply is what the worker's agent said last.
 	Reply string `json:"reply,omitempty"`
 }
@@ -81,7 +85,7 @@ func (m *Manager) AgentThread(token string) (string, bool) {
 }
 
 func (t *thread) worker() Worker {
-	worker := Worker{ID: t.ID, Title: t.Title, Agent: t.Harness, Status: t.Status, Error: t.Error, Branch: t.Branch, Cwd: t.Cwd}
+	worker := Worker{ID: t.ID, Title: t.Title, Agent: t.Harness, Status: t.Status, Error: t.Error, Branch: t.Branch, Cwd: t.Cwd, Parent: t.Parent}
 	if t.Status == StatusIdle && len(t.Queue) > 0 && !t.Paused {
 		worker.Status = StatusRunning // Its next message starts by itself.
 	}
@@ -100,7 +104,7 @@ func (t *thread) worker() Worker {
 // in the same project with the same permissions, on a branch of its own
 // where the project is a repository.
 func (m *Manager) StartWorker(parent string, request NewWorker) (Worker, error) {
-	if strings.TrimSpace(request.Prompt) == "" {
+	if strings.TrimSpace(request.Prompt) == "" && len(request.Files) == 0 {
 		return Worker{}, fail("the worker needs a prompt")
 	}
 	if parent == "" {
@@ -180,7 +184,7 @@ func (m *Manager) startWith(thread NewThread, request NewWorker) (Worker, error)
 			return Worker{}, err
 		}
 	}
-	if err := m.Send(created.ID, Message{Text: request.Prompt}, false); err != nil {
+	if _, err := m.Send(created.ID, Message{Text: request.Prompt, Files: request.Files}, false); err != nil {
 		return Worker{}, err
 	}
 	return m.Worker(thread.Parent, created.ID)
@@ -229,7 +233,8 @@ func (m *Manager) Race(id, agent string) (Thread, error) {
 	if err != nil {
 		return Thread{}, err
 	}
-	return created, m.Send(created.ID, first, false)
+	_, err = m.Send(created.ID, first, false)
+	return created, err
 }
 
 // Workers lists the threads that a thread started, oldest first.
@@ -266,12 +271,4 @@ func (m *Manager) Worker(parent, id string) (Worker, error) {
 		return Worker{}, err
 	}
 	return t.worker(), nil
-}
-
-// TellWorker sends one of a thread's workers a message.
-func (m *Manager) TellWorker(parent, id, text string) error {
-	if _, err := m.Worker(parent, id); err != nil {
-		return err
-	}
-	return m.Send(id, Message{Text: text}, false)
 }

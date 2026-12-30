@@ -25,7 +25,10 @@
       ],
       "options": {
         "cwd": "apps/web",
-        "command": "vite build"
+        "command": "vite build",
+        "env": {
+          "NODE_ENV": "production"
+        }
       }
     },
     "typecheck": {

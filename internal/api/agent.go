@@ -1,64 +1,62 @@
 package api
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
-	"io"
+	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
+	"github.com/storm-software/mindctl/internal/a2a"
 	"github.com/storm-software/mindctl/internal/control"
 )
 
-// Agent serves `mindctl thread`, with which an agent starts and follows
-// workers. The token that harness control gave the agent says which thread
-// calls, and reaches that thread's workers only.
+// Agent serves `mindctl thread` over A2A to the agents that mindctl started.
+// The token that harness control gave an agent says which thread calls. It
+// reaches that thread's workers, or every thread with management.control.a2a.
 func Agent(manager *control.Manager) http.Handler {
-	mux := http.NewServeMux()
-	handle := func(pattern string, action func(parent string, r *http.Request, decode func(any) error) (any, error)) {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-			parent, ok := manager.AgentThread(token)
-			if !ok {
-				WriteError(w, ErrUnauthorized)
-				return
-			}
-			result, err := action(parent, r, func(value any) error {
-				body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
-				if err != nil || json.Unmarshal(body, value) != nil {
-					return &control.Error{Message: "the request body is not valid JSON"}
-				}
-				return nil
-			})
-			switch {
-			case err != nil:
-				WriteError(w, err)
-			case result == nil:
-				w.WriteHeader(http.StatusNoContent)
-			default:
-				writeJSON(w, http.StatusOK, result)
-			}
-		})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		caller, ok := manager.AgentThread(token)
+		if !ok {
+			WriteError(w, ErrUnauthorized)
+			return
+		}
+		a2a.Handler(manager.A2A(caller, scheme(r)+"://"+r.Host+r.URL.Path)).ServeHTTP(w, r)
+	})
+}
+
+// AgentCard serves the public agent card. It says where the agent is and how
+// to authenticate, and nothing about this machine.
+func AgentCard(manager *control.Manager) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		card, err := json.Marshal(manager.A2A("", scheme(r)+"://"+r.Host+controlPath+"a2a").Card(false))
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "private, max-age=300") // It depends on the address used.
+		w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(card)))
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(card))
+	})
+}
+
+// scheme is how a client reached this router, also through a proxy.
+func scheme(r *http.Request) string {
+	if proto := r.Header.Get("X-Forwarded-Proto"); proto == "https" || r.TLS != nil {
+		return "https"
 	}
-	handle("POST /v8/agent/threads", func(parent string, _ *http.Request, decode func(any) error) (any, error) {
-		var request control.NewWorker
-		if err := decode(&request); err != nil {
-			return nil, err
-		}
-		return manager.StartWorker(parent, request)
-	})
-	handle("GET /v8/agent/threads", func(parent string, _ *http.Request, _ func(any) error) (any, error) {
-		workers, err := manager.Workers(parent)
-		return map[string]any{"threads": workers}, err
-	})
-	handle("GET /v8/agent/threads/{id}", func(parent string, r *http.Request, _ func(any) error) (any, error) {
-		return manager.Worker(parent, r.PathValue("id"))
-	})
-	handle("POST /v8/agent/threads/{id}/messages", func(parent string, r *http.Request, decode func(any) error) (any, error) {
-		var request struct{ Text string }
-		if err := decode(&request); err != nil {
-			return nil, err
-		}
-		return nil, manager.TellWorker(parent, r.PathValue("id"), request.Text)
-	})
-	return mux
+	return "http"
+}
+
+// a2aURL is the address that a client uses for A2A. A paired machine is
+// reached through its router, which says how the client reached that.
+func a2aURL(r *http.Request) string {
+	if relayed(r) {
+		return scheme(r) + "://" + r.Header.Get("X-Forwarded-Host") + controlPath + "on/" + r.Host + "/a2a"
+	}
+	return scheme(r) + "://" + r.Host + controlPath + "a2a"
 }

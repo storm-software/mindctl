@@ -1,8 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,44 +16,204 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/storm-software/mindctl/internal/a2a"
 	"github.com/storm-software/mindctl/internal/control"
 )
 
-// workerPoll is how often `thread wait` asks.
+// workerPoll is how often `thread wait` asks, at a terminal.
 var workerPoll = 2 * time.Second
 
-// agentCall calls the router as the agent of the thread this runs in.
-func agentCall(ctx context.Context, method, path string, body, result any) error {
-	base, token := os.Getenv("MINDCTL_AGENT_URL"), os.Getenv("MINDCTL_AGENT_TOKEN")
-	var sent io.Reader
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return err
+// threadClient is how the thread commands reach threads.
+type threadClient interface {
+	create(worker control.NewWorker) (control.Worker, error)
+	// threads returns the ones named, with what they said last. Without any
+	// it lists this thread's workers, or with all every thread.
+	threads(ids []string, all bool) ([]control.Worker, error)
+	send(id, text string) error
+	// changed returns once a thread that worked may have stopped.
+	changed(ctx context.Context, id string) error
+}
+
+// terminalThreads speaks to a router with its management token, about every
+// thread on the router's machine or on the device it names.
+type terminalThreads struct {
+	call func(method, path string, body, result any) error
+}
+
+func (t terminalThreads) create(worker control.NewWorker) (started control.Worker, err error) {
+	return started, t.call(http.MethodPost, "workers", worker, &started)
+}
+
+func (t terminalThreads) threads(ids []string, _ bool) ([]control.Worker, error) {
+	if len(ids) == 0 {
+		var listed struct{ Threads []control.Worker }
+		err := t.call(http.MethodGet, "workers", nil, &listed)
+		return listed.Threads, err
+	}
+	found := make([]control.Worker, len(ids))
+	for index, id := range ids {
+		if err := t.call(http.MethodGet, "workers/"+url.PathEscape(id), nil, &found[index]); err != nil {
+			return nil, err
 		}
-		sent = bytes.NewReader(encoded)
 	}
-	request, err := http.NewRequestWithContext(ctx, method, base+"/v8/agent/"+path, sent)
-	if err != nil {
-		return err
-	}
-	request.Header.Set("Authorization", "Bearer "+token)
-	response, err := (&http.Client{Timeout: 5 * time.Minute}).Do(request)
-	if err != nil {
-		return fmt.Errorf("reach mindctl: %w", err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode >= 300 {
-		var refusal struct{ Error struct{ Message string } }
-		if json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&refusal) == nil && refusal.Error.Message != "" {
-			return errors.New(refusal.Error.Message)
-		}
-		return fmt.Errorf("mindctl answered %s", response.Status)
-	}
-	if result == nil || response.StatusCode == http.StatusNoContent {
+	return found, nil
+}
+
+func (t terminalThreads) send(id, text string) error {
+	return t.call(http.MethodPost, "threads/"+url.PathEscape(id)+"/messages", map[string]string{"text": text}, nil)
+}
+
+func (terminalThreads) changed(ctx context.Context, _ string) error { return pause(ctx, workerPoll) }
+
+func pause(ctx context.Context, wait time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(wait):
 		return nil
 	}
-	return json.NewDecoder(response.Body).Decode(result)
+}
+
+// agentThreads speaks A2A to the router as the agent of the thread that this
+// runs in. A thread is a context there, and its last task says how it is.
+type agentThreads struct {
+	ctx    context.Context
+	client *a2a.Client
+	parent string
+	tasks  map[string]string // the last task seen of each thread
+}
+
+func newAgentThreads(ctx context.Context) *agentThreads {
+	client := a2a.NewClient(os.Getenv("MINDCTL_AGENT_URL")+"/v8/agent/a2a", os.Getenv("MINDCTL_AGENT_TOKEN"))
+	return &agentThreads{ctx, client, os.Getenv("MINDCTL_THREAD"), map[string]string{}}
+}
+
+func workerOf(metadata a2a.Metadata) (worker control.Worker, err error) {
+	if err := json.Unmarshal(metadata["mindctl"], &worker); err != nil {
+		return worker, errors.New("the router's answer does not describe a thread; update mindctl")
+	}
+	return worker, nil
+}
+
+func (a *agentThreads) tell(request a2a.SendMessageRequest, text string) (a2a.Task, error) {
+	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Minute)
+	defer cancel()
+	request.Message.MessageID, request.Message.Role, request.Message.Parts = rand.Text(), a2a.RoleUser, []a2a.Part{a2a.TextPart(text)}
+	request.Configuration.ReturnImmediately = true
+	sent, err := a.client.SendMessage(ctx, request)
+	switch {
+	case err != nil:
+		return a2a.Task{}, err
+	case sent.Task == nil:
+		return a2a.Task{}, errors.New("the router answered without a task")
+	case sent.Task.Status.State == a2a.StateRejected:
+		reason := "the router refused this"
+		if message := sent.Task.Status.Message; message != nil && len(message.Parts) > 0 && message.Parts[0].Text != nil {
+			reason = *message.Parts[0].Text
+		}
+		return a2a.Task{}, errors.New(reason)
+	}
+	return *sent.Task, nil
+}
+
+func (a *agentThreads) create(worker control.NewWorker) (control.Worker, error) {
+	prompt := worker.Prompt
+	worker.Prompt = ""
+	options, err := json.Marshal(worker)
+	if err != nil {
+		return control.Worker{}, err
+	}
+	task, err := a.tell(a2a.SendMessageRequest{Metadata: a2a.Metadata{"mindctl": options}}, prompt)
+	if err != nil {
+		return control.Worker{}, err
+	}
+	return workerOf(task.Metadata)
+}
+
+func (a *agentThreads) send(id, text string) error {
+	_, err := a.tell(a2a.SendMessageRequest{Message: a2a.Message{ContextID: id}}, text)
+	return err
+}
+
+func (a *agentThreads) threads(ids []string, all bool) ([]control.Worker, error) {
+	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Minute)
+	defer cancel()
+	found := []control.Worker{}
+	one, page := 1, 100
+	for _, id := range ids {
+		listed, err := a.client.ListTasks(ctx, a2a.ListTasksRequest{ContextID: id, PageSize: &one, IncludeArtifacts: true})
+		if err != nil {
+			return nil, err
+		}
+		if len(listed.Tasks) == 0 {
+			return nil, fmt.Errorf("there is no thread %s that you can see, or nobody wrote to it yet", id)
+		}
+		task := listed.Tasks[0]
+		worker, err := workerOf(task.Metadata)
+		if err != nil {
+			return nil, err
+		}
+		for _, made := range task.Artifacts {
+			if made.ArtifactID == "reply" && len(made.Parts) > 0 && made.Parts[0].Text != nil {
+				worker.Reply = *made.Parts[0].Text
+			}
+		}
+		a.tasks[id] = task.ID
+		found = append(found, worker)
+	}
+	if len(ids) > 0 {
+		return found, nil
+	}
+	seen := map[string]bool{}
+	for token := ""; ; {
+		listed, err := a.client.ListTasks(ctx, a2a.ListTasksRequest{PageSize: &page, PageToken: token})
+		if err != nil {
+			return nil, err
+		}
+		for _, task := range listed.Tasks {
+			if seen[task.ContextID] {
+				continue // The last one of a thread comes first.
+			}
+			seen[task.ContextID] = true
+			worker, err := workerOf(task.Metadata)
+			if err != nil {
+				return nil, err
+			}
+			if all || worker.Parent == a.parent {
+				a.tasks[worker.ID] = task.ID
+				found = append(found, worker)
+			}
+		}
+		if token = listed.NextPageToken; token == "" {
+			return found, nil
+		}
+	}
+}
+
+var errChanged = errors.New("the thread changed")
+
+func (a *agentThreads) changed(ctx context.Context, id string) error {
+	err := a.client.SubscribeToTask(ctx, a.tasks[id], func(update a2a.StreamResponse) error {
+		var metadata a2a.Metadata
+		switch {
+		case update.Task != nil:
+			metadata = update.Task.Metadata
+		case update.StatusUpdate != nil:
+			metadata = update.StatusUpdate.Metadata
+		default:
+			return nil
+		}
+		if worker, err := workerOf(metadata); err != nil || worker.Status != control.StatusRunning {
+			return errChanged
+		}
+		return nil
+	})
+	// A task that has ended cannot be followed, and the next one may be about
+	// to start.
+	if err == nil || errors.Is(err, errChanged) || errors.Is(err, a2a.ErrUnsupportedOperation) || errors.Is(err, a2a.ErrTaskNotFound) {
+		return pause(ctx, 200*time.Millisecond)
+	}
+	return err
 }
 
 func printWorker(out io.Writer, worker control.Worker, reply bool) {
@@ -76,16 +236,7 @@ func printWorker(out io.Writer, worker control.Worker, reply bool) {
 
 func newThreadCommand(ctx context.Context, settings *viper.Viper) *cobra.Command {
 	var device string
-	// An agent that mindctl started speaks for its thread. Anyone else
-	// speaks to the router on this machine with its management token, about
-	// every thread on the router's machine or on the device they name.
-	call := func(command *cobra.Command, method, path string, body, result any) error {
-		if os.Getenv("MINDCTL_AGENT_TOKEN") != "" {
-			return agentCall(ctx, method, path, body, result)
-		}
-		if !strings.HasSuffix(path, "/messages") {
-			path = "workers" + strings.TrimPrefix(path, "threads")
-		}
+	terminal := func(command *cobra.Command, method, path string, body, result any) error {
 		if device != "" {
 			var listed struct{ Devices []control.DeviceView }
 			if err := routerControl(ctx, command, settings, http.MethodGet, "devices", nil, &listed); err != nil {
@@ -106,6 +257,16 @@ func newThreadCommand(ctx context.Context, settings *viper.Viper) *cobra.Command
 			path = "on/" + url.PathEscape(id) + "/" + path
 		}
 		return routerControl(ctx, command, settings, method, path, body, result)
+	}
+	// An agent that mindctl started speaks for its thread. Anyone else is at
+	// a terminal.
+	reach := func(command *cobra.Command) threadClient {
+		if os.Getenv("MINDCTL_AGENT_TOKEN") != "" {
+			return newAgentThreads(ctx)
+		}
+		return terminalThreads{func(method, path string, body, result any) error {
+			return terminal(command, method, path, body, result)
+		}}
 	}
 
 	thread := &cobra.Command{
@@ -137,7 +298,18 @@ uncommitted changes.
 A worker that is "waiting" needs an approval or an answer from the user in
 the dashboard. When workers are done, review their branches and merge them
 into yours with git. Up to 8 workers work at a time, and a worker cannot
-start workers.`,
+start workers.
+
+If the router has management.control.a2a enabled, you also reach the other
+threads on this machine, which the user or another agent started:
+
+  mindctl thread list --all
+  mindctl thread wait <id>
+  mindctl thread send <id> "The API you wait for is on branch ..."
+
+Your message is a new turn there, and its transcript names your thread. A
+thread takes up to 30 messages from agents in an hour. Conversations that
+other programs have through the router can only be read.`,
 	}
 
 	var worker control.NewWorker
@@ -147,8 +319,8 @@ start workers.`,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, arguments []string) error {
 			worker.Prompt = arguments[0]
-			var started control.Worker
-			if err := call(command, http.MethodPost, "threads", worker, &started); err != nil {
+			started, err := reach(command).create(worker)
+			if err != nil {
 				return err
 			}
 			printWorker(command.OutOrStdout(), started, false)
@@ -161,32 +333,20 @@ start workers.`,
 	create.Flags().StringVar(&worker.Project, "project", "", "at a terminal: the project's name, path or ID")
 	create.Flags().StringArrayVar(&worker.Members, "member", nil, "at a terminal: a repository of a project that has several (repeat; default: all)")
 
-	workers := func(command *cobra.Command, ids []string) ([]control.Worker, error) {
-		if len(ids) == 0 {
-			var listed struct{ Threads []control.Worker }
-			err := call(command, http.MethodGet, "threads", nil, &listed)
-			return listed.Threads, err
-		}
-		found := make([]control.Worker, len(ids))
-		for index, id := range ids {
-			if err := call(command, http.MethodGet, "threads/"+url.PathEscape(id), nil, &found[index]); err != nil {
-				return nil, err
-			}
-		}
-		return found, nil
-	}
+	var all bool
 	list := &cobra.Command{
 		Use:   "list",
 		Short: "List this thread's workers",
 		Args:  noArgs("unexpected arguments for thread list"),
 		RunE: func(command *cobra.Command, _ []string) error {
-			listed, err := workers(command, nil)
+			listed, err := reach(command).threads(nil, all)
 			for _, worker := range listed {
 				printWorker(command.OutOrStdout(), worker, false)
 			}
 			return err
 		},
 	}
+	list.Flags().BoolVar(&all, "all", false, "for an agent: every thread it can reach, and not only its workers")
 
 	var timeout time.Duration
 	wait := &cobra.Command{
@@ -195,28 +355,38 @@ start workers.`,
 		RunE: func(command *cobra.Command, arguments []string) error {
 			ctx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
+			client := reach(command)
 			for {
-				listed, err := workers(command, arguments)
+				listed, err := client.threads(arguments, false)
 				if err != nil {
 					return err
 				}
-				working := 0
+				working, ids := []string{}, []string{}
 				for _, worker := range listed {
+					ids = append(ids, worker.ID)
 					if worker.Status == control.StatusRunning {
-						working++
+						working = append(working, worker.ID)
 					}
 				}
-				if working == 0 {
-					for _, worker := range listed {
-						printWorker(command.OutOrStdout(), worker, true)
+				if len(working) > 0 {
+					err := client.changed(ctx, working[0])
+					if ctx.Err() != nil {
+						return fmt.Errorf("%d workers are still working after %s; wait again", len(working), timeout)
 					}
-					return nil
+					if err != nil {
+						return err
+					}
+					continue
 				}
-				select {
-				case <-ctx.Done():
-					return fmt.Errorf("%d workers are still working after %s; wait again", working, timeout)
-				case <-time.After(workerPoll):
+				if len(arguments) == 0 && len(ids) > 0 { // A list has no replies.
+					if listed, err = client.threads(ids, false); err != nil {
+						return err
+					}
 				}
+				for _, worker := range listed {
+					printWorker(command.OutOrStdout(), worker, true)
+				}
+				return nil
 			}
 		},
 	}
@@ -224,10 +394,10 @@ start workers.`,
 
 	send := &cobra.Command{
 		Use:   "send <id> <message>",
-		Short: "Send a worker another message",
+		Short: "Send a worker, or another thread, a message",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(command *cobra.Command, arguments []string) error {
-			return call(command, http.MethodPost, "threads/"+url.PathEscape(arguments[0])+"/messages", map[string]string{"text": arguments[1]}, nil)
+			return reach(command).send(arguments[0], arguments[1])
 		},
 	}
 

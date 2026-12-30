@@ -25,7 +25,7 @@ type machine struct {
 	url string
 }
 
-func startMachine(t *testing.T, name string) *machine {
+func startMachine(t *testing.T, name string, changes ...func(*config.ControlConfig)) *machine {
 	t.Helper()
 	// Each has its own state, which the app looks up as it starts.
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
@@ -33,6 +33,9 @@ func startMachine(t *testing.T, name string) *machine {
 	env["TEST_MANAGEMENT_TOKEN"] = "management-secret"
 	cfg.ComputerID = name
 	cfg.Management = config.ManagementConfig{Enabled: true, TokenEnv: "TEST_MANAGEMENT_TOKEN", Control: config.ControlConfig{Enabled: true}}
+	for _, change := range changes {
+		change(&cfg.Management.Control)
+	}
 	app, err := newWithLookup(context.Background(), cfg, lookup(env))
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +206,7 @@ func TestRelay(t *testing.T) {
 
 	// Starting workers is for agents, which hold a token of their thread.
 	for _, token := range []string{"", "management-secret"} {
-		request, _ := http.NewRequestWithContext(ctx, "GET", hub.url+"/v8/agent/threads", nil)
+		request, _ := http.NewRequestWithContext(ctx, "GET", hub.url+"/v8/agent/a2a", nil)
 		request.Header.Set("Authorization", "Bearer "+token)
 		response, err := http.DefaultClient.Do(request)
 		if err != nil || response.StatusCode != http.StatusUnauthorized {
