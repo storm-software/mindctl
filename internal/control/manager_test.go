@@ -157,7 +157,7 @@ func TestQueueSteerAndInterrupt(t *testing.T) {
 	eventually(t, m, thread.ID, "output", func(thread Thread, items []Item) bool {
 		return thread.Turn == 3 && last(items, "assistant").Text == "waiting"
 	})
-	if err := m.Send(thread.ID, Message{Text: "hurry"}, true); err != nil {
+	if _, err := m.Send(thread.ID, Message{Text: "hurry"}, true); err != nil {
 		t.Fatal(err)
 	}
 	_, items = eventually(t, m, thread.ID, "the steered turn", turns(3))
@@ -449,7 +449,7 @@ func TestSubscription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Send(thread.ID, Message{Text: "hi", Files: []File{{Name: "a.txt", Type: "text/plain", URL: "data:text/plain;base64,c2VjcmV0"}}}, false); err != nil {
+	if _, err := m.Send(thread.ID, Message{Text: "hi", Files: []File{{Name: "a.txt", Type: "text/plain", URL: "data:text/plain;base64,c2VjcmV0"}}}, false); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, m, thread.ID, "the turn", turns(1))

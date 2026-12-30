@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/storm-software/mindctl/internal/a2a"
 	"github.com/storm-software/mindctl/internal/config"
 	"github.com/storm-software/mindctl/internal/control"
 )
@@ -25,6 +26,8 @@ const (
 
 var errControlDisabled = &control.Error{NotFound: true, Message: "harness control is off; set management.control.enabled and restart"}
 
+var errA2ADisabled = &control.Error{NotFound: true, Message: "A2A is off; set management.control.a2a.enabled and restart"}
+
 // serveControl answers /v8/management/control/. Everything here can run
 // commands on this machine, through an agent or directly.
 func (m *Management) serveControl(w http.ResponseWriter, r *http.Request, parts []string) {
@@ -38,6 +41,14 @@ func (m *Management) serveControl(w http.ResponseWriter, r *http.Request, parts 
 	}
 	if len(parts) == 1 && parts[0] == "events" && r.Method == http.MethodGet {
 		m.controlEvents(w, r)
+		return
+	}
+	if len(parts) == 1 && parts[0] == "a2a" {
+		if !m.Config.Management.Control.A2A.Enabled {
+			WriteError(w, errA2ADisabled)
+			return
+		}
+		a2a.Handler(m.Control.A2A("", a2aURL(r))).ServeHTTP(w, r)
 		return
 	}
 	var result any
@@ -210,7 +221,8 @@ func (m *Management) changeControl(w http.ResponseWriter, r *http.Request, parts
 		if err := decode(&request); err != nil {
 			return nil, err
 		}
-		return nil, m.Control.Send(id, request.Message, request.Steer)
+		_, err := m.Control.Send(id, request.Message, request.Steer)
+		return nil, err
 	case "threads/queue":
 		var request struct{ Action, ID, Text string }
 		if err := decode(&request); err != nil {

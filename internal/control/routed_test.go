@@ -248,8 +248,10 @@ func TestRoutedThreadIsReadOnlyAndForks(t *testing.T) {
 	}
 	_, rewind := m.Rewind(id, "x", false)
 	_, commit := m.Git(id, GitAction{Action: "commit"})
+	_, sent := m.Send(id, Message{Text: "x"}, false)
+	_, steered := m.Send(id, Message{Text: "x"}, true)
 	for name, err := range map[string]error{
-		"send": m.Send(id, Message{Text: "x"}, false), "steer": m.Send(id, Message{Text: "x"}, true), "queue": m.Queue(id, "resume", "", ""), "interrupt": m.Interrupt(id),
+		"send": sent, "steer": steered, "queue": m.Queue(id, "resume", "", ""), "interrupt": m.Interrupt(id),
 		"stop": m.Stop(id), "answer": m.Answer(id, Answer{}), "terminal": m.Terminal(id, "ls\n"), "feedback": m.Feedback(id, "checks"),
 		"rewind": rewind, "git": commit, "settings": m.UpdateThread(id, Changes{Settings: &claude}),
 	} {

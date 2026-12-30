@@ -85,7 +85,8 @@ func (m *Manager) Harnesses(refresh bool) []Harness {
 	for index, kind := range m.kinds {
 		found[index] = kind.Harness
 		found[index].Models = []Model{}
-		if _, err := exec.LookPath(kind.command); err != nil {
+		// An agent on another machine has no command here.
+		if _, err := exec.LookPath(kind.command); err != nil && kind.command != "" {
 			continue
 		}
 		found[index].Installed = true

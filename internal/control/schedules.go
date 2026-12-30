@@ -280,7 +280,8 @@ func (m *Manager) startScheduled(s Schedule) (Thread, error) {
 	if err := m.UpdateThread(started.ID, Changes{Title: &s.Name}); err != nil {
 		return Thread{}, err
 	}
-	return started, m.Send(started.ID, Message{Text: s.Prompt}, false)
+	_, err = m.Send(started.ID, Message{Text: s.Prompt}, false)
+	return started, err
 }
 
 // runDue starts the tasks whose time has come.

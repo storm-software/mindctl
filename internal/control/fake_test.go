@@ -331,7 +331,7 @@ func newThread(t *testing.T, m *Manager, dir string, settings Settings) Thread {
 
 func send(t *testing.T, m *Manager, id, text string) {
 	t.Helper()
-	if err := m.Send(id, Message{Text: text}, false); err != nil {
+	if _, err := m.Send(id, Message{Text: text}, false); err != nil {
 		t.Fatal(err)
 	}
 }

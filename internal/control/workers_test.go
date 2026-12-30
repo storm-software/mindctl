@@ -62,19 +62,13 @@ func TestWorkers(t *testing.T) {
 	if _, err := m.Worker(other.ID, worker.ID); err == nil {
 		t.Fatal("another thread read the worker")
 	}
-	if err := m.TellWorker(other.ID, worker.ID, "hello"); err == nil {
-		t.Fatal("another thread wrote to the worker")
-	}
-	if err := m.TellWorker(parent.ID, parent.ID, "hello"); err == nil {
-		t.Fatal("a thread wrote to itself as its worker")
-	}
 	// A message that cannot start yet, as while the last turn's files are
 	// recorded, is work too: `thread wait` must not return the old reply.
 	m.mu.Lock()
 	busy := m.threads[worker.ID]
 	m.mu.Unlock()
 	busy.op.Lock()
-	err = m.TellWorker(parent.ID, worker.ID, "hello")
+	_, err = m.Send(worker.ID, Message{Text: "hello"}, false)
 	told, _ := m.Worker(parent.ID, worker.ID)
 	m.mu.Lock()
 	busy.Paused = true

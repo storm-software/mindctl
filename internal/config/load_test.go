@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/base64"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -1061,6 +1062,31 @@ func TestValidateManagementControlNeedsManagement(t *testing.T) {
 	cfg.Management.Control.Enabled = true
 	if err := cfg.Validate(testEnv); err == nil || !strings.Contains(err.Error(), "management control requires management") {
 		t.Fatalf("control without management: %v", err)
+	}
+}
+
+func TestValidateManagementControlA2A(t *testing.T) {
+	refusal := func(control ControlConfig) string {
+		cfg := validConfig()
+		cfg.Management.Control = control
+		return fmt.Sprint(cfg.Validate(testEnv))
+	}
+	if got := refusal(ControlConfig{A2A: A2AConfig{Enabled: true}}); !strings.Contains(got, "a2a requires control") {
+		t.Errorf("a2a without control: %s", got)
+	}
+	for want, harness := range map[string]HarnessConfig{
+		"either a command or a2a":      {ID: "x"},
+		"needs an id of its own":       {ID: "x", Command: "x", A2A: "https://x.test/card"},
+		"URL of an agent card":         {ID: "x", A2A: "x.test"},
+		"token_env is for a2a only":    {ID: "x", Command: "x", TokenEnv: "MISSING"},
+		"missing environment variable": {ID: "x", A2A: "https://x.test/card", TokenEnv: "MISSING"},
+	} {
+		if got := refusal(ControlConfig{Harnesses: []HarnessConfig{harness}}); !strings.Contains(got, want) {
+			t.Errorf("%+v: %s", harness, got)
+		}
+	}
+	if got := refusal(ControlConfig{Harnesses: []HarnessConfig{{ID: "x", A2A: "https://x.test/card"}}}); strings.Contains(got, "harness") {
+		t.Errorf("a valid agent: %s", got)
 	}
 }
 
