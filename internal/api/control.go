@@ -181,7 +181,7 @@ func (m *Management) changeControl(w http.ResponseWriter, r *http.Request, parts
 			return nil, err
 		}
 		if request.Router != "" {
-			if request.Router, err = config.ParseOrigin(request.Router); err != nil {
+			if request.Router, err = config.ParseRouter(request.Router); err != nil {
 				return nil, &control.Error{Message: err.Error()}
 			}
 		}

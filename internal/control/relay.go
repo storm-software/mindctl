@@ -10,11 +10,14 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/storm-software/mindctl/internal/config"
 )
 
 // Paths of the relay on the router that machines join. Their callers prove
@@ -57,10 +60,33 @@ func ReadRelay(path string) (Relay, error) {
 	return relay, nil
 }
 
-// relayClient never follows a redirect, which could take the token elsewhere.
-var relayClient = &http.Client{
-	Timeout:       relayTimeout,
-	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+// relayClient returns a client for a router. It never follows a redirect,
+// which could take the token elsewhere.
+func relayClient(router string) *http.Client {
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if u, err := url.Parse(router); err == nil && u.Scheme == "http" && config.IsMeshIP(net.ParseIP(u.Hostname())) {
+		client.Transport = meshTransport
+	}
+	return client
+}
+
+// meshTransport carries plain HTTP to a Mesh IP. It uses no proxy, which
+// would be reached outside Mesh.
+var meshTransport = &http.Transport{DialContext: dialMesh, IdleConnTimeout: relayTimeout}
+
+// dialMesh connects only from a Mesh IP of this machine. While Mesh is off,
+// the same address leads into the local network, where whoever answers would
+// get the token and could run commands here.
+func dialMesh(ctx context.Context, network, address string) (net.Conn, error) {
+	conn, err := (&net.Dialer{Timeout: relayTimeout}).DialContext(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+	if local, ok := conn.LocalAddr().(*net.TCPAddr); !ok || !config.IsMeshIP(local.IP) {
+		_ = conn.Close()
+		return nil, errors.New("this machine is not connected to Cloudflare Mesh, and plain HTTP is not safe without it")
+	}
+	return conn, nil
 }
 
 // JoinRelay pairs this machine with a router and saves the result at path.
@@ -69,12 +95,14 @@ func JoinRelay(ctx context.Context, path, router, code, name string) error {
 	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(ctx, relayTimeout)
+	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, router+RelayPairPath, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	request.Header.Set("Content-Type", "application/json")
-	response, err := relayClient.Do(request)
+	response, err := relayClient(router).Do(request)
 	if err != nil {
 		return fmt.Errorf("reach the router: %w", err)
 	}
@@ -169,7 +197,7 @@ func serveRelay(ctx context.Context, path string, relay Relay, handler http.Hand
 	header.Set("Authorization", "Bearer "+relay.Token)
 	header.Set(RelayDeviceHeader, relay.ID)
 	socket, response, err := websocket.Dial(dialing, relay.Router+RelayConnectPath, &websocket.DialOptions{
-		HTTPHeader: header, HTTPClient: &http.Client{CheckRedirect: relayClient.CheckRedirect},
+		HTTPHeader: header, HTTPClient: relayClient(relay.Router),
 	})
 	if err != nil {
 		if response != nil && response.StatusCode >= 400 && response.Body != nil {

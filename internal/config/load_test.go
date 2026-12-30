@@ -1152,6 +1152,28 @@ func TestParseOrigin(t *testing.T) {
 	}
 }
 
+func TestParseRouterAcceptsPlainHTTPOnMesh(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"https://router.example.test": true,
+		"http://127.0.0.1:8080":       true,
+		"http://100.96.0.1:8080":      true,
+		"http://100.111.255.255:8080": true,
+		"http://100.95.255.255:8080":  false,
+		"http://100.112.0.0:8080":     false, // Tailscale and carriers use these.
+		"http://10.0.0.7:8080":        false,
+		"http://router.example.test":  false,
+		"http://100.96.0.1.nip.io":    false,
+	} {
+		if got, err := ParseRouter(raw); (err == nil) != want || (want && got != raw) {
+			t.Errorf("%q: got %q, %v", raw, got, err)
+		}
+	}
+	// A browser's origin may hold the management token, so it stays strict.
+	if _, err := ParseOrigin("http://100.96.0.1:8080"); err == nil {
+		t.Error("plain HTTP to a Mesh IP was accepted as a browser origin")
+	}
+}
+
 func TestValidateTokenFileMakesTokenEnvOptional(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "gateway.key")
 	if err := os.WriteFile(file, []byte("svc_key\n"), 0o600); err != nil {

@@ -1139,14 +1139,34 @@ func validServiceURL(raw string) bool {
 // is accepted only for loopback hosts, since anything served over it can be
 // altered to steal the management token.
 func ParseOrigin(raw string) (string, error) {
+	return parseOrigin(raw, isLoopbackHost, "a loopback address")
+}
+
+// ParseRouter returns the canonical form of the URL at which a machine joins
+// a router. Besides what ParseOrigin accepts, that is plain HTTP to a
+// Cloudflare Mesh IP: Mesh encrypts it. Whoever connects must check that the
+// connection does go over Mesh.
+func ParseRouter(raw string) (string, error) {
+	return parseOrigin(raw, func(host string) bool {
+		return isLoopbackHost(host) || IsMeshIP(net.ParseIP(host))
+	}, "a loopback address or a Cloudflare Mesh IP")
+}
+
+// meshIPs is the range from which Cloudflare Mesh gives machines an address.
+var meshIPs = net.IPNet{IP: net.IPv4(100, 96, 0, 0).To4(), Mask: net.CIDRMask(12, 32)}
+
+// IsMeshIP reports whether ip is in the range of Cloudflare Mesh.
+func IsMeshIP(ip net.IP) bool { return meshIPs.Contains(ip) }
+
+func parseOrigin(raw string, plainHTTP func(host string) bool, unless string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil ||
 		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.HasSuffix(raw, "/") {
 		return "", fmt.Errorf("%q is not an origin such as https://dashboard.example.com", raw)
 	}
 	host := strings.ToLower(u.Hostname())
-	if u.Scheme == "http" && !isLoopbackHost(host) {
-		return "", fmt.Errorf("%q must use https unless it is a loopback address", raw)
+	if u.Scheme == "http" && !plainHTTP(host) {
+		return "", fmt.Errorf("%q must use https unless it is %s", raw, unless)
 	}
 	port := u.Port()
 	if (u.Scheme == "https" && port == "443") || (u.Scheme == "http" && port == "80") {

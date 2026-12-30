@@ -37,7 +37,11 @@ machine. This machine opens the connection, so it needs no open port.
 Everyone with management access to that router can then run commands here, as
 the user that runs mindctl. Get the code under Threads > Devices > Pair a
 device. The connection is kept by ` + "`mindctl serve`" + `, which needs
-management.control.enabled in this machine's configuration.`,
+management.control.enabled in this machine's configuration.
+
+The URL must use https, unless it is a loopback address or the router's
+Cloudflare Mesh IP, such as http://100.96.0.1:8080. A connection to a Mesh IP
+is refused while this machine is not on Mesh itself.`,
 		Example: "  mindctl relay join https://router.example.com ABCDE-FGHIJ",
 		Args: func(_ *cobra.Command, arguments []string) error {
 			if len(arguments) != 2 {
@@ -46,7 +50,7 @@ management.control.enabled in this machine's configuration.`,
 			return nil
 		},
 		RunE: func(command *cobra.Command, arguments []string) error {
-			router, err := config.ParseOrigin(arguments[0])
+			router, err := config.ParseRouter(arguments[0])
 			if err != nil {
 				return err
 			}

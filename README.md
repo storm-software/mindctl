@@ -1074,10 +1074,13 @@ mindctl relay join https://router.example.com ABCDE-FGHIJ
 > machine, as the user that runs mindctl there.
 
 A code works once, for ten minutes. The router must be reached over `https`,
-except on the same machine, and a reverse proxy in front of it must pass
-WebSockets for `/v8/relay/connect`. The connection offers agent threads only: not
-the machine's accounts, configuration or usage, nor other machines that joined
-it. Threads, transcripts and credentials stay on the machine they belong to.
+except on the same machine or at its Cloudflare Mesh IP, such as
+`http://100.96.0.1:8080`, because Mesh encrypts the connection. The other machine
+must be on Mesh too: while it is not, it does not connect. A reverse proxy in
+front of the router must pass WebSockets for `/v8/relay/connect`. The connection
+offers agent threads only: not the machine's accounts, configuration or usage,
+nor other machines that joined it. Threads, transcripts and credentials stay on
+the machine they belong to.
 
 **Disconnect** in the dashboard ends the connection until you connect it again,
 and **Projects** can remove a machine for good. On the machine itself, run
