@@ -25,6 +25,9 @@ type NewWorker struct {
 	// Members names the repositories to work in, of a project that has
 	// several, also for someone at a terminal. Without any it is all.
 	Members []string `json:"members"`
+	// Attach opens the thread in the agent's own interface, for someone at a
+	// terminal. It then needs no prompt.
+	Attach bool `json:"attach"`
 	// Files go with the prompt.
 	Files []File `json:"-"`
 	// From is the agent that starts it from another machine.
@@ -138,7 +141,8 @@ func (t *thread) worker() Worker {
 // in the same project with the same permissions, on a branch of its own
 // where the project is a repository.
 func (m *Manager) StartWorker(parent string, request NewWorker) (Worker, error) {
-	if strings.TrimSpace(request.Prompt) == "" && len(request.Files) == 0 {
+	request.Attach = request.Attach && parent == ""
+	if strings.TrimSpace(request.Prompt) == "" && len(request.Files) == 0 && !request.Attach {
 		return Worker{}, fail("the worker needs a prompt")
 	}
 	if parent == "" {
@@ -235,6 +239,17 @@ func (m *Manager) startWith(thread NewThread, request NewWorker) (Worker, error)
 			m.addItem(t, Item{Kind: "notice", Status: itemDone, Text: "Started by " + request.From.describe() + "."})
 		}
 		m.mu.Unlock()
+	}
+	if request.Attach {
+		err := m.OpenTTY(created.ID, request.Prompt)
+		if err == nil {
+			return m.Worker(thread.Parent, created.ID)
+		}
+		if err != errTTYHistory || strings.TrimSpace(request.Prompt) == "" {
+			_ = m.DeleteThread(created.ID, true) // New and empty.
+			return Worker{}, err
+		}
+		// This agent's terminal opens after its first turn.
 	}
 	if _, err := m.Send(created.ID, Message{Text: request.Prompt, Files: request.Files}, false); err != nil {
 		return Worker{}, err

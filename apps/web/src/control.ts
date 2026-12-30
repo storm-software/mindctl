@@ -111,6 +111,8 @@ export interface Thread extends Settings {
   turn: number;
   queue: Message[];
   paused: boolean;
+  /** Whether the agent's own interface has the session. */
+  tty?: boolean;
   requests: AgentRequest[];
   todos: Todo[];
   usage: {
@@ -508,6 +510,8 @@ export interface Harness {
   steer: boolean;
   /** Whether its threads can be bound to an account. */
   accounts?: boolean;
+  /** Whether its threads can open in the agent's own interface. */
+  interactive?: boolean;
 }
 export interface GitStatus {
   repository: boolean;
@@ -533,7 +537,19 @@ export interface Machine {
   schedules: Schedule[];
   items: Item[];
   terminal: TerminalCommand[];
+  /** The agent's own interface, while the open thread has one. */
+  tty?: TTY;
 }
+/** The output of an agent's own interface, from the router's terminal. */
+export interface TTY {
+  id: string;
+  /** The size that all viewers share. */
+  cols: number;
+  rows: number;
+  /** The latest output in base64. `seq` counts the bytes up to its end. */
+  chunks: { seq: number; data: string }[];
+}
+type TTYOutput = Omit<TTY, "chunks"> & TTY["chunks"][number];
 export interface ControlState {
   devices: Device[];
   /** By device ID. Machines that went offline stay until the page reloads. */
@@ -553,6 +569,7 @@ type MachineEvent =
       schedules?: Schedule[];
       items?: Item[];
       terminal?: TerminalCommand[];
+      tty?: TTYOutput;
     }
   | { type: "project"; project: Project }
   | { type: "thread"; thread: Thread }
@@ -564,6 +581,7 @@ type MachineEvent =
   | { type: "item"; item: Item }
   | { type: "items"; items: Item[] }
   | { type: "append"; id: string; text: string; output: boolean }
+  | ({ type: "tty" } & TTYOutput)
   | { type: "terminal"; command: TerminalCommand }
   | { type: "terminalOutput"; id: string; text: string; line: string };
 export type StreamEvent =
@@ -596,6 +614,37 @@ const upsert = <T extends { id: string }>(list: T[], value: T): T[] => {
 const without = <T extends { id: string }>(list: T[], id: string): T[] =>
   list.filter(entry => entry.id !== id);
 
+/** Adds output, and lets go of what a terminal has scrolled past. */
+function withOutput(
+  tty: TTY | undefined,
+  { id, cols, rows, seq, data }: TTYOutput
+): TTY {
+  const chunks = tty?.id === id ? [...tty.chunks] : [];
+  if (data) chunks.push({ seq, data });
+  let size = chunks.reduce((sum, chunk) => sum + chunk.data.length, 0);
+  while (chunks.length > 1 && size > MAX_OUTPUT * 2)
+    size -= chunks.shift()!.data.length;
+  return { id, cols, rows, chunks };
+}
+
+/**
+ * The output after the first `seen` bytes. `missed` marks output that does not
+ * follow on what was seen, so the screen has to start over.
+ */
+export function unseenOutput(
+  { chunks }: TTY,
+  seen: number
+): { data: Uint8Array; missed: boolean }[] {
+  return chunks.flatMap(({ seq, data }) => {
+    const fresh = seq - seen;
+    if (fresh <= 0) return [];
+    const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0));
+    const missed = seen > 0 && fresh > bytes.length;
+    seen = seq;
+    return [{ data: bytes.slice(Math.max(0, bytes.length - fresh)), missed }];
+  });
+}
+
 function applyToMachine(state: Machine, event: MachineEvent): Machine {
   switch (event.type) {
     case "snapshot":
@@ -604,8 +653,11 @@ function applyToMachine(state: Machine, event: MachineEvent): Machine {
         threads: event.threads,
         schedules: event.schedules ?? [],
         items: event.items ?? [],
-        terminal: event.terminal ?? []
+        terminal: event.terminal ?? [],
+        tty: event.tty && withOutput(undefined, event.tty)
       };
+    case "tty":
+      return { ...state, tty: withOutput(state.tty, event) };
     case "project":
       return { ...state, projects: upsert(state.projects, event.project) };
     case "projectDeleted":
@@ -822,6 +874,15 @@ export function createControlClient(api: ManagementClient, device = LOCAL) {
     /** Types into the thread's terminal; "\x03" interrupts. */
     terminal: async (id: string, input: string) =>
       post(`${thread(id)}/terminal`, { input }),
+    /** Continues the thread in the agent's own interface. */
+    openTTY: async (id: string) => post(`${thread(id)}/tty`, { action: "open" }),
+    closeTTY: async (id: string) =>
+      post(`${thread(id)}/tty`, { action: "close" }),
+    typeTTY: async (id: string, input: string) =>
+      post(`${thread(id)}/tty`, { input }),
+    /** Says what a viewer can show, or with zeros that it is gone. */
+    resizeTTY: async (id: string, viewer: string, cols: number, rows: number) =>
+      post(`${thread(id)}/tty`, { viewer, cols, rows }),
     saveSchedule: async (schedule: Omit<Schedule, "id"> & { id?: string }) =>
       post<Schedule>("schedules", schedule),
     runSchedule: async (id: string) =>

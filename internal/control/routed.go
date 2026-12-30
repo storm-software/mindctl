@@ -42,11 +42,21 @@ var (
 )
 
 // Observe adds a request to the thread of its conversation, in the background.
+// Unless routed conversations are shown, that is only a thread of mindctl's own
+// whose terminal is open.
 // ponytail: drops exchanges when the queue is full. Every request repeats its
 // conversation, so the next one brings what was missed.
 func (m *Manager) Observe(exchange inference.Exchange) {
 	if exchange.Request.Client.Side {
 		return
+	}
+	if !m.showRouted {
+		m.mu.Lock()
+		own := m.inTTY(exchange.Request.Client.Session)
+		m.mu.Unlock()
+		if own == nil {
+			return
+		}
 	}
 	select {
 	case m.exchanges <- exchange:
@@ -285,7 +295,11 @@ func (m *Manager) trackExchange(exchange inference.Exchange) error {
 		key = firstNonEmpty(m.continued[exchange.ConversationID], "conversation:"+exchange.ConversationID)
 	}
 	t := m.routed[key]
-	if key == "" || m.closed || m.harnessOwns(client.Session) {
+	own := m.inTTY(client.Session)
+	if own != nil {
+		t = own
+	}
+	if key == "" || m.closed || own == nil && m.harnessOwns(client.Session) {
 		m.mu.Unlock()
 		return nil
 	}
@@ -312,6 +326,9 @@ func (m *Manager) trackExchange(exchange inference.Exchange) error {
 	defer m.mu.Unlock()
 	if m.closed {
 		return nil
+	}
+	if own != nil && own.tty == nil {
+		return nil // Closed meanwhile.
 	}
 	if t != nil && m.threads[t.ID] != t {
 		t = nil // Deleted meanwhile.
@@ -359,7 +376,9 @@ func (m *Manager) trackExchange(exchange inference.Exchange) error {
 	if !exchange.Done {
 		t.Status, t.Error = StatusRunning, ""
 	}
-	t.Model = exchange.Request.Model
+	if own == nil {
+		t.Model = exchange.Request.Model
+	}
 	m.extend(t, entries, "")
 	switch {
 	case !exchange.Done:
@@ -372,6 +391,20 @@ func (m *Manager) trackExchange(exchange inference.Exchange) error {
 		m.rest(t)
 	}
 	m.touch(t)
+	if own != nil && t.Status == StatusIdle {
+		m.advanceSoon(t)
+	}
+	return nil
+}
+
+// inTTY returns the thread whose harness has a session in its own interface.
+// Nothing but its requests says what happens there. The caller holds mu.
+func (m *Manager) inTTY(session string) *thread {
+	for _, t := range m.threads {
+		if session != "" && t.tty != nil && t.Native == session {
+			return t
+		}
+	}
 	return nil
 }
 
@@ -413,8 +446,14 @@ func (m *Manager) extend(t *thread, entries []entry, parent string) {
 			answered = index
 		}
 	}
+	// A terminal that just opened repeats what the headless session said, whose
+	// items have other IDs.
+	reopened := parent == "" && t.tty != nil && t.tty.fresh
+	if reopened {
+		t.tty.fresh = false
+	}
 	started := slices.ContainsFunc(t.items, func(item *Item) bool { return item.Parent == parent })
-	if started && (compacted >= 0 || known < 0 && len(entries) > 0 && !entries[0].alone) {
+	if started && (compacted >= 0 || reopened || known < 0 && len(entries) > 0 && !entries[0].alone) {
 		// What is left of a replaced history was in the thread before.
 		known = max(known, answered, compacted-1)
 		if compacted >= 0 && compacted <= known {
@@ -427,6 +466,8 @@ func (m *Manager) extend(t *thread, entries []entry, parent string) {
 			finish(e)
 			continue
 		case e.Kind == "user" && parent != "": // A subagent's prompt is the input of its tool.
+			continue
+		case e.Kind == "user" && t.wasTyped(e):
 			continue
 		case e.Kind == "user":
 			t.Turn++

@@ -80,6 +80,53 @@ func openCodex(options openOptions, emit func(event)) (session, error) {
 	return s, nil
 }
 
+// codexInteractive resumes a session in Codex's own interface. Codex names its
+// sessions itself, and keeps one only once it has a turn.
+func codexInteractive(options openOptions) ([]string, string, error) {
+	native := options.Resume
+	if native == "" {
+		return nil, "", errTTYHistory
+	}
+	if options.Fork { // The copy is made here, to know its ID.
+		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		defer cancel()
+		options.Context = ctx
+		copied, err := openCodex(options, func(event) {})
+		if err != nil {
+			return nil, "", err
+		}
+		s := copied.(*codexSession)
+		s.mu.Lock()
+		native = s.thread
+		s.mu.Unlock()
+		s.Close()
+	}
+	// Without a server that other programs share, ending it ends the writer.
+	arguments := []string{"codex", "resume", native, "--no-daemon"}
+	switch {
+	case options.Plan: // The interface has no option for its plan mode.
+		arguments = append(arguments, "--sandbox", "read-only", "--ask-for-approval", "on-request")
+	case options.Permission == AutoEdit:
+		arguments = append(arguments, "--sandbox", "workspace-write", "--ask-for-approval", "on-request")
+	case options.Permission == Auto:
+		arguments = append(arguments, "--approve-for-me")
+	case options.Permission == FullAccess:
+		arguments = append(arguments, "--sandbox", "danger-full-access", "--ask-for-approval", "never")
+	default: // It no longer takes "untrusted"; without write access it asks for the rest.
+		arguments = append(arguments, "--sandbox", "read-only", "--ask-for-approval", "on-request")
+	}
+	if options.Model != "" {
+		arguments = append(arguments, "--model", options.Model)
+	}
+	if options.Effort != "" {
+		arguments = append(arguments, "--config", fmt.Sprintf("model_reasoning_effort=%q", options.Effort))
+	}
+	if options.Pin != "" {
+		arguments = append(arguments, "--config", `model_provider="mindctl"`, "--config", fmt.Sprintf("model_providers.mindctl.base_url=%q", options.Pin+"/v1"))
+	}
+	return arguments, native, nil
+}
+
 func (s *codexSession) open(options openOptions) error {
 	if err := initializeCodex(s.rpc); err != nil {
 		return err

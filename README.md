@@ -871,6 +871,25 @@ full-screen programs such as `vim` do not work. Commands and their output stay
 in memory only: they are gone when mindctl restarts. On Windows, commands run in
 `cmd` and neither the folder nor variables carry over.
 
+**The agent's own terminal.** A thread of Claude Code or Codex can also run in
+that program's own interface. Choose **Terminal** above the thread, or use it
+from a terminal, also for a thread on another machine:
+
+```bash
+mindctl thread attach <id> --device <device>
+mindctl thread create --attach
+```
+
+`Ctrl+]` leaves it, and the agent goes on. Everyone who has it open sees and types
+into the same screen, which takes the size of the smallest. Messages from the
+composer are typed into it. **Close terminal** returns the thread to the chat,
+which goes on from there; until then you cannot rewind, fork or change settings.
+A turn that runs has to end first, or be stopped, with `--interrupt` for
+`attach`. If the agent does not use this router, the chat does not show what was
+said in the terminal. After `/clear` there, the chat still goes on from the
+session before. A new Codex thread needs its first message before its terminal
+can open. Terminals end when mindctl restarts, and do not work on Windows.
+
 **Chats from a terminal or editor.** Claude Code, Codex and other programs that
 use this router on their own can show here too, live, as threads marked
 _Terminal_. This is off by default, because everyone with management access can

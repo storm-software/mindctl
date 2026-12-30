@@ -472,6 +472,12 @@ catalogs:
     '@vitejs/plugin-react':
       specifier: ^6.4.0
       version: 6.4.0
+    '@xterm/addon-fit':
+      specifier: ^0.11.0
+      version: 0.11.0
+    '@xterm/xterm':
+      specifier: ^6.0.0
+      version: 6.0.0
     copyfiles:
       specifier: ^2.4.1
       version: 2.4.1
@@ -876,6 +882,12 @@ importers:
       '@tamagui/web':
         specifier: 'catalog:'
         version: 3.3.2(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9)(supports-color@11.0.0))(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)
+      '@xterm/addon-fit':
+        specifier: 'catalog:'
+        version: 0.11.0
+      '@xterm/xterm':
+        specifier: 'catalog:'
+        version: 6.0.0
       expo-document-picker:
         specifier: 'catalog:'
         version: 11.10.1(expo@58.1.5(@babel/core@8.1.9)(react-dom@19.3.1(react@19.3.1))(react-native-web@0.19.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-native-worklets@0.14.2(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9)(supports-color@11.0.0))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9)(supports-color@11.0.0))(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(supports-color@11.0.0))(react-native@0.87.1(@babel/core@8.1.9)(@react-native/metro-config@0.89.1(@babel/core@8.1.9)(supports-color@11.0.0))(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(supports-color@11.0.0)(typescript@6.0.3))
@@ -7513,6 +7525,12 @@ packages:
   '@xmldom/xmldom@0.9.12':
     resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
     engines: {node: '>=14.6'}
+
+  '@xterm/addon-fit@0.11.0':
+    resolution: {integrity: sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g==}
+
+  '@xterm/xterm@6.0.0':
+    resolution: {integrity: sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg==}
 
   '@yarnpkg/lockfile@1.1.0':
     resolution: {integrity: sha512-GpSwvyXOcOOlV70vbnzjj4fW5xW/FdUF6nQEt1ENy7m4ZCczi1+/buVUPAqmGfqznsORNFzUMjctTIp8a9tuCQ==}
@@ -30443,6 +30461,10 @@ snapshots:
   '@xmldom/xmldom@0.8.15': {}
 
   '@xmldom/xmldom@0.9.12': {}
+
+  '@xterm/addon-fit@0.11.0': {}
+
+  '@xterm/xterm@6.0.0': {}
 
   '@yarnpkg/lockfile@1.1.0': {}
 

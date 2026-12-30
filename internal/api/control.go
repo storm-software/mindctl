@@ -264,6 +264,25 @@ func (m *Management) changeControl(w http.ResponseWriter, r *http.Request, parts
 			return nil, err
 		}
 		return nil, m.Control.Terminal(id, request.Input)
+	case "threads/tty":
+		var request struct {
+			Action, Input, Viewer string
+			Cols, Rows            int
+		}
+		if err := decode(&request); err != nil {
+			return nil, err
+		}
+		switch {
+		case request.Action == "open":
+			return nil, m.Control.OpenTTY(id, "")
+		case request.Action == "close":
+			return nil, m.Control.CloseTTY(id)
+		case request.Action != "":
+			return nil, &control.Error{Message: "action must be open or close"}
+		case request.Viewer != "":
+			return nil, m.Control.ResizeTTY(id, request.Viewer, request.Cols, request.Rows)
+		}
+		return nil, m.Control.TypeTTY(id, request.Input)
 	case "threads/race":
 		var request struct{ Harness string }
 		if err := decode(&request); err != nil {

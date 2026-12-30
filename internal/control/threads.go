@@ -424,6 +424,10 @@ func (m *Manager) UpdateThread(id string, changes Changes) error {
 	}
 	var left *attachment
 	if settings := changes.Settings; settings != nil {
+		if t.tty != nil {
+			m.mu.Unlock()
+			return errTTYOpen
+		}
 		if settings.Harness != t.Harness {
 			if t.Status != StatusIdle {
 				m.mu.Unlock()
@@ -506,6 +510,11 @@ func (m *Manager) DeleteThread(id string, force bool) error {
 	closeTerminal()
 	t.op.Lock()
 	defer t.op.Unlock()
+	// One may have opened since the agent was stopped.
+	m.mu.Lock()
+	opened := t.tty
+	m.mu.Unlock()
+	opened.end()
 	for _, tree := range trees {
 		for _, ref := range strings.Fields(tree.line("for-each-ref", "--format=%(refname)", refRoot+id)) {
 			_, _ = tree.git("update-ref", "-d", ref)
@@ -535,6 +544,9 @@ func (m *Manager) DeleteThread(id string, force bool) error {
 // idleItem finds a user message to rewind to or fork from. The caller holds
 // mu.
 func (m *Manager) idleItem(t *thread, itemID string) (int, error) {
+	if t.tty != nil {
+		return 0, errTTYOpen
+	}
 	if t.Status != StatusIdle {
 		return 0, fail("stop the agent first")
 	}
@@ -640,6 +652,8 @@ func (m *Manager) ForkThread(id, itemID string) (Thread, error) {
 		err = errNoFolder
 	case routed && unknown != nil:
 		err = fail("no agent here can continue this conversation")
+	case source.tty != nil:
+		err = errTTYOpen
 	case itemID != "":
 		index, err = m.idleItem(source, itemID)
 	case source.Status != StatusIdle && !routed: // A copy does not disturb the other program.

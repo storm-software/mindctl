@@ -1,7 +1,7 @@
 // The agent threads of this router's machine and of those that joined it.
 import { XStack, YStack } from "@tamagui/stacks";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   fromAgentSettings,
   harnessId,
@@ -58,6 +58,9 @@ import { ThreadBar } from "./ThreadBar";
 import { Entries } from "./Transcript";
 import { attempt, Confirm, Dialog, ErrorAlert, TextForm, useLoad } from "./ui";
 import { UsageTasks } from "./UsageTasks";
+
+// Only who opens an agent's terminal loads the emulator.
+const HarnessTerminal = lazy(async () => import("./HarnessTerminal"));
 
 const openThread = (id = "", device = LOCAL) => {
   location.hash = ["threads", id, device === LOCAL ? "" : device]
@@ -152,7 +155,7 @@ export default function Threads({
           machines: Object.fromEntries(
             Object.entries(old.machines).map(([id, machine]) => [
               id,
-              { ...machine, items: [], terminal: [] }
+              { ...machine, items: [], terminal: [], tty: undefined }
             ])
           )
         }
@@ -665,6 +668,29 @@ export default function Threads({
           }
         }}
         onTerminalInput={(thread, data) => at(thread).terminal(thread.id, data)}
+        renderTerminal={({ id }) => {
+          const interactive =
+            open?.id === id &&
+            open.cwd &&
+            harnesses.some(
+              harness => harness.id === open.harness && harness.interactive
+            );
+          return interactive ? (
+            <Suspense fallback={<Spinner />}>
+              <HarnessTerminal
+                key={id}
+                client={at(open)}
+                thread={open}
+                tty={machine?.tty}
+                onCopy={async () => {
+                  const copy = await at(open).fork(id);
+                  made.current.set(copy.id, homeOf(id));
+                  go(copy.id);
+                }}
+              />
+            </Suspense>
+          ) : null;
+        }}
         scheduleTemplates={SCHEDULE_TEMPLATES}
         schedules={machines.flatMap(([, { schedules }]) =>
           // The component would drop the conditions of the others.
@@ -864,7 +890,9 @@ function useWork(
         } catch {
           // Its file list stays without the patches.
         }
-        if (!current) return;
+        // A newer turn takes over, but what has loaded is kept: turns that end
+        // faster than diffs load would otherwise push it out of the latest.
+        if (!current) break;
       }
       if (Object.keys(loaded).length > 0)
         setPatches(old => ({ ...old, ...loaded }));

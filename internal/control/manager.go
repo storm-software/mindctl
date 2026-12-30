@@ -118,6 +118,8 @@ type Manager struct {
 
 	retention time.Duration
 	exchanges chan inference.Exchange
+	// showRouted makes threads of other programs' conversations.
+	showRouted bool
 	// Guarded by mu.
 	routed    map[string]*thread // by session
 	continued map[string]string  // the session of a stored conversation
@@ -155,6 +157,7 @@ type thread struct {
 	flights   map[string]bool   // the requests of a routed thread being answered
 	agents    map[string]string // the items of a routed thread's subagents
 	terminal  terminal
+	tty       *tty
 }
 
 // attachment is one harness process of a thread. Events of a process that is
@@ -181,9 +184,7 @@ func New(options Options) (*Manager, error) {
 	}
 	m.retention, m.routed, m.continued = options.Retention, map[string]*thread{}, map[string]string{}
 	m.wide, m.senders, m.received = options.A2A, map[string]string{}, map[string][]time.Time{}
-	if options.Routed {
-		m.exchanges = make(chan inference.Exchange, 256)
-	}
+	m.showRouted, m.exchanges = options.Routed, make(chan inference.Exchange, 256)
 	if m.log = options.Logger; m.log == nil {
 		m.log = slog.New(slog.DiscardHandler)
 	}
@@ -225,6 +226,7 @@ func New(options Options) (*Manager, error) {
 			t.lastUsed = time.Now() // Its program may still be working.
 			continue
 		}
+		t.TTY = false // It ended with mindctl.
 		t.Paused = t.Paused || len(t.Queue) > 0
 		if t.Status == StatusIdle {
 			continue
@@ -239,9 +241,7 @@ func New(options Options) (*Manager, error) {
 	}
 	m.work.Go(m.maintain)
 	m.work.Go(m.watchPulls)
-	if options.Routed {
-		m.work.Go(m.followRouted)
-	}
+	m.work.Go(m.followRouted)
 	return m, nil
 }
 
@@ -389,7 +389,7 @@ func (m *Manager) Close() error {
 			m.settle(t, turnResult{Error: "mindctl stopped while the agent was working."})
 		}
 		attachments = append(attachments, m.detach(t))
-		ends = append(ends, t.closeTerminal())
+		ends = append(ends, t.closeTerminal(), t.tty.end)
 	}
 	for _, link := range m.links {
 		ends = append(ends, link.Close)
@@ -690,6 +690,11 @@ func (m *Manager) advance(t *thread) {
 		m.mu.Unlock()
 		return
 	}
+	opened := t.tty
+	if opened != nil && !opened.isReady() {
+		m.mu.Unlock()
+		return // Something else than its message box is up, such as a question.
+	}
 	message := t.Queue[0]
 	t.Queue = slices.Clone(t.Queue[1:])
 	t.Turn++
@@ -701,12 +706,17 @@ func (m *Manager) advance(t *thread) {
 	m.touch(t)
 	m.mu.Unlock()
 	_ = m.flush() // Tried again by maintain.
-	if err := m.begin(t, message); err != nil {
+	start := m.begin
+	if opened != nil {
+		start = func(t *thread, message Message) error { return m.typeMessage(t, opened, message) }
+	}
+	if err := start(t, message); err != nil {
 		m.mu.Lock()
 		if t.Status != StatusIdle { // The process exiting may have settled it.
 			m.settle(t, turnResult{Error: err.Error()})
 		}
 		m.mu.Unlock()
+		m.record(t)
 	}
 }
 
@@ -959,6 +969,12 @@ func (m *Manager) Send(id string, message Message, steer bool) (string, error) {
 		m.mu.Unlock()
 		return "", err
 	}
+	if t.tty != nil {
+		if _, images, _ := promptText(message); len(images) > 0 {
+			m.mu.Unlock()
+			return "", fail("images cannot be sent to the agent's terminal; close it first")
+		}
+	}
 	t.Archived, t.Settled, t.SnoozedUntil = false, false, nil
 	t.linkIssues(issuesIn(message.Text))
 	attached := t.attached
@@ -1060,6 +1076,14 @@ func (m *Manager) Interrupt(id string) error {
 	}
 	m.mu.Lock()
 	t, err := m.find(id)
+	if err == nil && t.tty != nil {
+		opened := t.tty
+		m.rest(t)
+		m.touch(t)
+		m.advanceSoon(t)
+		m.mu.Unlock()
+		return opened.write(escapeKey)
+	}
 	if err != nil || t.Status == StatusIdle {
 		m.mu.Unlock()
 		return err
@@ -1095,12 +1119,13 @@ func (m *Manager) halt(id string) error {
 		m.mu.Unlock()
 		return err
 	}
-	attached := m.detach(t)
+	attached, opened := m.detach(t), t.tty
 	if t.Status != StatusIdle {
 		m.settle(t, turnResult{Interrupted: true})
 	}
 	m.mu.Unlock()
 	attached.end()
+	opened.end()
 	m.background(func() { m.advance(t) })
 	return m.flush()
 }

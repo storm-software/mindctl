@@ -162,6 +162,12 @@ test("a thread: approval, changes, commit and rewind", async ({ page }) => {
 
 test("the changes of a turn too old to load ahead", async ({ page }) => {
   test.slow(); // The agent runs 21 turns.
+  // Turns end faster than their changes load, and none may be lost.
+  let delay = 700;
+  await page.route(/\/diff\?turn=/, async route => {
+    await new Promise(resolve => setTimeout(resolve, delay));
+    await route.continue();
+  });
   await start(page);
   await send(page, "write 1");
   const log = transcript(page);
@@ -184,8 +190,10 @@ test("the changes of a turn too old to load ahead", async ({ page }) => {
     log.getByText("You said: write 21", { exact: true })
   ).toBeVisible({ timeout: 60_000 });
   await expect(log.getByRole("button", { name: /1 file changed/ })).toHaveCount(
-    21
+    21,
+    { timeout: 40_000 }
   );
+  delay = 0;
 
   // After a reload, the first turn is too old to have its changes loaded.
   let refuse = true;
@@ -414,6 +422,49 @@ test("the terminal, and issue links", async ({ page }) => {
   await expect(
     terminal.getByRole("button", { name: "Stop command" })
   ).toHaveCount(0);
+  expect(violations).toEqual([]);
+});
+
+test("the agent's own terminal", async ({ page }) => {
+  const violations = watchPolicy(page);
+  await start(page);
+  await send(page, "hello");
+  await expect(transcript(page).getByText("You said: hello")).toBeVisible();
+
+  await page.getByRole("button", { name: "Agent terminal" }).click();
+  const terminal = page.getByRole("region", { name: "Agent terminal" });
+  // The size is that of the pane, and not the one it started with.
+  const heading = terminal.getByText(/Fake interface \d+x\d+/);
+  await expect(heading).toBeVisible();
+  await expect(heading).not.toContainText("120x40");
+  await expect(terminal.getByText("Fake interface", { exact: true })).toHaveCSS(
+    "color",
+    "rgb(250, 140, 90)"
+  );
+  await terminal.getByRole("textbox").pressSequentially("typed fast");
+  await page.keyboard.press("Enter");
+  await expect(terminal.getByText("You typed: typed fast")).toBeVisible();
+  await send(page, "from the composer");
+  await expect(
+    terminal.getByText("You typed: from the composer")
+  ).toBeVisible({ timeout: 10_000 }); // The agent gets time to start first.
+  await page.screenshot({ path: test.info().outputPath("agent.png") });
+
+  // Another viewer gets what was drawn before it came.
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(
+    transcript(page).getByText("Continued in the agent's terminal.")
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Agent terminal" }).click();
+  await expect(heading).toBeVisible();
+
+  await terminal.getByRole("button", { name: "Close terminal" }).click();
+  await expect(
+    terminal.getByText("The agent's terminal is closed.")
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await send(page, "and back");
+  await expect(transcript(page).getByText("You said: and back")).toBeVisible();
   expect(violations).toEqual([]);
 });
 

@@ -5,6 +5,32 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
+// Without --print it is the interactive program: it draws a box, repeats what is
+// typed, and takes a paste as its message.
+if (!process.argv.includes("--print")) {
+  const { stdin, stdout } = process;
+  stdin.setRawMode(true);
+  const draw = () =>
+    stdout.write(
+      `\x1b[2J\x1b[H\x1b[38;2;250;140;90mFake interface\x1b[0m ${stdout.columns}x${stdout.rows}\r\n`
+    );
+  stdout.write("\x1b[?2004h");
+  draw();
+  stdout.on("resize", draw);
+  let typed = "";
+  for await (const chunk of stdin) {
+    typed += chunk;
+    // eslint-disable-next-line no-control-regex -- The marks of a paste.
+    stdout.write(String(chunk).replaceAll(/\x1b\[20[01]~/g, "").replace("\r", "\r\n"));
+    if (!typed.endsWith("\r")) continue;
+    // eslint-disable-next-line no-control-regex -- The marks of a paste.
+    const line = typed.replaceAll(/\x1b\[\??[\d;]*[~a-zA-Z]|\r/g, "");
+    typed = "";
+    if (line === "/exit") process.exit(0);
+    stdout.write(`You typed: ${line}\r\n`);
+  }
+}
+
 const say = frame => process.stdout.write(`${JSON.stringify(frame)}\n`);
 let count = 0;
 

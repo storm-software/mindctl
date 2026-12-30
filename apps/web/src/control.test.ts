@@ -22,7 +22,8 @@ import {
   reviewMessage,
   splitPatch,
   threadNews,
-  toolProblems
+  toolProblems,
+  unseenOutput
 } from "./control";
 import { createManagementClient, Unauthorized } from "./management";
 
@@ -430,4 +431,43 @@ test("automations move within their list only", () => {
   expect(moveEntry(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
   expect(moveEntry(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
   expect(moveEntry(["a", "b"], 0, -1)).toEqual(["a", "b"]);
+});
+
+test("shows each byte of an agent's terminal once", () => {
+  const output = (id: string, seq: number, text: string) => ({
+    id,
+    seq,
+    data: btoa(text),
+    cols: 80,
+    rows: 24
+  });
+  const snapshot = { type: "snapshot" as const, projects: [], threads: [] };
+  const read = (state: ControlState, seen: number) =>
+    unseenOutput(state.machines[LOCAL]!.tty!, seen).map(
+      ({ data, missed }) =>
+        `${missed ? "reset " : ""}${new TextDecoder().decode(data)}`
+    );
+  let state = applyEvent(emptyState, {
+    ...snapshot,
+    tty: output("a", 5, "hello")
+  });
+  state = applyEvent(state, { type: "tty", ...output("a", 7, " !") });
+  expect(read(state, 0)).toEqual(["hello", " !"]);
+  expect(read(state, 5)).toEqual([" !"]);
+  expect(read(state, 7)).toEqual([]);
+
+  // A new stream repeats the end, or starts after a gap.
+  state = applyEvent(state, { ...snapshot, tty: output("a", 9, "lo !!!") });
+  expect(read(state, 7)).toEqual(["!!"]);
+  expect(read(state, 1)).toEqual(["reset lo !!!"]);
+
+  state = applyEvent(state, { type: "tty", ...output("b", 0, "") });
+  expect(state.machines[LOCAL]!.tty).toEqual({
+    id: "b",
+    cols: 80,
+    rows: 24,
+    chunks: []
+  });
+  state = applyEvent(state, snapshot);
+  expect(state.machines[LOCAL]!.tty).toBeUndefined();
 });

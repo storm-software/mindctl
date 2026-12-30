@@ -426,6 +426,13 @@ export interface AgentThreadsProps extends Omit<ViewProps, "children"> {
    */
   onTerminalInput?: (thread: AgentThread, data: string) => Action;
   /**
+   * Renders the agent's own interface for the open thread, such as a terminal
+   * emulator. When it returns a node, the header switches between Chat and
+   * Terminal, and the node takes the place of the transcript. It is only
+   * mounted while it shows.
+   */
+  renderTerminal?: (thread: AgentThread) => ReactNode;
+  /**
    * Shows a microphone button in the composers, and turns the recorded speech
    * into text.
    */

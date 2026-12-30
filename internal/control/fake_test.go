@@ -55,6 +55,10 @@ func quote(text string) string { body, _ := json.Marshal(text); return string(bo
 // got. "write" asks for permission first, "plan" proposes a plan, "ask" asks
 // a question, "wait" blocks until an interrupt and "die" exits.
 func fakeClaude() {
+	if !slices.Contains(os.Args, "--print") {
+		fakeInterface()
+		return
+	}
 	if _, resume, ok := strings.Cut(strings.Join(os.Args, " "), "--resume lost"); ok {
 		fmt.Fprintln(os.Stderr, "No conversation found with session ID: lost"+resume)
 		os.Exit(1)
@@ -132,6 +136,10 @@ func fakeClaude() {
 }
 
 func fakeCodex() {
+	if !slices.Contains(os.Args, "app-server") {
+		fakeInterface()
+		return
+	}
 	lines := bufio.NewScanner(os.Stdin)
 	lines.Buffer(nil, 1<<24)
 	turn := 0

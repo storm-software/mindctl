@@ -25,23 +25,40 @@ import (
 // routerControl calls the control API of the router that runs on this
 // machine, as the configuration describes it.
 func routerControl(ctx context.Context, command *cobra.Command, settings *viper.Viper, method, path string, body, result any) error {
-	configPath, err := selectedConfigPath(command, settings)
+	// Setting a server up takes as long as its download.
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	response, err := routerRequest(ctx, command, settings, method, path, body)
 	if err != nil {
 		return err
+	}
+	defer response.Body.Close()
+	if result == nil || response.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	return json.NewDecoder(response.Body).Decode(result)
+}
+
+// routerRequest returns the response to a request that the router accepted.
+// The caller closes its body.
+func routerRequest(ctx context.Context, command *cobra.Command, settings *viper.Viper, method, path string, body any) (*http.Response, error) {
+	configPath, err := selectedConfigPath(command, settings)
+	if err != nil {
+		return nil, err
 	}
 	// Only the router needs the secrets that its config names, such as the
 	// encryption key. This environment may lack them or have others.
 	cfg, err := config.Read(configPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	token := os.Getenv(cfg.Management.TokenEnv)
 	if cfg.Management.TokenEnv == "" || token == "" {
-		return errors.New("this command needs the router's management token in the environment; with single sign-on, use the dashboard")
+		return nil, errors.New("this command needs the router's management token in the environment; with single sign-on, use the dashboard")
 	}
 	host, port, err := net.SplitHostPort(cfg.Listen)
 	if err != nil {
-		return fmt.Errorf("read the router's listen address: %w", err)
+		return nil, fmt.Errorf("read the router's listen address: %w", err)
 	}
 	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
 		host = "127.0.0.1"
@@ -50,33 +67,29 @@ func routerControl(ctx context.Context, command *cobra.Command, settings *viper.
 	if body != nil {
 		encoded, err := json.Marshal(body)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		sent = bytes.NewReader(encoded)
 	}
 	request, err := http.NewRequestWithContext(ctx, method, "http://"+net.JoinHostPort(host, port)+"/v8/management/control/"+path, sent)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Content-Type", "application/json")
-	// Setting a server up takes as long as its download.
-	response, err := (&http.Client{Timeout: 15 * time.Minute}).Do(request)
+	response, err := http.DefaultClient.Do(request)
 	if err != nil {
-		return fmt.Errorf("reach the router; is `mindctl serve` running? %w", err)
+		return nil, fmt.Errorf("reach the router; is `mindctl serve` running? %w", err)
 	}
-	defer response.Body.Close()
 	if response.StatusCode >= 300 {
+		defer response.Body.Close()
 		var refusal struct{ Error struct{ Message string } }
 		if json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&refusal) == nil && refusal.Error.Message != "" {
-			return errors.New(refusal.Error.Message)
+			return nil, errors.New(refusal.Error.Message)
 		}
-		return fmt.Errorf("the router answered %s", response.Status)
+		return nil, fmt.Errorf("the router answered %s", response.Status)
 	}
-	if result == nil || response.StatusCode == http.StatusNoContent {
-		return nil
-	}
-	return json.NewDecoder(response.Body).Decode(result)
+	return response, nil
 }
 
 func newRemoteCommand(ctx context.Context, settings *viper.Viper) *cobra.Command {

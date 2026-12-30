@@ -32,6 +32,9 @@ func (m *Manager) Subscribe(threadID string) (*Subscription, error) {
 		}
 		snapshot["items"], snapshot["commands"] = t.itemViews(), orEmpty(t.Commands)
 		snapshot["terminal"] = t.terminalViews()
+		if t.tty != nil {
+			snapshot["tty"] = t.tty.view()
+		}
 	}
 	body, err := json.Marshal(snapshot)
 	if err != nil {

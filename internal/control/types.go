@@ -113,11 +113,13 @@ type Thread struct {
 	// and those the user added.
 	Issues []Issue `json:"issues"`
 
-	Status   string    `json:"status"`
-	Error    string    `json:"error,omitempty"`
-	Turn     int       `json:"turn"`
-	Queue    []Message `json:"queue"`
-	Paused   bool      `json:"paused"`
+	Status string    `json:"status"`
+	Error  string    `json:"error,omitempty"`
+	Turn   int       `json:"turn"`
+	Queue  []Message `json:"queue"`
+	Paused bool      `json:"paused"`
+	// TTY is set while the harness's own interface has the session.
+	TTY      bool      `json:"tty,omitempty"`
 	Requests []Request `json:"requests"`
 	Todos    []Todo    `json:"todos"`
 	Commands []Command `json:"commands"`
@@ -264,6 +266,9 @@ type Harness struct {
 	Permissions []Permission `json:"permissions"`
 	Plan        bool         `json:"plan"`
 	Steer       bool         `json:"steer"`
+	// Interactive reports whether a thread can open in the harness's own
+	// interface.
+	Interactive bool `json:"interactive"`
 	// Accounts reports that a thread can be bound to an account.
 	Accounts bool `json:"accounts"`
 }

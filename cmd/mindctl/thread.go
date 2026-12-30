@@ -242,24 +242,34 @@ func printWorker(out io.Writer, worker control.Worker, reply bool) {
 
 func newThreadCommand(ctx context.Context, settings *viper.Viper) *cobra.Command {
 	var device string
-	terminal := func(command *cobra.Command, method, path string, body, result any) error {
+	// deviceID finds the machine of --device, or nothing for the router's own.
+	deviceID := func(command *cobra.Command) (string, error) {
+		id := ""
 		if device != "" {
 			var listed struct{ Devices []control.DeviceView }
 			if err := routerControl(ctx, command, settings, http.MethodGet, "devices", nil, &listed); err != nil {
-				return err
+				return "", err
 			}
-			id := ""
 			for _, known := range listed.Devices {
 				if known.Relay && (known.ID == device || strings.EqualFold(known.Name, device)) {
 					if id != "" {
-						return fmt.Errorf("several machines are called %q; give the ID from `mindctl remote list`", device)
+						return "", fmt.Errorf("several machines are called %q; give the ID from `mindctl remote list`", device)
 					}
 					id = known.ID
 				}
 			}
 			if id == "" {
-				return fmt.Errorf("no machine is called %q; see `mindctl remote list`", device)
+				return "", fmt.Errorf("no machine is called %q; see `mindctl remote list`", device)
 			}
+		}
+		return id, nil
+	}
+	terminal := func(command *cobra.Command, method, path string, body, result any) error {
+		id, err := deviceID(command)
+		if err != nil {
+			return err
+		}
+		if id != "" {
 			path = "on/" + url.PathEscape(id) + "/" + path
 		}
 		return routerControl(ctx, command, settings, method, path, body, result)
@@ -286,6 +296,8 @@ project of this router or of one of its machines, and follow it.
   mindctl thread list --device build-server
   mindctl thread wait <id>
   mindctl thread send <id> "Also open a pull request"
+  mindctl thread attach <id>   # the agent's own interface, here and in the dashboard
+  mindctl thread create --project app --attach
 
 For an agent that mindctl started: hand parts of the task to workers.
 
@@ -327,20 +339,61 @@ machine, and does not see your branch:
 	}
 
 	var worker control.NewWorker
+	attach := func(command *cobra.Command, id string, interrupt bool) error {
+		if os.Getenv("MINDCTL_AGENT_TOKEN") != "" {
+			return errors.New("an agent cannot attach to a thread; use `mindctl thread send`")
+		}
+		machine, err := deviceID(command)
+		if err != nil {
+			return err
+		}
+		base := ""
+		if machine != "" {
+			base = "on/" + url.PathEscape(machine) + "/"
+		}
+		viewer := &ttyViewer{thread: id, device: machine, out: command.OutOrStdout(), notes: command.ErrOrStderr(),
+			call: func(ctx context.Context, method, path string, body, result any) error {
+				return routerControl(ctx, command, settings, method, base+path, body, result)
+			},
+			stream: func(ctx context.Context, path string) (io.ReadCloser, error) {
+				response, err := routerRequest(ctx, command, settings, http.MethodGet, path, nil)
+				if err != nil {
+					return nil, err
+				}
+				return response.Body, nil
+			}}
+		return viewer.run(ctx, interrupt)
+	}
 	create := &cobra.Command{
 		Use:   "create <prompt>",
 		Short: "Start a worker with a prompt that says all it needs to know",
-		Args:  cobra.ExactArgs(1),
+		Args: func(command *cobra.Command, arguments []string) error {
+			if worker.Attach {
+				return cobra.MaximumNArgs(1)(command, arguments)
+			}
+			return cobra.ExactArgs(1)(command, arguments)
+		},
 		RunE: func(command *cobra.Command, arguments []string) error {
-			worker.Prompt = arguments[0]
+			if worker.Attach {
+				if err := needTerminal(); err != nil {
+					return err // Before there is a thread to show.
+				}
+			}
+			if len(arguments) > 0 {
+				worker.Prompt = arguments[0]
+			}
 			started, err := reach(command).create(worker)
 			if err != nil {
 				return err
 			}
 			printWorker(command.OutOrStdout(), started, false)
+			if worker.Attach {
+				return attach(command, started.ID, false)
+			}
 			return nil
 		},
 	}
+	create.Flags().BoolVar(&worker.Attach, "attach", false, "at a terminal: open it in the agent's own interface; the prompt is optional")
 	create.Flags().StringVar(&worker.Agent, "agent", "", "claude, codex, cursor or opencode (default: this thread's agent)")
 	create.Flags().StringVar(&worker.Model, "model", "", "the worker's model (default: the agent's own choice)")
 	create.Flags().StringVar(&worker.Name, "name", "", "a short title for the worker")
@@ -415,7 +468,26 @@ machine, and does not see your branch:
 		},
 	}
 
+	var interrupt bool
+	attachment := &cobra.Command{
+		Use:   "attach <id>",
+		Short: "Open a thread in the agent's own interface",
+		Long: `Open a thread in the agent's own interface, in this terminal. The dashboard
+shows the same screen, and both can type.
+
+Ctrl+] leaves it open and returns to your shell. Quitting the agent closes it,
+and the thread goes on in the dashboard as before. While it is open, the
+smallest window that shows it sets its size.
+
+If the agent is working, this waits for it. Claude Code and Codex can do this.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(command *cobra.Command, arguments []string) error {
+			return attach(command, arguments[0], interrupt)
+		},
+	}
+	attachment.Flags().BoolVar(&interrupt, "interrupt", false, "stop what the agent is doing instead of waiting for it")
+
 	thread.PersistentFlags().StringVar(&device, "device", "", "the machine's name or ID, for threads on a paired machine")
-	thread.AddCommand(create, list, wait, send)
+	thread.AddCommand(create, list, wait, send, attachment)
 	return thread
 }

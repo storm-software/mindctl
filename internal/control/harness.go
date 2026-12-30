@@ -20,6 +20,11 @@ type harness struct {
 	// cut returns where the harness has to cut its history so that it ends
 	// before items[index], a user message. An empty cut starts afresh.
 	cut func(items []*Item, index int) string
+	// interactive returns the command that continues a session in the
+	// harness's own interface, and the ID of the session it runs in. It is only
+	// set for a harness whose headless sessions and interface share their
+	// history in both directions.
+	interactive func(openOptions) (arguments []string, native string, err error)
 }
 
 // cutAtHead suits harnesses that identify a point by its last message.
@@ -28,6 +33,9 @@ func cutAtHead(items []*Item, index int) string { return items[index].Head }
 // cutAtTurn suits harnesses that identify a point by its last turn.
 func cutAtTurn(items []*Item, index int) string {
 	for index--; index >= 0; index-- {
+		if items[index].NativeTurn == ttyTurn {
+			return "" // The turns since then have no ID to cut at.
+		}
 		if items[index].NativeTurn != "" {
 			return items[index].NativeTurn
 		}
@@ -51,9 +59,11 @@ func defaultHarnesses() []harness {
 	acp := acpPermissions
 	return []harness{
 		{Harness: Harness{ID: "claude", Name: "Claude Code", Permissions: allPermissions, Plan: true, Steer: true, Accounts: true},
-			command: "claude", open: openClaude, probe: probeClaude, cut: cutAtHead},
+			command: "claude", open: openClaude, probe: probeClaude, cut: cutAtHead, interactive: claudeInteractive},
 		{Harness: Harness{ID: "codex", Name: "Codex", Permissions: allPermissions, Plan: true, Steer: true, Accounts: true},
-			command: "codex", open: openCodex, probe: probeCodex, perTurn: true, cut: cutAtTurn},
+			command: "codex", open: openCodex, probe: probeCodex, perTurn: true, cut: cutAtTurn, interactive: codexInteractive},
+		// Cursor's own interface does not see the sessions that ACP starts, nor
+		// the other way round. OpenCode's was not checked.
 		// Cursor refuses a folder that nobody trusted in its terminal. Adding the
 		// project was that decision; commands and edits still ask.
 		{Harness: Harness{ID: "cursor", Name: "Cursor", Permissions: acp, Plan: true},
@@ -85,6 +95,7 @@ func (m *Manager) Harnesses(refresh bool) []Harness {
 	for index, kind := range m.kinds {
 		found[index] = kind.Harness
 		found[index].Models = []Model{}
+		found[index].Interactive = kind.interactive != nil && ttySupported
 		// An agent on another machine has no command here.
 		if _, err := exec.LookPath(kind.command); err != nil && kind.command != "" {
 			continue

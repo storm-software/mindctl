@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 var claudeModes = map[Permission]string{
@@ -43,12 +45,46 @@ type claudePermission struct {
 }
 
 func claudeArguments(options openOptions) []string {
+	arguments := append([]string{"claude", "--print", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
+		"--include-partial-messages", "--permission-prompt-tool", "stdio"}, claudeSettings(options)...)
+	if options.Resume != "" {
+		arguments = append(arguments, "--resume", options.Resume)
+		if options.ResumeAt != "" {
+			arguments = append(arguments, "--resume-session-at", options.ResumeAt)
+		}
+		if options.Fork {
+			arguments = append(arguments, "--fork-session")
+		}
+	}
+	return arguments
+}
+
+// claudeInteractive names new sessions itself, because the interface does not
+// say which one it is in.
+func claudeInteractive(options openOptions) ([]string, string, error) {
+	if options.ResumeAt != "" { // Only works with --print.
+		return nil, "", errTTYHistory
+	}
+	arguments, native := append([]string{"claude"}, claudeSettings(options)...), options.Resume
+	if options.Resume != "" {
+		arguments = append(arguments, "--resume", options.Resume)
+	}
+	if options.Fork && options.Resume != "" {
+		arguments = append(arguments, "--fork-session")
+	}
+	if options.Fork || options.Resume == "" {
+		native = uuid.NewString()
+		arguments = append(arguments, "--session-id", native)
+	}
+	return arguments, native, nil
+}
+
+func claudeSettings(options openOptions) []string {
 	mode := claudeModes[options.Permission]
 	if options.Plan {
 		mode = "plan"
 	}
-	arguments := []string{"claude", "--print", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
-		"--include-partial-messages", "--permission-prompt-tool", "stdio", "--permission-mode", mode}
+	arguments := []string{"--permission-mode", mode}
 	if options.Permission == FullAccess {
 		arguments = append(arguments, "--allow-dangerously-skip-permissions")
 	}
@@ -60,15 +96,6 @@ func claudeArguments(options openOptions) []string {
 	}
 	if options.Pin != "" {
 		arguments = append(arguments, "--settings", claudePin(options.Pin))
-	}
-	if options.Resume != "" {
-		arguments = append(arguments, "--resume", options.Resume)
-		if options.ResumeAt != "" {
-			arguments = append(arguments, "--resume-session-at", options.ResumeAt)
-		}
-		if options.Fork {
-			arguments = append(arguments, "--fork-session")
-		}
 	}
 	return arguments
 }
