@@ -51,6 +51,10 @@ func (m *Management) serveControl(w http.ResponseWriter, r *http.Request, parts 
 		a2a.Handler(m.Control.A2A("", a2aURL(r))).ServeHTTP(w, r)
 		return
 	}
+	if len(parts) == 1 && parts[0] == agentRoute && relayed(r) {
+		m.serveRemoteAgent(w, r)
+		return
+	}
 	var result any
 	var err error
 	switch r.Method {

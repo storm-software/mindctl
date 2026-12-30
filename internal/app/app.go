@@ -441,6 +441,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 			mux.Handle(control.PinPath+"{token}/", reader.pinned(a.control, mux))
 			mux.Handle("/v8/relay/", api.Relay(a.control))
 			mux.Handle("/v8/agent/a2a", api.Agent(a.control))
+			mux.Handle("/v8/agent/on/{device}/a2a", management.AgentOn())
 			if cfg.Management.Control.A2A.Enabled {
 				mux.Handle("GET "+a2a.CardPath, api.AgentCard(a.control))
 			}
@@ -695,7 +696,7 @@ func newControl(store *sqlite.DB, cfg config.Config, getenv func(string) (string
 	for _, harness := range cfg.Management.Control.Harnesses {
 		if harness.A2A != "" {
 			token, _ := getenv(harness.TokenEnv)
-			remotes = append(remotes, control.A2AAgent{ID: harness.ID, Name: harness.Name, Card: harness.A2A, Token: token})
+			remotes = append(remotes, control.A2AAgent{ID: harness.ID, Name: harness.Name, Card: harness.A2A, Token: token, Project: harness.Project})
 			secrets = append(secrets, harness.TokenEnv)
 			continue
 		}

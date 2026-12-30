@@ -1074,11 +1074,15 @@ func TestValidateManagementControlA2A(t *testing.T) {
 	if got := refusal(ControlConfig{A2A: A2AConfig{Enabled: true}}); !strings.Contains(got, "a2a requires control") {
 		t.Errorf("a2a without control: %s", got)
 	}
+	if got := refusal(ControlConfig{Enabled: true, A2A: A2AConfig{Devices: true}}); !strings.Contains(got, "devices requires a2a") {
+		t.Errorf("devices without a2a: %s", got)
+	}
 	for want, harness := range map[string]HarnessConfig{
 		"either a command or a2a":      {ID: "x"},
 		"needs an id of its own":       {ID: "x", Command: "x", A2A: "https://x.test/card"},
 		"URL of an agent card":         {ID: "x", A2A: "x.test"},
 		"token_env is for a2a only":    {ID: "x", Command: "x", TokenEnv: "MISSING"},
+		"project is for a2a only":      {ID: "x", Command: "x", Project: "app"},
 		"missing environment variable": {ID: "x", A2A: "https://x.test/card", TokenEnv: "MISSING"},
 	} {
 		if got := refusal(ControlConfig{Harnesses: []HarnessConfig{harness}}); !strings.Contains(got, want) {

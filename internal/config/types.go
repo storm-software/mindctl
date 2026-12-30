@@ -381,6 +381,9 @@ type ControlConfig struct {
 // off by default because it is another way to run commands here.
 type A2AConfig struct {
 	Enabled bool `yaml:"enabled"`
+	// Devices lets those agents also start, read and message threads on the
+	// machines that are paired with this one.
+	Devices bool `yaml:"devices"`
 }
 
 // HarnessConfig is an agent that harness control starts as a command, or an
@@ -395,6 +398,8 @@ type HarnessConfig struct {
 	// names the variable with the bearer token for that agent, if it wants one.
 	A2A      string `yaml:"a2a"`
 	TokenEnv string `yaml:"token_env"`
+	// Project is where that agent works, if it is a mindctl with several.
+	Project string `yaml:"project"`
 }
 
 // OIDCConfig signs dashboard users in with an external OpenID Connect issuer
@@ -860,6 +865,9 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 			}
 			requireEnv("management control harness "+harness.ID, harness.TokenEnv)
 		}
+		if harness.Project != "" && harness.A2A == "" {
+			errs = append(errs, fmt.Errorf("management control harness %q: project is for a2a only", harness.ID))
+		}
 		harnessIDs[harness.ID] = true
 	}
 	if cfg.Management.Control.UsageMaxAge < 0 {
@@ -881,6 +889,9 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 	}
 	if cfg.Management.Control.A2A.Enabled && !cfg.Management.Control.Enabled {
 		errs = append(errs, errors.New("management control a2a requires control to be enabled"))
+	}
+	if cfg.Management.Control.A2A.Devices && !cfg.Management.Control.A2A.Enabled {
+		errs = append(errs, errors.New("management control a2a devices requires a2a to be enabled"))
 	}
 	if cfg.Management.Control.Enabled && !cfg.Management.Enabled {
 		errs = append(errs, errors.New("management control requires management to be enabled"))

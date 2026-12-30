@@ -51,12 +51,41 @@ type agentView struct {
 	// management access.
 	caller string
 	url    string
+	// from is the caller if its thread is on another machine.
+	from *RemoteAgent
 }
 
 // A2A returns this machine as an A2A agent. The caller is the thread whose
 // agent calls, or empty for someone with management access. The agent card
 // says that the agent is at url.
-func (m *Manager) A2A(caller, url string) a2a.Agent { return agentView{m, caller, url} }
+func (m *Manager) A2A(caller, url string) a2a.Agent {
+	return agentView{m: m, caller: caller, url: url}
+}
+
+// A2AFrom returns this machine as an A2A agent for an agent on the router
+// that it joined. That router decides whether its agents reach this machine,
+// and then they reach every thread.
+func (m *Manager) A2AFrom(from RemoteAgent, url string) (a2a.Agent, error) {
+	if from.Thread == "" { // An empty caller would have management access.
+		return nil, fail("the router did not say which thread calls")
+	}
+	return agentView{m: m, caller: from.Thread, url: url, from: &from}, nil
+}
+
+// sender describes the agent that calls, or is nil if its thread is gone. The
+// caller holds mu.
+func (a agentView) sender() *RemoteAgent {
+	if a.from != nil {
+		return a.from
+	}
+	if t := a.m.threads[a.caller]; t != nil {
+		return &RemoteAgent{Thread: t.ID, Title: t.Title, Agent: t.Harness, Permission: t.Permission}
+	}
+	return nil
+}
+
+// everywhere reports whether the caller may see every thread.
+func (a agentView) everywhere() bool { return a.caller == "" || a.m.wide || a.from != nil }
 
 // A task's ID names its thread and the message that started the turn. The
 // message alone would not do: a fork has the messages of its source.
@@ -64,7 +93,7 @@ func taskID(threadID, messageID string) string { return threadID + "." + message
 
 // reaches reports whether the caller may see a thread. The caller holds mu.
 func (a agentView) reaches(t *thread) bool {
-	return a.caller == "" || a.m.wide || t.Parent == a.caller
+	return a.everywhere() || t.Parent == a.caller
 }
 
 // thread finds a thread that the caller may see, with its items loaded. The
@@ -74,7 +103,7 @@ func (a agentView) thread(id string) (*thread, error) {
 	switch {
 	case t != nil && a.reaches(t):
 		return t, a.m.loadItems(t)
-	case a.caller != "" && !a.m.wide:
+	case !a.everywhere():
 		return nil, errNoWorker
 	}
 	return nil, errNoThread
@@ -704,18 +733,21 @@ func (a agentView) start(request a2a.SendMessageRequest, message Message) (a2a.T
 	if given != nil && json.Unmarshal(given, &options) != nil {
 		return a2a.Task{}, a2a.ErrInvalidParams.With("metadata." + metadataKey + " is not valid")
 	}
-	options.Prompt, options.Files = message.Text, message.Files
+	options.Prompt, options.Files, options.From = message.Text, message.Files, a.from
 	m := a.m
-	if a.caller == "" && options.Project == "" {
+	if (a.caller == "" || a.from != nil) && options.Project == "" {
+		names := []string{}
 		m.mu.Lock()
-		for id := range m.projects {
+		for id, project := range m.projects {
+			names = append(names, project.Name)
 			if len(m.projects) == 1 { // There is no other to mean.
 				options.Project = id
 			}
 		}
 		m.mu.Unlock()
 		if options.Project == "" {
-			return rejected("", fail("name the project in metadata."+metadataKey+".project; the extended agent card lists them"))
+			slices.Sort(names)
+			return rejected("", fail("name the project in metadata."+metadataKey+".project, or with --project; this machine has "+firstNonEmpty(strings.Join(names, ", "), "none")))
 		}
 	}
 	worker, err := m.StartWorker(a.caller, options)
@@ -779,7 +811,7 @@ func (a agentView) admit(t *thread, what string) error {
 	m := a.m
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	sender := m.threads[a.caller]
+	sender := a.sender()
 	if sender == nil || m.threads[t.ID] != t {
 		return errNoThread
 	}
@@ -790,7 +822,7 @@ func (a agentView) admit(t *thread, what string) error {
 		return fail(fmt.Sprintf("this thread got %d messages from agents within an hour; try again later", maxReceived))
 	}
 	m.received[t.ID] = append(recent, now)
-	m.addItem(t, Item{Kind: "notice", Status: itemDone, Text: fmt.Sprintf("%s the agent of the thread %q (%s).", what, sender.Title, sender.ID)})
+	m.addItem(t, Item{Kind: "notice", Status: itemDone, Text: what + " " + sender.describe() + "."})
 	return nil
 }
 
@@ -801,7 +833,7 @@ func (a agentView) answer(t *thread, started string, message Message, data json.
 	m.mu.Lock()
 	question := slices.IndexFunc(t.Requests, func(request Request) bool { return request.Kind == "question" })
 	allowed := a.started(started)
-	if caller := m.threads[a.caller]; a.caller != "" {
+	if caller := a.sender(); a.caller != "" {
 		// An agent cannot allow what it would have to ask for itself.
 		allowed = allowed && caller != nil && caller.Permission == FullAccess
 	}

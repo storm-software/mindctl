@@ -1,6 +1,7 @@
 package control
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -330,15 +331,105 @@ func TestAgentsOverA2A(t *testing.T) {
 	}
 }
 
+// An agent on the router that this machine joined has no thread here, and the
+// same limits as one that has.
+func TestRemoteAgentOverA2A(t *testing.T) {
+	fakeOnPath(t)
+	m := a2aManager(t, Options{}) // The router decides, and not this machine.
+	ctx := t.Context()
+	theirs := newThread(t, m, testRepository(t), Settings{Harness: "claude", Permission: FullAccess})
+	as := func(from RemoteAgent) *a2a.Client {
+		agent, err := m.A2AFrom(from, "http://hub.test/agent")
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := httptest.NewServer(a2a.Handler(agent))
+		t.Cleanup(func() { m.EndSubscriptions(); server.CloseClientConnections(); server.Close() })
+		return a2a.NewClient(server.URL, "")
+	}
+	if _, err := m.A2AFrom(RemoteAgent{}, ""); err == nil {
+		t.Fatal("an unknown agent got in, as the user")
+	}
+	from := RemoteAgent{Thread: "FAR", Title: "Far", Agent: "claude", Permission: AutoEdit, Machine: "hub"}
+	client := as(from)
+
+	// What it starts has its permission, whatever it asks for.
+	start := toThread("", "", a2a.TextPart("write"))
+	start.Metadata = a2a.Metadata{"mindctl": json.RawMessage(`{"name":"helper","permission":"full","From":null}`)}
+	worker := tell(t, client, a2a.StateInputRequired, start)
+	view, items := eventually(t, m, worker.ContextID, "an approval", waiting)
+	if view.Parent != "FAR" || view.Permission != AutoEdit || view.Title != "helper" || !view.Worktree {
+		t.Fatalf("the worker: %+v", view)
+	}
+	if items[0].Kind != "notice" || !strings.Contains(items[0].Text, `"Far" (FAR) on hub`) {
+		t.Fatalf("the transcript does not say who started it: %+v", items[0])
+	}
+	m.mu.Lock()
+	environ := m.threadEnv(m.threads[worker.ContextID])
+	m.mu.Unlock()
+	if slices.ContainsFunc(environ, func(value string) bool { return strings.HasPrefix(value, "MINDCTL_AGENT_TOKEN=") }) {
+		t.Fatal("a worker can start workers")
+	}
+	approval := toThread("", worker.ID, a2a.DataPart(Answer{RequestID: view.Requests[0].ID, Decision: Accept}))
+	if _, err := client.SendMessage(ctx, approval); !errors.Is(err, a2a.ErrUnsupportedOperation) {
+		t.Fatalf("approved what it would have to ask for: %v", err)
+	}
+	from.Permission = FullAccess
+	tell(t, as(from), a2a.StateCompleted, approval)
+
+	// It reaches every thread, as itself and with a turn of its own.
+	told := tell(t, client, a2a.StateCompleted, toThread(theirs.ID, "", a2a.TextPart("hello")))
+	_, items = eventually(t, m, theirs.ID, "the turn", turns(1))
+	at := slices.IndexFunc(items, func(item Item) bool { return theirs.ID+"."+item.ID == told.ID })
+	if at < 1 || items[at-1].Kind != "notice" || !strings.Contains(items[at-1].Text, "on hub") || items[at].Steered {
+		t.Fatalf("the transcript: %+v", items)
+	}
+	send(t, m, theirs.ID, "wait")
+	_, items = eventually(t, m, theirs.ID, "the wait", func(_ Thread, items []Item) bool { return last(items, "assistant").Text == "waiting" })
+	if _, err := client.CancelTask(ctx, taskID(theirs.ID, last(items, "user").ID)); !errors.Is(err, a2a.ErrUnsupportedOperation) {
+		t.Fatalf("canceled what the user started: %v", err)
+	}
+	if err := m.Interrupt(theirs.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, m, theirs.ID, "the stop", turns(2))
+	m.mu.Lock()
+	m.received[theirs.ID] = slices.Repeat([]time.Time{time.Now()}, maxReceived)
+	m.mu.Unlock()
+	tell(t, client, a2a.StateRejected, toThread(theirs.ID, "", a2a.TextPart("again")))
+
+	// It has as many workers as an agent here, and must name one of several projects.
+	if _, err := m.AddProject(testRepository(t), "second"); err != nil {
+		t.Fatal(err)
+	}
+	refused := tell(t, client, a2a.StateRejected, toThread("", "", a2a.TextPart("where?")))
+	if text := *refused.Status.Message.Parts[0].Text; !strings.Contains(text, "--project") || !strings.Contains(text, "second") {
+		t.Fatalf("the projects: %s", text)
+	}
+	m.mu.Lock()
+	for range maxWorkers {
+		busy := &thread{loaded: true, byID: map[string]*Item{}, Thread: Thread{ID: rand.Text(), Parent: "FAR", Status: StatusRunning}}
+		m.threads[busy.ID] = busy
+	}
+	m.mu.Unlock()
+	start.Metadata = a2a.Metadata{"mindctl": json.RawMessage(`{"project":"second"}`)}
+	refused = tell(t, client, a2a.StateRejected, start)
+	if text := *refused.Status.Message.Parts[0].Text; !strings.Contains(text, "too many workers") {
+		t.Fatalf("the ninth worker: %s", text)
+	}
+}
+
 // A thread here is a thread of another mindctl there.
 func TestA2AHarness(t *testing.T) {
 	fakeOnPath(t)
 	far := a2aManager(t, Options{})
-	if _, err := far.AddProject(testRepository(t), "far"); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"far", "other"} {
+		if _, err := far.AddProject(testRepository(t), name); err != nil {
+			t.Fatal(err)
+		}
 	}
 	_, card := a2aClient(t, far, "")
-	near := a2aManager(t, Options{Remotes: []A2AAgent{{ID: "far", Name: "Far", Card: card}, {ID: "gone", Card: "http://127.0.0.1:1/card"}}})
+	near := a2aManager(t, Options{Remotes: []A2AAgent{{ID: "far", Name: "Far", Card: card, Project: "far"}, {ID: "gone", Card: "http://127.0.0.1:1/card"}}})
 	for _, kind := range near.Harnesses(false) {
 		if kind.ID == "far" && (!kind.Installed || kind.Error != "") || kind.ID == "gone" && kind.Error == "" {
 			t.Fatalf("harness: %+v", kind)

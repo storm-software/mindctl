@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -26,6 +27,66 @@ func Agent(manager *control.Manager) http.Handler {
 		}
 		a2a.Handler(manager.A2A(caller, scheme(r)+"://"+r.Host+r.URL.Path)).ServeHTTP(w, r)
 	})
+}
+
+// agentHeader says which agent calls when a router passes a call on to a
+// machine that is paired with it.
+const agentHeader = "X-Mindctl-Agent"
+
+var errDevicesOff = &control.Error{Message: "agents reach no other machine; the user can allow it with management.control.a2a.devices"}
+
+// AgentOn serves `mindctl thread --device` to the agents that mindctl
+// started: it passes their A2A calls on to a paired machine.
+func (m *Management) AgentOn() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		caller, ok := m.Control.AgentThread(token)
+		if !ok {
+			WriteError(w, ErrUnauthorized)
+			return
+		}
+		if !m.Config.Management.Control.A2A.Devices {
+			WriteError(w, errDevicesOff)
+			return
+		}
+		device, err := m.Control.FindDevice(r.PathValue("device"))
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		agent, err := m.Control.AgentHere(caller)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		about, err := json.Marshal(agent)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		r.Header.Set(agentHeader, url.QueryEscape(string(about))) // A title may have any character.
+		m.forward(w, r, device, []string{agentRoute})
+	})
+}
+
+// agentRoute is where a machine serves the agents of the router it joined. It
+// is not the route for management access, so that a machine with an older
+// mindctl refuses an agent, and does not take it for the user.
+const agentRoute = "agent"
+
+// serveRemoteAgent answers an agent on the router that this machine joined.
+func (m *Management) serveRemoteAgent(w http.ResponseWriter, r *http.Request) {
+	var from control.RemoteAgent
+	about, err := url.QueryUnescape(r.Header.Get(agentHeader))
+	if err != nil || json.Unmarshal([]byte(about), &from) != nil {
+		from = control.RemoteAgent{} // It is refused.
+	}
+	agent, err := m.Control.A2AFrom(from, scheme(r)+"://"+r.Host+r.URL.Path)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	a2a.Handler(agent).ServeHTTP(w, r)
 }
 
 // AgentCard serves the public agent card. It says where the agent is and how

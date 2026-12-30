@@ -1018,10 +1018,21 @@ default, because it is another way to run commands here.
   on where you rely on a supervised agent staying supervised. An agent can
   approve only what it started itself, and only with full access of its own. A
   thread takes up to 30 messages from agents in an hour.
+- _Agents and paired machines._ With `management.control.a2a.devices` on the
+  router as well, its agents also start, read and message threads on the
+  machines that are paired with it, with `--device`:
+  `mindctl thread create --device build-box --project app "…"`. A worker there
+  has at most the permission of the agent that started it, and works in a
+  project of that machine, not on the agent's branch. The paired machine needs no
+  setting of its own, but a version of mindctl that has this. **The agents then
+  reach every thread on every paired machine**, with the warning above. It goes
+  one way: the agents of a paired machine do not reach the router or its other
+  machines.
 - _An agent elsewhere_ can be used like the installed ones. Add the URL of its
   agent card as `a2a` under `management.control.harnesses`, and name the variable
   with its bearer token in `token_env`. This works without `a2a.enabled`. Such an
-  agent works where it runs: it does not see the project's folder.
+  agent works where it runs: it does not see the project's folder. If it is a
+  mindctl with several projects, name one in `project`.
 
 **Notifications.** **Notify me** lets the dashboard tell you when a thread
 finishes or needs an answer while you look at another tab.

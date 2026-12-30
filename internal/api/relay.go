@@ -69,10 +69,15 @@ func (m *Management) forward(w http.ResponseWriter, r *http.Request, device stri
 			for _, name := range []string{"Set-Cookie", "Clear-Site-Data", "Location"} {
 				response.Header.Del(name)
 			}
+			if parts[0] == agentRoute && response.StatusCode == http.StatusNotFound {
+				return &control.Error{Message: "that machine does not take calls from agents; update mindctl there"}
+			}
 			return nil
 		},
-		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
-			WriteError(w, &control.Error{Message: "the machine did not answer; check that mindctl still runs there"})
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			refused := &control.Error{Message: "the machine did not answer; check that mindctl still runs there"}
+			_ = errors.As(err, &refused)
+			WriteError(w, refused)
 		},
 	}
 	proxy.ServeHTTP(w, r)
