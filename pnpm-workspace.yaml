@@ -4,30 +4,30 @@ packages:
   - packages/*
   - docs/*
 catalog:
-  "@cyclone-ui/cli": ^0.6.172
-  "@cyclone-ui/helpers": ^0.3.182
-  "@cyclone-ui/shiki": ^0.0.169
-  "@cyclone-ui/state": ^0.0.184
-  "@cyclone-ui/tokens": ^0.3.168
-  "@cyclone-ui/vite": ^0.0.150
-  "@file-viewer/pptx": 3.3.6
-  "@file-viewer/react": 3.3.6
-  "@file-viewer/renderer-pptx": 3.3.6
-  "@file-viewer/renderer-spreadsheet": 3.3.6
-  "@file-viewer/renderer-word": 3.3.6
+  "@cyclone-ui/cli": ^0.6.178
+  "@cyclone-ui/helpers": ^0.3.188
+  "@cyclone-ui/shiki": ^0.0.175
+  "@cyclone-ui/state": ^0.0.190
+  "@cyclone-ui/tokens": ^0.3.174
+  "@cyclone-ui/vite": ^0.0.156
+  "@file-viewer/pptx": 3.4.5
+  "@file-viewer/react": 3.4.5
+  "@file-viewer/renderer-pptx": 3.4.5
+  "@file-viewer/renderer-spreadsheet": 3.4.5
+  "@file-viewer/renderer-word": 3.4.5
   "@ls-lint/ls-lint": ^2.3.2
   "@maskito/core": ^3.11.1
   "@maskito/kit": ^3.11.1
-  "@number-flow/react": ^0.4.4
-  "@nx/devkit": 23.3.0
-  "@nx/docker": 23.3.0
-  "@nx/eslint-plugin": 23.3.0
-  "@nx/js": 23.3.0
-  "@nx/plugin": 23.3.0
-  "@nx/vite": 23.3.0
-  "@nx/vitest": 23.3.0
-  "@nx/workspace": 23.3.0
-  "@playwright/test": 1.64.1
+  "@number-flow/react": ^0.6.2
+  "@nx/devkit": 23.3.3
+  "@nx/docker": 23.3.3
+  "@nx/eslint-plugin": 23.3.3
+  "@nx/js": 23.3.3
+  "@nx/plugin": 23.3.3
+  "@nx/vite": 23.3.3
+  "@nx/vitest": 23.3.3
+  "@nx/workspace": 23.3.3
+  "@playwright/test": 1.66.1
   "@powerlines/nx": ^0.13.260
   "@powerlines/tsconfig": ^0.4.263
   "@powerlines/tsdoc": ^0.2.211
@@ -45,60 +45,60 @@ catalog:
   "@storm-software/tsconfig": ^0.48.229
   "@storm-software/untyped": ^0.24.305
   "@storm-software/workspace-tools": ^1.297.35
-  "@stryke/date": ^0.0.30
-  "@stryke/hooks": ^0.4.135
-  "@stryke/string-format": ^0.17.60
-  "@stryke/type-checks": ^0.6.51
-  "@stryke/types": ^0.12.46
-  "@swc-node/register": ^1.11.1
-  "@swc/core": ^1.15.41
-  "@swc/helpers": ^0.5.23
-  "@tamagui/accordion": 3.3.2
-  "@tamagui/adapt": 3.3.2
-  "@tamagui/animate-presence": 3.3.2
-  "@tamagui/avatar": 3.3.2
-  "@tamagui/checkbox": 3.3.2
-  "@tamagui/checkbox-headless": 3.3.2
-  "@tamagui/collapsible": 3.3.2
-  "@tamagui/constants": 3.3.2
-  "@tamagui/core": 3.3.2
-  "@tamagui/create-context": 3.3.2
-  "@tamagui/dialog": 3.3.2
-  "@tamagui/dismissable": 3.3.2
-  "@tamagui/floating": 3.3.2
-  "@tamagui/focusable": 3.3.2
-  "@tamagui/font-size": 3.3.2
-  "@tamagui/get-font-sized": 3.3.2
-  "@tamagui/get-token": 3.3.2
-  "@tamagui/group": 3.3.2
-  "@tamagui/helpers": 3.3.2
-  "@tamagui/helpers-icon": 3.3.2
-  "@tamagui/helpers-tamagui": 3.3.2
-  "@tamagui/image": 3.3.2
-  "@tamagui/label": 3.3.2
-  "@tamagui/linear-gradient": 3.3.2
-  "@tamagui/popover": 3.3.2
-  "@tamagui/popper": 3.3.2
-  "@tamagui/progress": 3.3.2
-  "@tamagui/react-native-types": 3.3.2
-  "@tamagui/scroll-view": 3.3.2
-  "@tamagui/slider": 3.3.2
-  "@tamagui/stacks": 3.3.2
-  "@tamagui/switch": 3.3.2
-  "@tamagui/switch-headless": 3.3.2
-  "@tamagui/tabs": 3.3.2
-  "@tamagui/text": 3.3.2
-  "@tamagui/tooltip": 3.3.2
-  "@tamagui/use-controllable-state": 3.3.2
-  "@tamagui/web": 3.3.2
+  "@stryke/date": ^0.0.32
+  "@stryke/hooks": ^0.4.137
+  "@stryke/string-format": ^0.17.62
+  "@stryke/type-checks": ^0.6.53
+  "@stryke/types": ^0.12.48
+  "@swc-node/register": ^1.12.1
+  "@swc/core": ^1.16.32
+  "@swc/helpers": ^0.5.24
+  "@tamagui/accordion": 3.3.3
+  "@tamagui/adapt": 3.3.3
+  "@tamagui/animate-presence": 3.3.3
+  "@tamagui/avatar": 3.3.3
+  "@tamagui/checkbox": 3.3.3
+  "@tamagui/checkbox-headless": 3.3.3
+  "@tamagui/collapsible": 3.3.3
+  "@tamagui/constants": 3.3.3
+  "@tamagui/core": 3.3.3
+  "@tamagui/create-context": 3.3.3
+  "@tamagui/dialog": 3.3.3
+  "@tamagui/dismissable": 3.3.3
+  "@tamagui/floating": 3.3.3
+  "@tamagui/focusable": 3.3.3
+  "@tamagui/font-size": 3.3.3
+  "@tamagui/get-font-sized": 3.3.3
+  "@tamagui/get-token": 3.3.3
+  "@tamagui/group": 3.3.3
+  "@tamagui/helpers": 3.3.3
+  "@tamagui/helpers-icon": 3.3.3
+  "@tamagui/helpers-tamagui": 3.3.3
+  "@tamagui/image": 3.3.3
+  "@tamagui/label": 3.3.3
+  "@tamagui/linear-gradient": 3.3.3
+  "@tamagui/popover": 3.3.3
+  "@tamagui/popper": 3.3.3
+  "@tamagui/progress": 3.3.3
+  "@tamagui/react-native-types": 3.3.3
+  "@tamagui/scroll-view": 3.3.3
+  "@tamagui/slider": 3.3.3
+  "@tamagui/stacks": 3.3.3
+  "@tamagui/switch": 3.3.3
+  "@tamagui/switch-headless": 3.3.3
+  "@tamagui/tabs": 3.3.3
+  "@tamagui/text": 3.3.3
+  "@tamagui/tooltip": 3.3.3
+  "@tamagui/use-controllable-state": 3.3.3
+  "@tamagui/web": 3.3.3
   "@taplo/cli": ^0.7.0
   "@types/node": ^25.9.13
   "@types/react": ^19.3.4
   "@types/react-dom": ^19.3.0
-  "@typescript/native-preview": 7.0.0-dev.20251218.3
+  "@typescript/native-preview": 7.0.0-dev.20260707.2
   "@vitejs/plugin-react": ^6.4.0
   copyfiles: ^2.4.1
-  esbuild: ^0.27.7
+  esbuild: ^0.28.2
   eslint: ^10.17.0
   expo-document-picker: ^11.10.1
   expo-image-picker: ^15.1.0
@@ -108,23 +108,23 @@ catalog:
   marked: ^15.0.12
   motion: ^11.18.2
   nx: 23.3.0
-  pdfjs-dist: 4.8.69
+  pdfjs-dist: 4.10.38
   prettier: ^3.10.3
   react: ^19.3.1
   react-dom: ^19.3.1
   react-dropzone: ^14.4.1
   react-native: ^0.87.1
   react-native-svg: ^15.16.2
-  react-native-web: 0.19.12
+  react-native-web: 0.22.0
   react-pdf: ^9.2.1
-  recharts: 3.8.0
-  rimraf: ^6.1.6
-  sherif: ^1.0.0
-  shiki: ^4.8.2
-  tsdown: ^0.22.14
+  recharts: 3.11.3
+  rimraf: ^6.1.7
+  sherif: ^1.13.0
+  shiki: ^4.8.3
+  tsdown: ^0.23.13
   typescript: ^6.0.3
   varlock: ^1.26.0
-  verdaccio: 6.0.5
+  verdaccio: 6.11.6
   vite: ^8.4.6
   vitest: ~4.1.12
   zx: ^8.8.5
@@ -134,22 +134,22 @@ overrides:
   "@mindctl/tools-config": workspace:*
   "@mindctl/tools-scripts": workspace:*
   "@mindctl/tools-cspell": workspace:*
-  cookie: ">=0.7.0"
-  debug: ">=4.4.0"
-  follow-redirects: ">=1.15.9"
-  got: ">=14.4.5"
+  cookie: ">=0.7.2"
+  debug: ">=4.4.3"
+  follow-redirects: ">=1.16.3"
+  got: ">=14.6.6"
   ip: ">=2.0.1"
   loader-utils: ">=3.3.1"
-  markdown-it: ">=14.1.0"
+  markdown-it: ">=14.5.0"
   micromatch: ">=4.0.8"
   node-fetch: ">=3.3.2"
   nth-check: ">=2.1.1"
-  parse-path: ">=7.0.0"
+  parse-path: ">=7.1.2"
   parse-url: ">=9.2.0"
-  path-to-regexp: ">=0.1.12"
-  postcss: ">=8.5.1"
-  shell-quote: ">=1.8.2"
-  simple-git: ">=3.27.0"
+  path-to-regexp: ">=0.2.5"
+  postcss: ">=8.5.35"
+  shell-quote: ">=1.12.1"
+  simple-git: ">=3.36.0"
 shamefullyHoist: true
 engineStrict: true
 fetchTimeout: 240000
