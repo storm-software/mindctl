@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.97](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.97) (12/30/2026)
+
+### Features
+
+- **mindctl:** Pair machines over a Cloudflare Mesh IP ([08c655c](https://github.com/storm-software/mindctl/commit/08c655c))
+
 ## [0.1.96](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.96) (12/30/2026)
 
 ### Features
