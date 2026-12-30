@@ -236,7 +236,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - uses: actions/setup-go@v6
         with:
@@ -248,7 +248,7 @@ jobs:
       - run: pnpm nx run web:e2e
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.15.3"
       - uses: astral-sh/setup-uv@v5
       - run: uv run --locked --project sidecar/laya pytest -q
       - uses: goreleaser/goreleaser-action@v6
@@ -318,7 +318,7 @@ jobs:
       - run: go test ./...
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.15.3"
       - uses: astral-sh/setup-uv@v5
       - run: uv run --locked --project sidecar/laya pytest -q
       - id: build
@@ -326,7 +326,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       - uses: goreleaser/goreleaser-action@v6
@@ -338,7 +338,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@v6
         with:
-          node-version: "24"
+          node-version: "24.24.0"
           registry-url: "https://registry.npmjs.org"
           package-manager-cache: false
       - name: Stage npm package

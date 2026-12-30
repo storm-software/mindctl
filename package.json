@@ -25,8 +25,8 @@
   "private": true,
   "packageManager": "pnpm@11.29.1",
   "engines": {
-    "node": ">=26.3.0",
-    "pnpm": ">=11.28.12"
+    "node": ">=26.15.1",
+    "pnpm": ">=11.29.1"
   },
   "keywords": ["ai-agents", "llm", "ai-router", "storm-software"],
   "scripts": {
