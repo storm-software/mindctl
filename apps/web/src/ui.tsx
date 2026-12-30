@@ -222,6 +222,7 @@ export function TextForm({
   action,
   disabled,
   multiline,
+  inline,
   onSubmit
 }: {
   label: string;
@@ -230,6 +231,8 @@ export function TextForm({
   action: string;
   disabled?: boolean;
   multiline?: boolean;
+  /** Puts the label and the button inside a single-line field. */
+  inline?: boolean;
   /** A rejection keeps the text and shows under the field. */
   onSubmit: (text: string) => Promise<unknown>;
 }) {
@@ -248,27 +251,36 @@ export function TextForm({
       <XStack gap="$2xl" alignItems="flex-end">
         <YStack flex={1} minWidth={0}>
           <Field name="text" required>
-            <Field.Label variant="above">{label}</Field.Label>
+            <Field.Label variant={inline ? "floating" : "above"}>
+              {label}
+            </Field.Label>
             {multiline ? (
               <TextArea rows={6} placeholder={placeholder} />
             ) : (
               <Input>
                 <Input.TextBox>
                   <Input.TextBox.Value placeholder={placeholder} />
+                  {inline && (
+                    <Field.Button type="submit" flexGrow={0}>
+                      {action}
+                    </Field.Button>
+                  )}
                 </Input.TextBox>
               </Input>
             )}
           </Field>
         </YStack>
-        <Button
-          type="submit"
-          variant="outlined"
-          size="sm"
-          flexGrow={0}
-          flexShrink={0}
-          disabled={disabled}>
-          <Button.Text>{action}</Button.Text>
-        </Button>
+        {!inline && (
+          <Button
+            type="submit"
+            variant="outlined"
+            size="sm"
+            flexGrow={0}
+            flexShrink={0}
+            disabled={disabled}>
+            <Button.Text>{action}</Button.Text>
+          </Button>
+        )}
       </XStack>
     </Form>
   );
