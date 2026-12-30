@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.98](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.98) (12/30/2026)
+
+### Features
+
+- **mindctl:** Add remote terminal support to agent threads ([6fd6529](https://github.com/storm-software/mindctl/commit/6fd6529))
+
 ## [0.1.97](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.97) (12/30/2026)
 
 ### Features
