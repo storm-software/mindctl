@@ -2,6 +2,12 @@
 
 # Changelog for Mindctl - Mindctl
 
+## [0.1.99](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.99) (12/30/2026)
+
+### Bug Fixes
+
+- **mindctl:** Update mindctl to allow remote settings sync and to use the improved UI components ([74e496c](https://github.com/storm-software/mindctl/commit/74e496c))
+
 ## [0.1.98](https://github.com/storm-software/mindctl/releases/tag/mindctl%400.1.98) (12/30/2026)
 
 ### Features
