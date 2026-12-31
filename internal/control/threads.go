@@ -436,6 +436,9 @@ func (m *Manager) UpdateThread(id string, changes Changes) error {
 			left = m.detach(t)
 			m.newSession(t, len(t.items) > 0)
 		}
+		if settings.Model != t.Model { // Each model has a cache of its own.
+			t.Usage.CacheExpiresAt, t.Usage.RewarmUSD = nil, 0
+		}
 		t.Settings = *settings
 	}
 	if changes.Title != nil {
@@ -634,6 +637,37 @@ func (m *Manager) Rewind(id, itemID string, files bool) (Message, error) {
 	m.mu.Unlock()
 	left.end()
 	return Message{Text: item.Text, Files: item.Files}, m.flush()
+}
+
+// Retry has the agent answer a user message again, with another text if one is
+// given. What followed the message is removed, and the files stay as they are.
+func (m *Manager) Retry(id, itemID string, text *string) error {
+	if text != nil { // Checked first: a rewind cannot be undone.
+		if err := checkMessage(Message{Text: *text}); err != nil {
+			return err
+		}
+	}
+	message, err := m.Rewind(id, itemID, false)
+	if err != nil {
+		return err
+	}
+	if text != nil {
+		message.Text = *text
+	}
+	message.ID = rand.Text()
+	m.mu.Lock()
+	t, err := m.find(id)
+	if err != nil {
+		m.mu.Unlock()
+		return err
+	}
+	t.Archived, t.Settled, t.SnoozedUntil = false, false, nil
+	// Before the messages that wait for this one's turn to end.
+	t.Queue, t.Paused = append([]Message{message}, t.Queue...), false
+	m.touch(t)
+	m.mu.Unlock()
+	m.background(func() { m.advance(t) })
+	return m.flush()
 }
 
 // ForkThread copies a thread, up to before a user message if one is given.

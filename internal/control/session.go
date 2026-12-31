@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 )
 
@@ -68,6 +69,14 @@ type turnResult struct {
 }
 
 const maxInlineFile = 256 << 10
+
+// openAICache is how long OpenAI keeps a prompt cache at least.
+const openAICache = 30 * time.Minute
+
+func expiry(from time.Time, lifetime time.Duration) *time.Time {
+	at := from.Add(lifetime).UTC()
+	return &at
+}
 
 // promptText returns the message text with its text attachments inlined, and
 // the images left for the harness's own image format.

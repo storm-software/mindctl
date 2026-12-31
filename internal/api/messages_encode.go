@@ -50,6 +50,13 @@ type messageUsage struct {
 	OutputTokens             int64 `json:"output_tokens"`
 	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens,omitempty"`
 	CacheReadInputTokens     int64 `json:"cache_read_input_tokens,omitempty"`
+	// CacheCreation tells a client when its cache goes cold.
+	CacheCreation *cacheCreation `json:"cache_creation,omitempty"`
+}
+
+type cacheCreation struct {
+	FiveMinutes int64 `json:"ephemeral_5m_input_tokens"`
+	OneHour     int64 `json:"ephemeral_1h_input_tokens"`
 }
 
 // messageUsageFrom reports usage with Anthropic semantics, where input_tokens
@@ -63,7 +70,12 @@ func messageUsageFrom(usage inference.Usage, providerID string) messageUsage {
 	if providerID != "anthropic" {
 		input = max(input-cached-written, 0)
 	}
-	return messageUsage{InputTokens: input, OutputTokens: max(usage.OutputTokens, 0), CacheCreationInputTokens: written, CacheReadInputTokens: cached}
+	result := messageUsage{InputTokens: input, OutputTokens: max(usage.OutputTokens, 0), CacheCreationInputTokens: written, CacheReadInputTokens: cached}
+	if providerID == "anthropic" && written > 0 {
+		hour := min(max(usage.CacheWrite1hInputTokens, 0), written)
+		result.CacheCreation = &cacheCreation{FiveMinutes: written - hour, OneHour: hour}
+	}
+	return result
 }
 
 func messageFromResult(result inference.Result, providerID string) (messageResponseBody, error) {

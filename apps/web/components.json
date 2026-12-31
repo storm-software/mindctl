@@ -3,7 +3,7 @@
   "path": "src/components/ui",
   "components": {
     "icons": {
-      "version": "0.0.186",
+      "version": "0.0.194",
       "files": [
         "src/components/ui/icons/all.ts",
         "src/components/ui/icons/animate.ts",
@@ -546,6 +546,7 @@
         "src/components/ui/icons/icons/FilterVariant.tsx",
         "src/components/ui/icons/icons/Fingerprint.tsx",
         "src/components/ui/icons/icons/FingerprintPattern.tsx",
+        "src/components/ui/icons/icons/Fire.tsx",
         "src/components/ui/icons/icons/Flag.tsx",
         "src/components/ui/icons/icons/Flask.tsx",
         "src/components/ui/icons/icons/Flat.tsx",
@@ -1060,6 +1061,7 @@
         "src/components/ui/icons/icons/Stock.tsx",
         "src/components/ui/icons/icons/Storefront.tsx",
         "src/components/ui/icons/icons/Stormie.tsx",
+        "src/components/ui/icons/icons/StormSoftware.tsx",
         "src/components/ui/icons/icons/Storybook.tsx",
         "src/components/ui/icons/icons/Strikethrough.tsx",
         "src/components/ui/icons/icons/Stylelint.tsx",
@@ -1230,7 +1232,7 @@
       ]
     },
     "container": {
-      "version": "0.6.190",
+      "version": "0.6.198",
       "files": [
         "src/components/ui/container/Container.tsx",
         "src/components/ui/container/index.ts",
@@ -1238,14 +1240,14 @@
       ]
     },
     "heading-text": {
-      "version": "0.5.180",
+      "version": "0.5.188",
       "files": [
         "src/components/ui/heading-text/HeadingText.tsx",
         "src/components/ui/heading-text/index.ts"
       ]
     },
     "tabs": {
-      "version": "0.3.190",
+      "version": "0.3.198",
       "files": [
         "src/components/ui/tabs/fluid.tsx",
         "src/components/ui/tabs/index.ts",
@@ -1253,35 +1255,35 @@
       ]
     },
     "body-text": {
-      "version": "0.5.179",
+      "version": "0.5.187",
       "files": [
         "src/components/ui/body-text/BodyText.tsx",
         "src/components/ui/body-text/index.ts"
       ]
     },
     "link-text": {
-      "version": "0.5.181",
+      "version": "0.5.189",
       "files": [
         "src/components/ui/link-text/index.ts",
         "src/components/ui/link-text/LinkText.tsx"
       ]
     },
     "link": {
-      "version": "0.5.192",
+      "version": "0.5.200",
       "files": [
         "src/components/ui/link/index.ts",
         "src/components/ui/link/Link.tsx"
       ]
     },
     "progress": {
-      "version": "0.5.180",
+      "version": "0.5.188",
       "files": [
         "src/components/ui/progress/index.ts",
         "src/components/ui/progress/Progress.tsx"
       ]
     },
     "table": {
-      "version": "0.4.193",
+      "version": "0.4.201",
       "files": [
         "src/components/ui/table/index.ts",
         "src/components/ui/table/Table.tsx",
@@ -1289,35 +1291,35 @@
       ]
     },
     "eyebrow-text": {
-      "version": "0.5.179",
+      "version": "0.5.187",
       "files": [
         "src/components/ui/eyebrow-text/EyebrowText.tsx",
         "src/components/ui/eyebrow-text/index.ts"
       ]
     },
     "ripple-animation": {
-      "version": "0.0.156",
+      "version": "0.0.164",
       "files": [
         "src/components/ui/ripple-animation/index.ts",
         "src/components/ui/ripple-animation/RippleAnimation.tsx"
       ]
     },
     "tag": {
-      "version": "0.0.188",
+      "version": "0.0.196",
       "files": [
         "src/components/ui/tag/index.ts",
         "src/components/ui/tag/Tag.tsx"
       ]
     },
     "card": {
-      "version": "0.6.195",
+      "version": "0.6.203",
       "files": [
         "src/components/ui/card/Card.tsx",
         "src/components/ui/card/index.ts"
       ]
     },
     "number-text": {
-      "version": "0.5.179",
+      "version": "0.5.187",
       "files": [
         "src/components/ui/number-text/index.ts",
         "src/components/ui/number-text/NumberText.native.tsx",
@@ -1325,14 +1327,14 @@
       ]
     },
     "spinner": {
-      "version": "0.5.179",
+      "version": "0.5.187",
       "files": [
         "src/components/ui/spinner/index.ts",
         "src/components/ui/spinner/Spinner.tsx"
       ]
     },
     "chart": {
-      "version": "0.0.151",
+      "version": "0.0.159",
       "files": [
         "src/components/ui/chart/Chart.tsx",
         "src/components/ui/chart/ChartBackground.tsx",
@@ -1346,21 +1348,21 @@
       ]
     },
     "bar-chart": {
-      "version": "0.0.151",
+      "version": "0.0.159",
       "files": [
         "src/components/ui/bar-chart/BarChart.tsx",
         "src/components/ui/bar-chart/index.ts"
       ]
     },
     "tooltip": {
-      "version": "0.5.191",
+      "version": "0.5.199",
       "files": [
         "src/components/ui/tooltip/index.ts",
         "src/components/ui/tooltip/Tooltip.tsx"
       ]
     },
     "button": {
-      "version": "0.6.194",
+      "version": "0.6.202",
       "files": [
         "src/components/ui/button/ActionButtons.tsx",
         "src/components/ui/button/Button.tsx",
@@ -1368,7 +1370,7 @@
       ]
     },
     "input": {
-      "version": "0.6.198",
+      "version": "0.6.206",
       "files": [
         "src/components/ui/input/index.ts",
         "src/components/ui/input/Input.tsx",
@@ -1379,28 +1381,28 @@
       ]
     },
     "toggle": {
-      "version": "0.0.182",
+      "version": "0.0.190",
       "files": [
         "src/components/ui/toggle/index.ts",
         "src/components/ui/toggle/Toggle.tsx"
       ]
     },
     "toggle-group": {
-      "version": "0.0.182",
+      "version": "0.0.190",
       "files": [
         "src/components/ui/toggle-group/index.ts",
         "src/components/ui/toggle-group/ToggleGroup.tsx"
       ]
     },
     "accordion": {
-      "version": "0.3.193",
+      "version": "0.3.201",
       "files": [
         "src/components/ui/accordion/Accordion.tsx",
         "src/components/ui/accordion/index.ts"
       ]
     },
     "collapsible": {
-      "version": "0.3.189",
+      "version": "0.3.197",
       "files": [
         "src/components/ui/collapsible/Collapsible.tsx",
         "src/components/ui/collapsible/get-collapsible-value.ts",
@@ -1408,63 +1410,63 @@
       ]
     },
     "alert": {
-      "version": "0.4.196",
+      "version": "0.4.204",
       "files": [
         "src/components/ui/alert/Alert.tsx",
         "src/components/ui/alert/index.ts"
       ]
     },
     "empty": {
-      "version": "0.0.70",
+      "version": "0.0.78",
       "files": [
         "src/components/ui/empty/Empty.tsx",
         "src/components/ui/empty/index.ts"
       ]
     },
     "scroll-view": {
-      "version": "0.5.191",
+      "version": "0.5.199",
       "files": [
         "src/components/ui/scroll-view/index.ts",
         "src/components/ui/scroll-view/ScrollView.tsx"
       ]
     },
     "chat": {
-      "version": "0.0.84",
+      "version": "0.0.92",
       "files": [
         "src/components/ui/chat/Chat.tsx",
         "src/components/ui/chat/index.ts"
       ]
     },
     "bytes-text": {
-      "version": "0.5.179",
+      "version": "0.5.187",
       "files": [
         "src/components/ui/bytes-text/BytesText.tsx",
         "src/components/ui/bytes-text/index.ts"
       ]
     },
     "overlay": {
-      "version": "0.0.167",
+      "version": "0.0.175",
       "files": [
         "src/components/ui/overlay/index.ts",
         "src/components/ui/overlay/Overlay.tsx"
       ]
     },
     "dialog": {
-      "version": "0.3.197",
+      "version": "0.3.205",
       "files": [
         "src/components/ui/dialog/Dialog.tsx",
         "src/components/ui/dialog/index.ts"
       ]
     },
     "alert-dialog": {
-      "version": "0.4.198",
+      "version": "0.4.206",
       "files": [
         "src/components/ui/alert-dialog/AlertDialog.tsx",
         "src/components/ui/alert-dialog/index.ts"
       ]
     },
     "file-viewer": {
-      "version": "0.0.80",
+      "version": "0.0.88",
       "files": [
         "src/components/ui/file-viewer/FileViewer.tsx",
         "src/components/ui/file-viewer/index.ts",
@@ -1472,21 +1474,21 @@
       ]
     },
     "modal": {
-      "version": "0.0.164",
+      "version": "0.0.172",
       "files": [
         "src/components/ui/modal/index.ts",
         "src/components/ui/modal/Modal.tsx"
       ]
     },
     "visually-hidden": {
-      "version": "0.5.179",
+      "version": "0.5.187",
       "files": [
         "src/components/ui/visually-hidden/index.ts",
         "src/components/ui/visually-hidden/VisuallyHidden.tsx"
       ]
     },
     "pdf-document-display": {
-      "version": "0.5.190",
+      "version": "0.5.198",
       "files": [
         "src/components/ui/pdf-document-display/index.ts",
         "src/components/ui/pdf-document-display/PdfDocumentDisplay.native.tsx",
@@ -1494,7 +1496,7 @@
       ]
     },
     "file-viewer-dialog": {
-      "version": "0.0.91",
+      "version": "0.0.99",
       "files": [
         "src/components/ui/file-viewer-dialog/FileViewerDialog.tsx",
         "src/components/ui/file-viewer-dialog/FileViewerDialogWebPreview.native.tsx",
@@ -1504,21 +1506,21 @@
       ]
     },
     "attachment": {
-      "version": "0.0.80",
+      "version": "0.0.88",
       "files": [
         "src/components/ui/attachment/Attachment.tsx",
         "src/components/ui/attachment/index.ts"
       ]
     },
     "prompt-input": {
-      "version": "0.0.92",
+      "version": "0.0.100",
       "files": [
         "src/components/ui/prompt-input/index.ts",
         "src/components/ui/prompt-input/PromptInput.tsx"
       ]
     },
     "toast": {
-      "version": "0.0.106",
+      "version": "0.0.114",
       "files": [
         "src/components/ui/toast/index.ts",
         "src/components/ui/toast/motion.ts",
@@ -1528,7 +1530,7 @@
       ]
     },
     "copy-button": {
-      "version": "0.0.106",
+      "version": "0.0.114",
       "files": [
         "src/components/ui/copy-button/clipboard.ts",
         "src/components/ui/copy-button/CopyButton.tsx",
@@ -1536,21 +1538,21 @@
       ]
     },
     "prompt-message": {
-      "version": "0.0.91",
+      "version": "0.0.99",
       "files": [
         "src/components/ui/prompt-message/index.ts",
         "src/components/ui/prompt-message/PromptMessage.tsx"
       ]
     },
     "code-block": {
-      "version": "0.6.196",
+      "version": "0.6.204",
       "files": [
         "src/components/ui/code-block/CodeBlock.tsx",
         "src/components/ui/code-block/index.ts"
       ]
     },
     "agent-approval": {
-      "version": "0.0.19",
+      "version": "0.0.27",
       "files": [
         "src/components/ui/agent-approval/AgentApproval.tsx",
         "src/components/ui/agent-approval/index.ts",
@@ -1558,105 +1560,106 @@
       ]
     },
     "confirmation": {
-      "version": "0.0.87",
+      "version": "0.0.95",
       "files": [
         "src/components/ui/confirmation/Confirmation.tsx",
         "src/components/ui/confirmation/index.ts"
       ]
     },
     "trace": {
-      "version": "0.0.89",
+      "version": "0.0.97",
       "files": [
         "src/components/ui/trace/index.ts",
         "src/components/ui/trace/Trace.tsx"
       ]
     },
     "tool": {
-      "version": "0.0.89",
+      "version": "0.0.97",
       "files": [
         "src/components/ui/tool/index.ts",
         "src/components/ui/tool/Tool.tsx"
       ]
     },
     "terminal": {
-      "version": "0.0.89",
+      "version": "0.0.97",
       "files": [
         "src/components/ui/terminal/index.ts",
         "src/components/ui/terminal/Terminal.tsx"
       ]
     },
     "reasoning": {
-      "version": "0.0.89",
+      "version": "0.0.97",
       "files": [
         "src/components/ui/reasoning/index.ts",
         "src/components/ui/reasoning/Reasoning.tsx"
       ]
     },
     "plan": {
-      "version": "0.0.89",
+      "version": "0.0.97",
       "files": [
         "src/components/ui/plan/index.ts",
         "src/components/ui/plan/Plan.tsx"
       ]
     },
     "queue": {
-      "version": "0.0.89",
+      "version": "0.0.97",
       "files": [
         "src/components/ui/queue/index.ts",
         "src/components/ui/queue/Queue.tsx"
       ]
     },
     "divider": {
-      "version": "0.0.175",
+      "version": "0.0.183",
       "files": [
         "src/components/ui/divider/Divider.tsx",
         "src/components/ui/divider/index.ts"
       ]
     },
     "checkpoint": {
-      "version": "0.0.91",
+      "version": "0.0.99",
       "files": [
         "src/components/ui/checkpoint/Checkpoint.tsx",
         "src/components/ui/checkpoint/index.ts"
       ]
     },
     "circular-progress": {
-      "version": "0.0.177",
+      "version": "0.0.185",
       "files": [
         "src/components/ui/circular-progress/CircularProgress.tsx",
         "src/components/ui/circular-progress/index.ts"
       ]
     },
     "sheet": {
-      "version": "0.0.196",
+      "version": "0.0.204",
       "files": [
         "src/components/ui/sheet/index.ts",
         "src/components/ui/sheet/Sheet.tsx"
       ]
     },
     "popover": {
-      "version": "0.5.197",
+      "version": "0.5.205",
       "files": [
         "src/components/ui/popover/index.ts",
         "src/components/ui/popover/Popover.tsx"
       ]
     },
     "context": {
-      "version": "0.0.91",
+      "version": "0.0.99",
       "files": [
+        "src/components/ui/context/CacheStatus.tsx",
         "src/components/ui/context/Context.tsx",
         "src/components/ui/context/index.ts"
       ]
     },
     "badge": {
-      "version": "0.3.194",
+      "version": "0.3.202",
       "files": [
         "src/components/ui/badge/Badge.tsx",
         "src/components/ui/badge/index.ts"
       ]
     },
     "context-menu": {
-      "version": "0.0.187",
+      "version": "0.0.195",
       "files": [
         "src/components/ui/context-menu/ContextMenu.tsx",
         "src/components/ui/context-menu/index.ts",
@@ -1664,21 +1667,21 @@
       ]
     },
     "model-selector": {
-      "version": "0.0.88",
+      "version": "0.0.96",
       "files": [
         "src/components/ui/model-selector/index.ts",
         "src/components/ui/model-selector/ModelSelector.tsx"
       ]
     },
     "slider": {
-      "version": "0.0.194",
+      "version": "0.0.202",
       "files": [
         "src/components/ui/slider/index.ts",
         "src/components/ui/slider/Slider.tsx"
       ]
     },
     "avatar": {
-      "version": "0.0.127",
+      "version": "0.0.135",
       "files": [
         "src/components/ui/avatar/Avatar.tsx",
         "src/components/ui/avatar/AvatarCropModal.tsx",
@@ -1688,49 +1691,49 @@
       ]
     },
     "kbd": {
-      "version": "0.0.141",
+      "version": "0.0.149",
       "files": [
         "src/components/ui/kbd/index.ts",
         "src/components/ui/kbd/Kbd.tsx"
       ]
     },
     "navigation-sidebar": {
-      "version": "0.0.133",
+      "version": "0.0.141",
       "files": [
         "src/components/ui/navigation-sidebar/index.ts",
         "src/components/ui/navigation-sidebar/NavigationSidebar.tsx"
       ]
     },
     "subagent": {
-      "version": "0.0.89",
+      "version": "0.0.97",
       "files": [
         "src/components/ui/subagent/index.ts",
         "src/components/ui/subagent/Subagent.tsx"
       ]
     },
     "validation-text": {
-      "version": "0.5.190",
+      "version": "0.5.198",
       "files": [
         "src/components/ui/validation-text/index.ts",
         "src/components/ui/validation-text/ValidationText.tsx"
       ]
     },
     "field": {
-      "version": "0.5.198",
+      "version": "0.5.206",
       "files": [
         "src/components/ui/field/Field.tsx",
         "src/components/ui/field/index.ts"
       ]
     },
     "search-input": {
-      "version": "0.1.201",
+      "version": "0.1.209",
       "files": [
         "src/components/ui/search-input/index.ts",
         "src/components/ui/search-input/SearchInput.tsx"
       ]
     },
     "select": {
-      "version": "0.6.201",
+      "version": "0.6.209",
       "files": [
         "src/components/ui/select/index.ts",
         "src/components/ui/select/options.ts",
@@ -1743,35 +1746,35 @@
       ]
     },
     "switch": {
-      "version": "0.5.198",
+      "version": "0.5.206",
       "files": [
         "src/components/ui/switch/index.ts",
         "src/components/ui/switch/Switch.tsx"
       ]
     },
     "text-area": {
-      "version": "0.1.200",
+      "version": "0.1.208",
       "files": [
         "src/components/ui/text-area/index.ts",
         "src/components/ui/text-area/TextArea.tsx"
       ]
     },
     "theme-toggler": {
-      "version": "0.0.120",
+      "version": "0.0.128",
       "files": [
         "src/components/ui/theme-toggler/index.ts",
         "src/components/ui/theme-toggler/ThemeToggler.tsx"
       ]
     },
     "form": {
-      "version": "0.9.185",
+      "version": "0.9.193",
       "files": [
         "src/components/ui/form/Form.tsx",
         "src/components/ui/form/index.ts"
       ]
     },
     "password-input": {
-      "version": "0.0.197",
+      "version": "0.0.205",
       "files": [
         "src/components/ui/password-input/index.ts",
         "src/components/ui/password-input/password-strength.ts",
@@ -1779,21 +1782,21 @@
       ]
     },
     "checkbox": {
-      "version": "0.5.198",
+      "version": "0.5.206",
       "files": [
         "src/components/ui/checkbox/Checkbox.tsx",
         "src/components/ui/checkbox/index.ts"
       ]
     },
     "inline-code-text": {
-      "version": "0.5.178",
+      "version": "0.5.186",
       "files": [
         "src/components/ui/inline-code-text/index.ts",
         "src/components/ui/inline-code-text/InlineCodeText.tsx"
       ]
     },
     "markdown-editor": {
-      "version": "0.0.77",
+      "version": "0.0.85",
       "files": [
         "src/components/ui/markdown-editor/index.ts",
         "src/components/ui/markdown-editor/MarkdownEditor.tsx",
@@ -1802,7 +1805,7 @@
       ]
     },
     "time-picker": {
-      "version": "0.0.186",
+      "version": "0.0.194",
       "files": [
         "src/components/ui/time-picker/index.ts",
         "src/components/ui/time-picker/TimePicker.tsx",
@@ -1810,7 +1813,7 @@
       ]
     },
     "agent-threads": {
-      "version": "0.0.13",
+      "version": "0.0.21",
       "files": [
         "src/components/ui/agent-threads/AgentThreads.tsx",
         "src/components/ui/agent-threads/Changes.tsx",
@@ -1823,6 +1826,8 @@
         "src/components/ui/agent-threads/Requests.tsx",
         "src/components/ui/agent-threads/Schedules.tsx",
         "src/components/ui/agent-threads/Sidebar.tsx",
+        "src/components/ui/agent-threads/Splitter.native.tsx",
+        "src/components/ui/agent-threads/Splitter.tsx",
         "src/components/ui/agent-threads/TerminalPanel.tsx",
         "src/components/ui/agent-threads/ThreadMenu.tsx",
         "src/components/ui/agent-threads/Transcript.tsx",
@@ -1831,7 +1836,7 @@
       ]
     },
     "file": {
-      "version": "0.0.150",
+      "version": "0.0.158",
       "files": [
         "src/components/ui/file/File.tsx",
         "src/components/ui/file/FileOfficePreview.native.tsx",
@@ -1842,7 +1847,7 @@
       ]
     },
     "file-picker": {
-      "version": "0.5.202",
+      "version": "0.5.210",
       "files": [
         "src/components/ui/file-picker/file-picker-types.ts",
         "src/components/ui/file-picker/FilePicker.tsx",
@@ -1856,7 +1861,7 @@
       ]
     },
     "mobile-page": {
-      "version": "0.0.5",
+      "version": "0.0.13",
       "files": [
         "src/components/ui/mobile-page/index.ts",
         "src/components/ui/mobile-page/MobilePage.tsx"

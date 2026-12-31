@@ -91,6 +91,15 @@ const transcript = (page: Page) =>
 const waitingForYou = (page: Page) =>
   page.getByRole("group", { name: "Waiting for you" });
 
+/** Picks from the open thread's menu, which the header has after the list's. */
+async function threadMenu(page: Page, item: string) {
+  await page
+    .getByRole("button", { name: /^Options for / })
+    .last()
+    .click();
+  await page.getByRole("button", { name: item, exact: true }).click();
+}
+
 /** Reports what the page's Content Security Policy refused. */
 function watchPolicy(page: Page) {
   const violations: string[] = [];
@@ -226,6 +235,56 @@ test("the changes of a turn too old to load ahead", async ({ page }) => {
   );
 });
 
+test("the prompt cache, a handoff, and answering again", async ({ page }) => {
+  const violations = watchPolicy(page);
+  await start(page);
+  await send(page, "hello");
+  const log = transcript(page);
+  await expect(log.getByText("You said: hello")).toBeVisible();
+  await expect(log.getByText("Claude", { exact: true })).toBeVisible();
+
+  // The agent wrote to a cache that lasts an hour, at $10 per million tokens.
+  const cache = page.getByRole("button", { name: /^Cache warm, \d+m left$/ });
+  await expect(cache).toHaveAccessibleName(/(59|60)m/);
+  const pick = async (item: string) => {
+    await cache.click();
+    await page.getByRole("button", { name: item, exact: true }).click();
+  };
+  await cache.click();
+  await expect(page.getByText("Next message once cold")).toBeVisible();
+  await expect(page.getByText("$0.43", { exact: true })).toHaveCount(2);
+  await page.screenshot({ path: test.info().outputPath("cache.png") });
+  await page.getByRole("button", { name: "Keep warm", exact: true }).click();
+  await expect(log.getByText(/^You said: This message only/)).toBeVisible();
+
+  // An edited message is answered again, without what followed it.
+  await log.getByRole("button", { name: "Edit", exact: true }).first().click();
+  const editor = page.getByRole("textbox", { name: "Edit message" });
+  await editor.fill("goodbye");
+  await editor.press("Enter");
+  await expect(log.getByText("You said: goodbye")).toBeVisible();
+  await expect(log.getByText(/^You said:/)).toHaveCount(1);
+  await log.getByRole("button", { name: "Retry" }).first().click();
+  await expect(log.getByText("You said: goodbye")).toBeVisible();
+  await expect(log.getByText(/^You said:/)).toHaveCount(1);
+
+  // The summary starts a thread that has nothing else of this one.
+  await pick("Handoff");
+  await log.getByRole("button", { name: "Continue in a new thread" }).click();
+  await expect(
+    page.getByRole("heading", { name: "hello (fork)", level: 1 })
+  ).toBeVisible();
+  await expect(log.getByText(/^You said: You said: Write a/)).toBeVisible();
+  await expect(log.getByText("You said: goodbye")).toHaveCount(0);
+
+  // Compacting leaves nothing in the cache.
+  await pick("Compact");
+  await expect(log.getByText("The conversation was compacted.")).toBeVisible();
+  await expect(cache).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("compacted.png") });
+  expect(violations).toEqual([]);
+});
+
 test("questions, plans, denial, queue and stop", async ({ page }) => {
   await start(page);
   await send(page, "ask a question");
@@ -286,8 +345,7 @@ test("settings, search, rename and delete", async ({ page }) => {
     page.getByRole("button", { name: "Permissions: Auto-accept edits" })
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "More for this thread" }).click();
-  await page.getByRole("button", { name: "Rename" }).click();
+  await threadMenu(page, "Rename");
   const title = `Arctic ${Date.now()}`;
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Title").press("Enter");
@@ -385,8 +443,7 @@ test("the terminal, and issue links", async ({ page }) => {
     "href",
     "https://github.com/acme/app/issues/12"
   );
-  await page.getByRole("button", { name: "More for this thread" }).click();
-  await page.getByRole("button", { name: "Link an issue" }).click();
+  await threadMenu(page, "Link an issue");
   await page
     .getByLabel("Issue URL")
     .fill("https://linear.app/acme/issue/ENG-7/slow");
@@ -445,9 +502,9 @@ test("the agent's own terminal", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(terminal.getByText("You typed: typed fast")).toBeVisible();
   await send(page, "from the composer");
-  await expect(
-    terminal.getByText("You typed: from the composer")
-  ).toBeVisible({ timeout: 10_000 }); // The agent gets time to start first.
+  await expect(terminal.getByText("You typed: from the composer")).toBeVisible({
+    timeout: 10_000
+  }); // The agent gets time to start first.
   await page.screenshot({ path: test.info().outputPath("agent.png") });
 
   // Another viewer gets what was drawn before it came.
@@ -601,12 +658,11 @@ test("review notes, pull request feedback, another agent, and a server", async (
     await expect(page.getByRole("dialog")).toHaveCount(0);
     // The end of a turn redraws the menu, so open it after that.
     await expect(threads.getByText("Working", { exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "More for this thread" }).click();
-    await page.getByRole("button", { name: item, exact: true }).click();
+    await threadMenu(page, item);
   };
 
   // Notes on changed lines reach the agent as one message.
-  await menu("Review changes");
+  await page.getByRole("button", { name: "Add review notes" }).click();
   const review = page.getByRole("dialog");
   await review
     .getByRole("button", { name: "Add a note on written.txt line 1" })

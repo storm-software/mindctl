@@ -12,7 +12,7 @@ import { HeadingText } from "../heading-text";
 import { InlineCodeText } from "../inline-code-text";
 import { Link } from "../link";
 import { Table } from "../table";
-import type { ViewProps } from "@tamagui/core";
+import type { GetProps, ViewProps } from "@tamagui/core";
 import { isWeb, styled, Text, View } from "@tamagui/core";
 import type { Token, Tokens } from "marked";
 import { lexer } from "marked";
@@ -127,7 +127,10 @@ const renderInline = (tokens: Token[] = []): ReactNode[] =>
     }
   });
 
-const renderBlocks = (tokens: Token[] = []): ReactNode[] =>
+const renderBlocks = (
+  tokens: Token[] = [],
+  color?: MarkdownPreviewProps["color"]
+): ReactNode[] =>
   tokens.map((token, index) => {
     switch (token.type) {
       case "heading":
@@ -144,7 +147,7 @@ const renderBlocks = (tokens: Token[] = []): ReactNode[] =>
       case "paragraph":
       case "text":
         return (
-          <Prose key={index}>
+          <Prose key={index} color={color}>
             {renderInline(
               ("tokens" in token ? token.tokens : undefined) ?? [token]
             )}
@@ -163,7 +166,7 @@ const renderBlocks = (tokens: Token[] = []): ReactNode[] =>
             borderColor="hairline"
             borderRadius="sm"
             backgroundColor="sunken">
-            {renderBlocks(token.tokens)}
+            {renderBlocks(token.tokens, color)}
           </View>
         );
       case "list":
@@ -201,7 +204,7 @@ const renderBlocks = (tokens: Token[] = []): ReactNode[] =>
                   </Prose>
                 )}
                 <View flex={1} minWidth={0} gap="xl">
-                  {renderBlocks(item.tokens)}
+                  {renderBlocks(item.tokens, color)}
                 </View>
               </View>
             ))}
@@ -242,7 +245,7 @@ const renderBlocks = (tokens: Token[] = []): ReactNode[] =>
                     <Table.Cell
                       key={cellIndex}
                       textAlign={cell.align ?? undefined}>
-                      <BodyText render="span" size="xs">
+                      <BodyText render="span" size="xs" color={color}>
                         {renderInline(cell.tokens)}
                       </BodyText>
                     </Table.Cell>
@@ -256,7 +259,9 @@ const renderBlocks = (tokens: Token[] = []): ReactNode[] =>
         return <Divider key={index} size="sm" />;
       case "html":
         return token.block ? (
-          <Prose key={index}>{stripTags(token.text)}</Prose>
+          <Prose key={index} color={color}>
+            {stripTags(token.text)}
+          </Prose>
         ) : null;
       default:
         // `space` and link definitions draw nothing.
@@ -264,9 +269,14 @@ const renderBlocks = (tokens: Token[] = []): ReactNode[] =>
     }
   });
 
-export interface MarkdownPreviewProps extends Omit<ViewProps, "children"> {
+export interface MarkdownPreviewProps extends Omit<
+  ViewProps,
+  "children" | "color"
+> {
   /** The Markdown to render, with GitHub's tables, task lists and ~~strikethrough~~. */
   source: string;
+  /** The text's color, such as `emphasis` for an agent's reply. @defaultValue "ink" */
+  color?: GetProps<typeof BodyText>["color"];
 }
 
 /**
@@ -274,8 +284,15 @@ export interface MarkdownPreviewProps extends Omit<ViewProps, "children"> {
  * components. Raw HTML is shown as its text, and links or images that would
  * run script (such as `javascript:` URLs) are dropped.
  */
-export const MarkdownPreview = ({ source, ...props }: MarkdownPreviewProps) => {
-  const blocks = useMemo(() => renderBlocks(lexer(source)), [source]);
+export const MarkdownPreview = ({
+  source,
+  color,
+  ...props
+}: MarkdownPreviewProps) => {
+  const blocks = useMemo(
+    () => renderBlocks(lexer(source), color),
+    [source, color]
+  );
 
   return (
     <View gap="3xl" {...props}>

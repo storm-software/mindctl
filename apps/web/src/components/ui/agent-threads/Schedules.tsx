@@ -287,7 +287,7 @@ export const Schedules = ({ onOpenSidebar }: { onOpenSidebar: () => void }) => {
           </Button>
         ) : null}
       </PaneHeader>
-      <ScrollView flex={1} minHeight={0}>
+      <ScrollView size="lg" flex={1} minHeight={0}>
         <View
           padding="4xl"
           gap="xl"

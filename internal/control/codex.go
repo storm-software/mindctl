@@ -512,7 +512,10 @@ func (s *codexSession) message(message rpcMessage) {
 			return
 		}
 		usage := params.TokenUsage
-		s.emit(event{Usage: &Usage{ContextTokens: usage.Last.TotalTokens, ContextWindow: usage.ModelContextWindow,
+		// ponytail: assumes an OpenAI model and reports no cost, since Codex
+		// tells neither; ask the router if it serves Codex other models.
+		s.emit(event{Usage: &Usage{CacheExpiresAt: expiry(time.Now(), openAICache),
+			ContextTokens: usage.Last.TotalTokens, ContextWindow: usage.ModelContextWindow,
 			InputTokens: usage.Total.InputTokens, CachedTokens: usage.Total.CachedInputTokens, OutputTokens: usage.Total.OutputTokens}})
 	case "serverRequest/resolved":
 		if id := s.asked.withdraw(string(params.RequestID)); id != "" {

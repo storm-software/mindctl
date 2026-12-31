@@ -30,7 +30,7 @@ func contextManagerSettings() config.ContextManagerConfig {
 		return config.ContextManagerConfig{}
 	}
 
-	cfg, err := config.Read(path)
+	cfg, _, err := config.ReadSynced(path)
 	if err != nil {
 		return config.ContextManagerConfig{}
 	}

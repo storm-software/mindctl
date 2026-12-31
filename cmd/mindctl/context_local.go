@@ -53,7 +53,7 @@ func (l *localContext) close() {
 
 func contextManagerConfig() config.ContextManagerConfig {
 	if path, err := userConfigPath(); err == nil {
-		if cfg, err := config.Read(path); err == nil {
+		if cfg, _, err := config.ReadSynced(path); err == nil {
 			return cfg.ContextManager
 		}
 	}

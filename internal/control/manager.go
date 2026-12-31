@@ -702,7 +702,7 @@ func (m *Manager) advance(t *thread) {
 	if t.Title == "" {
 		t.Title = title(message)
 	}
-	m.addItem(t, Item{ID: message.ID, Kind: "user", Status: itemDone, Text: message.Text, Files: message.Files, Head: t.Head})
+	m.addItem(t, Item{ID: message.ID, Kind: "user", Status: itemDone, Text: message.Text, Files: message.Files, Head: t.Head, Harness: t.Harness, Model: t.Model})
 	m.touch(t)
 	m.mu.Unlock()
 	_ = m.flush() // Tried again by maintain.

@@ -16,7 +16,7 @@ import { HeadingLargeText } from "../heading-text";
 import { Close } from "../icons";
 import { ScrollView } from "../scroll-view";
 import { isWeb } from "@tamagui/constants";
-import type { GetProps } from "@tamagui/core";
+import type { GetProps, TamaguiElement } from "@tamagui/core";
 import { createStyledHOC, styled, Theme, useThemeName } from "@tamagui/core";
 import { useAdaptTarget, useAdaptTargetScope } from "@tamagui/adapt";
 import {
@@ -87,6 +87,8 @@ interface SheetContextValue {
   snapPoints: SheetProps["snapPoints"];
   surface: ContainerSurfaceProps;
   overlay: boolean;
+  /** Stands in for a `Popover` on a small screen. */
+  adapted: boolean;
   setDialogOpen: (open: boolean) => void;
 }
 
@@ -352,8 +354,10 @@ const SheetDialogContainer: FC<SheetContainerProps> = ({
     transition: sheetTransition,
     snapPoints,
     surface,
-    overlay
+    overlay,
+    adapted
   } = useSheetContext();
+  const frameRef = useRef<TamaguiElement>(null);
   const {
     onLayout,
     transition = sheetTransition ?? "400ms",
@@ -385,6 +389,20 @@ const SheetDialogContainer: FC<SheetContainerProps> = ({
       {...snapStyles}
       {...sheetFrameHandleInsetStyles[direction]}
       {...frame}
+      ref={frameRef}
+      // Focus goes to the frame rather than the first control: focusing a
+      // field would open the on-screen keyboard while the sheet slides in.
+      {...(adapted && {
+        "data-adapted-sheet": "",
+        tabIndex: -1,
+        outlineStyle: "none",
+        onOpenAutoFocus: (event: { cancel: () => void }) => {
+          event.cancel();
+          (frameRef.current as HTMLElement | null)?.focus({
+            preventScroll: true
+          });
+        }
+      })}
       {...frameProps}
       x={isVertical ? 0 : draggedOffset}
       y={isVertical ? draggedOffset : 0}
@@ -843,6 +861,7 @@ const SheetFrameImpl: FC<SheetProps> = ({
       snapPoints,
       surface,
       overlay,
+      adapted: Boolean(adapt),
       setDialogOpen
     }),
     [
@@ -857,6 +876,7 @@ const SheetFrameImpl: FC<SheetProps> = ({
       snapPoints,
       surface,
       overlay,
+      adapt,
       setDialogOpen
     ]
   );

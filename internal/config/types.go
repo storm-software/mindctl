@@ -330,6 +330,33 @@ type AccountRoutingConfig struct {
 	ForceModelPrefix    bool          `yaml:"force_model_prefix"`
 }
 
+func (c AccountRoutingConfig) validate() error {
+	var errs []error
+	switch c.Strategy {
+	case "", "round-robin", "weighted-round-robin", "fill-first":
+	default:
+		errs = append(errs, fmt.Errorf("unknown account routing strategy: %s", c.Strategy))
+	}
+	switch c.RebindOn {
+	case "", "any", "quota":
+	default:
+		errs = append(errs, fmt.Errorf("unknown account rebind mode: %s", c.RebindOn))
+	}
+	if c.SessionAffinityTTL < 0 {
+		errs = append(errs, errors.New("account session affinity ttl must not be negative"))
+	}
+	if c.RequestRetry != nil && *c.RequestRetry < 0 {
+		errs = append(errs, errors.New("account request retry must not be negative"))
+	}
+	if c.MaxRetryCredentials < 0 {
+		errs = append(errs, errors.New("account max retry credentials must not be negative"))
+	}
+	if c.MaxRetryInterval < 0 {
+		errs = append(errs, errors.New("account max retry interval must not be negative"))
+	}
+	return errors.Join(errs...)
+}
+
 // AliasConfig maps a client model name to one catalog model.
 type AliasConfig struct {
 	Name     string `yaml:"name"`
@@ -1006,28 +1033,7 @@ func (cfg Config) Validate(getenv func(string) (string, bool)) error {
 		if !probability(session.DefaultCacheHitRatio) {
 			errs = append(errs, errors.New("routing session default_cache_hit_ratio must be finite and in [0, 1]"))
 		}
-		switch cfg.Routing.Accounts.Strategy {
-		case "", "round-robin", "weighted-round-robin", "fill-first":
-		default:
-			errs = append(errs, fmt.Errorf("unknown account routing strategy: %s", cfg.Routing.Accounts.Strategy))
-		}
-		switch cfg.Routing.Accounts.RebindOn {
-		case "", "any", "quota":
-		default:
-			errs = append(errs, fmt.Errorf("unknown account rebind mode: %s", cfg.Routing.Accounts.RebindOn))
-		}
-		if cfg.Routing.Accounts.SessionAffinityTTL < 0 {
-			errs = append(errs, errors.New("account session affinity ttl must not be negative"))
-		}
-		if cfg.Routing.Accounts.RequestRetry != nil && *cfg.Routing.Accounts.RequestRetry < 0 {
-			errs = append(errs, errors.New("account request retry must not be negative"))
-		}
-		if cfg.Routing.Accounts.MaxRetryCredentials < 0 {
-			errs = append(errs, errors.New("account max retry credentials must not be negative"))
-		}
-		if cfg.Routing.Accounts.MaxRetryInterval < 0 {
-			errs = append(errs, errors.New("account max retry interval must not be negative"))
-		}
+		errs = append(errs, cfg.Routing.Accounts.validate())
 		aliases := make(map[string]struct{}, len(cfg.Routing.Aliases))
 		for _, alias := range cfg.Routing.Aliases {
 			if alias.Name == "" || alias.Alias == "" {

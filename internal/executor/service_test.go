@@ -517,6 +517,17 @@ func TestExecuteForwardsUncompressedRequestWhenCompressionIsOptional(t *testing.
 	if deps.Executor.CompressionBypassed() {
 		t.Fatal("bypass still reported after compression recovered")
 	}
+
+	// Turned off while the router runs, and bypassing until then.
+	compressor.err = compression.ErrUnavailable
+	if _, err := deps.Executor.Execute(context.Background(), deps.input(newAutomaticInput())); err != nil || !deps.Executor.CompressionBypassed() {
+		t.Fatalf("error = %v, bypassed=%t", err, deps.Executor.CompressionBypassed())
+	}
+	deps.Executor.SetCompressor(nil)
+	deps.Executor.SetCompressionOptional(false)
+	if _, err := deps.Executor.Execute(context.Background(), deps.input(newAutomaticInput())); err != nil || deps.Executor.CompressionBypassed() {
+		t.Fatalf("error = %v, bypassed=%t", err, deps.Executor.CompressionBypassed())
+	}
 }
 
 func TestExecuteForwardsOriginalRequestWhenCompressionRejectsRewrite(t *testing.T) {

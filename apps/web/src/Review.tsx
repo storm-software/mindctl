@@ -52,7 +52,7 @@ export function Review({
 
   return (
     <Dialog
-      title="Review changes"
+      title="Add review notes"
       description="Select a line to add a note. The agent gets all notes in one message."
       onClose={onClose}>
       <ErrorAlert>{error}</ErrorAlert>

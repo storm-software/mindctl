@@ -5,6 +5,7 @@ package contextmode
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -55,13 +56,25 @@ type Page struct {
 // Store applies the context manager policy and limits to encrypted storage.
 type Store struct {
 	db     *sqlite.DB
-	cfg    config.ContextManagerConfig
-	limits config.ContextManagerLimits
+	policy atomic.Pointer[policy]
 	now    func() time.Time
 }
 
+type policy struct {
+	config.ContextManagerConfig
+	limits config.ContextManagerLimits
+}
+
 func New(db *sqlite.DB, cfg config.ContextManagerConfig) *Store {
-	return &Store{db: db, cfg: cfg, limits: cfg.Limits(), now: time.Now}
+	s := &Store{db: db, now: time.Now}
+	s.Configure(cfg)
+	return s
+}
+
+// Configure replaces the policy and limits. Sources that are already stored
+// keep their expiry.
+func (s *Store) Configure(cfg config.ContextManagerConfig) {
+	s.policy.Store(&policy{ContextManagerConfig: cfg, limits: cfg.Limits()})
 }
 
 func validScope(scope Scope) error {
@@ -78,10 +91,11 @@ func (s *Store) Put(ctx context.Context, scope Scope, source Source) (string, er
 	if err := validScope(scope); err != nil {
 		return "", err
 	}
-	if !s.cfg.EnabledFor(scope.ClientID) {
+	policy := s.policy.Load()
+	if !policy.EnabledFor(scope.ClientID) {
 		return "", ErrDisabled
 	}
-	if int64(len(source.Text)) > s.limits.MaxSourceBytes {
+	if int64(len(source.Text)) > policy.limits.MaxSourceBytes {
 		return "", ErrTooLarge
 	}
 	if source.Text == "" || !utf8.ValidString(source.Text) {
@@ -90,11 +104,11 @@ func (s *Store) Put(ctx context.Context, scope Scope, source Source) (string, er
 	now := s.now()
 	return s.db.PutContextSource(ctx, scope, storage.ContextSource{
 		CallID: source.CallID, Text: source.Text, Chunks: split(source.Text),
-	}, s.limits.MaxSessionBytes, now, now.Add(s.limits.Retention))
+	}, policy.limits.MaxSessionBytes, now, now.Add(policy.limits.Retention))
 }
 
 // Enabled reports whether the client's tool results may be stored.
-func (s *Store) Enabled(clientID string) bool { return s.cfg.EnabledFor(clientID) }
+func (s *Store) Enabled(clientID string) bool { return s.policy.Load().EnabledFor(clientID) }
 
 // All returns the scope's live sources in full, oldest first.
 func (s *Store) All(ctx context.Context, scope Scope) ([]storage.StoredContextSource, error) {

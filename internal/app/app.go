@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/storm-software/mindctl/internal/a2a"
@@ -61,7 +62,10 @@ type App struct {
 	closeErr             error
 	debugTrace           *debugtrace.Trace
 	compressionManager   *compression.Manager
-	compressionErr       error
+	compression          atomic.Pointer[compressionState]
+	contexts             *contextmode.Store
+	pool                 *accounts.Pool
+	settings             settingsWatch
 	control              *control.Manager
 	relay                relayClient
 	cursorUsage          cursorUsage
@@ -245,28 +249,13 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	if a.debugTrace != nil {
 		debugLogger = a.debugTrace.Logger()
 	}
-	var compressor compression.Compressor
-	if cfg.Compression.EnabledValue() {
-		cacheDir, cacheErr := os.UserCacheDir()
-		if cacheErr != nil {
-			cacheDir = os.TempDir()
-		}
-		provisioner := compression.NewProvisioner(filepath.Join(cacheDir, "mindctl"), a.httpClient, nil)
-		a.compressionManager = compression.NewManager(cfg.Compression, provisioner, a.httpClient, compression.NewExecRunner())
-		// A failed start is sticky. Requests are then sent uncompressed, or fail
-		// with compression_unavailable when compression is required.
-		a.compressionErr = a.compressionManager.Start(ctx)
-		if a.compressionErr != nil && debugLogger != nil {
-			debugLogger.Debug("compression.start.failed", "error", a.compressionErr.Error())
-		}
-		compressor = a.compressionManager
-	}
-	pool, err := accountPool(cfg, getenv)
+	a.pool, err = accountPool(cfg, getenv)
 	if err != nil {
 		a.httpClient.CloseIdleConnections()
 		_ = a.store.Close()
 		return nil, err
 	}
+	pool := a.pool
 	selector := accounts.Selector(pool)
 	if cfg.Home.JWT != "" {
 		delegated, homeErr := home.Connect(ctx, cfg.Home.JWT, cfg.Home.DisableClusterDiscovery, a.httpClient)
@@ -294,12 +283,13 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		a.policy,
 		provider.NewRegistry(providers),
 		conversation.NewWithOptions(a.store, conversation.Options{SessionIdleTTL: cfg.Routing.Session.IdleTTLValue()}),
-		compressor,
+		nil,
 		debugLogger,
 	)
 	a.executor.SetRoutingEnabled(routing)
-	a.executor.SetCompressionOptional(!cfg.Compression.Required())
+	a.configureCompression(ctx, cfg.Compression)
 	contexts := contextmode.New(a.store, cfg.ContextManager)
+	a.contexts = contexts
 	a.executor.SetContextStore(contexts)
 	a.executor.SetAccountRouting(selector, aliases)
 	a.executor.SetProtocolClients(protocolFactory(a.httpClient, cfg.Providers, providers))
@@ -373,7 +363,8 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 	bindContext := func(next http.Handler) http.Handler { return api.BindContext(next, leases, maxBodyBytes) }
 	mux := http.NewServeMux()
 	operations := api.Operations(a.ready, func() bool {
-		return !cfg.Compression.Required() && (a.compressionErr != nil || a.executor.CompressionBypassed())
+		state := a.compression.Load()
+		return !state.required && (state.err != nil || a.executor.CompressionBypassed())
 	})
 	mux.Handle("/healthz", operations)
 	mux.Handle("/readyz", operations)
@@ -432,6 +423,7 @@ func newWithLookupWithMaintenance(ctx context.Context, cfg config.Config, lookup
 		management := &api.Management{
 			ConfigPath: cfg.Path, AuthDir: cfg.OAuth.AuthDir, Config: cfg, Control: a.control,
 			Pool: pool, Plugins: plugins, Models: append([]domain.Model(nil), a.catalog...), Usage: a.store.UsageReport,
+			Sync: a.syncSettings,
 		}
 		if a.control != nil {
 			a.executor.SetObserver(a.control.Observe)
@@ -637,7 +629,7 @@ func validEndpoint(raw string) bool {
 func (a *App) Handler() http.Handler { return a.handler }
 
 // CompressionError reports why enabled compression failed to start, if it did.
-func (a *App) CompressionError() error { return a.compressionErr }
+func (a *App) CompressionError() error { return a.compression.Load().err }
 
 // Listening tells harness control where the router listens, which agents
 // need to start workers. The configured address may leave the port open.
@@ -726,6 +718,10 @@ func (a *App) ready(ctx context.Context) error {
 // when called concurrently. The HTTP server must drain requests first.
 func (a *App) Close() error {
 	a.closeOnce.Do(func() {
+		if a.settings.stop != nil {
+			a.settings.stop()
+			<-a.settings.done
+		}
 		if a.relay.stop != nil {
 			a.relay.stop()
 			<-a.relay.done

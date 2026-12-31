@@ -119,6 +119,12 @@ export const toAgentSettings = (settings: Settings): AgentThreadSettings => ({
   plan: settings.plan
 });
 
+/** Who answered a turn, from the message that started it. */
+export const toAnsweredBy = (harness: string, model = "") => ({
+  agent: agentId(harness),
+  model
+});
+
 export function fromAgentSettings(
   settings: AgentThreadSettings,
   harnesses: Harness[]

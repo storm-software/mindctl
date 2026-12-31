@@ -70,7 +70,7 @@ type Service struct {
 	policy        *router.Policy
 	providers     *provider.Registry
 	conversations conversation.Service
-	compressor    compression.Compressor
+	compressor    atomic.Pointer[compression.Compressor]
 	contexts      *contextmode.Store
 	logger        *slog.Logger
 	selector      accounts.Selector
@@ -82,7 +82,7 @@ type Service struct {
 	// routingDisabled serves every request with exactly the model it names.
 	routingDisabled bool
 	// compressionOptional sends the original request when compression fails.
-	compressionOptional bool
+	compressionOptional atomic.Bool
 	compressionBypassed atomic.Bool
 }
 
@@ -117,10 +117,26 @@ func NewWithCompressor(
 	compressor compression.Compressor,
 	logger *slog.Logger,
 ) *Service {
-	return &Service{
+	s := &Service{
 		classifier: classifier, policy: policy, providers: providers,
-		conversations: conversations, compressor: compressor, logger: logger,
+		conversations: conversations, logger: logger,
 	}
+	s.SetCompressor(compressor)
+	return s
+}
+
+// SetCompressor replaces what compresses requests, also while requests run. Nil
+// sends them as they are.
+func (s *Service) SetCompressor(compressor compression.Compressor) {
+	if s == nil {
+		return
+	}
+	if compressor == nil {
+		s.compressor.Store(nil)
+		s.compressionBypassed.Store(false)
+		return
+	}
+	s.compressor.Store(&compressor)
 }
 
 // SetAccountRouting installs named-model account selection. A nil selector
@@ -146,7 +162,7 @@ func (s *Service) SetRoutingEnabled(enabled bool) {
 // optional, the original request is sent; otherwise, the default, it fails.
 func (s *Service) SetCompressionOptional(optional bool) {
 	if s != nil {
-		s.compressionOptional = optional
+		s.compressionOptional.Store(optional)
 	}
 }
 
@@ -406,10 +422,11 @@ func (s *Service) prepare(ctx context.Context, in Input, turn conversation.Turn,
 // fails; optional compression falls back to the original request. A rejected rewrite is deterministic for the content, so failing would
 // only make clients retry into the same error; the original is sent instead.
 func (s *Service) compress(ctx context.Context, model domain.Model, turn conversation.Turn, providerID, attemptID string, request inference.Request, protected []int) (inference.Request, compression.Metrics, error) {
-	if s.compressor == nil {
+	compressor := s.compressor.Load()
+	if compressor == nil {
 		return request, compression.Metrics{}, nil
 	}
-	compressed, metrics, err := s.compressor.Compress(ctx, model, turn.AffinityID(), providerID, request, protected)
+	compressed, metrics, err := (*compressor).Compress(ctx, model, turn.AffinityID(), providerID, request, protected)
 	if errors.Is(err, compression.ErrRejected) {
 		s.compressionBypassed.Store(false) // Compression itself is working
 		if s.logger != nil {
@@ -423,7 +440,7 @@ func (s *Service) compress(ctx context.Context, model domain.Model, turn convers
 		return request, compression.Metrics{}, nil
 	}
 	// A canceled client says nothing about compression and needs no provider call.
-	if err != nil && s.compressionOptional && ctx.Err() == nil {
+	if err != nil && s.compressionOptional.Load() && ctx.Err() == nil {
 		s.compressionBypassed.Store(true)
 		if s.logger != nil {
 			s.logger.Warn("route.compression.bypassed",

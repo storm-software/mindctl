@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/storm-software/mindctl/internal/storage"
 )
@@ -47,6 +48,9 @@ func TestClaudeStreamsAndResumesWithNewSettings(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("the streamed and the final message made %d items", count)
+	}
+	if user := last(items, "user"); view.Usage.CacheExpiresAt == nil || user.Harness != "claude" || user.Model != "haiku" {
+		t.Fatalf("usage = %+v, message = %+v", view.Usage, user)
 	}
 	changed := claude
 	changed.Permission, changed.Effort = AutoEdit, "low"
@@ -221,6 +225,105 @@ func TestCheckpointsRewindAndFork(t *testing.T) {
 	}
 	if refs := git(t, thread.Cwd, "for-each-ref", refRoot+thread.ID); refs != "" {
 		t.Fatalf("checkpoints left behind: %s", refs)
+	}
+}
+
+func TestRetry(t *testing.T) {
+	m, thread := setup(t, claude)
+	if _, err := m.Send(thread.ID, Message{Text: "first", Files: []File{{Name: "a.txt", Type: "text/plain", URL: "data:text/plain;base64,aGk="}}}, false); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, m, thread.ID, "a turn", turns(1))
+	send(t, m, thread.ID, "edit")
+	eventually(t, m, thread.ID, "an edit", turns(2))
+	send(t, m, thread.ID, "wait")
+	eventually(t, m, thread.ID, "output", func(_ Thread, items []Item) bool { return last(items, "assistant").Text == "waiting" })
+	send(t, m, thread.ID, "queued")
+	if err := m.Interrupt(thread.ID); err != nil {
+		t.Fatal(err)
+	}
+	view, items := eventually(t, m, thread.ID, "the interrupt", turns(3))
+
+	// What cannot be sent must not cost the turns that would make way for it.
+	empty := " "
+	if err := m.Retry(thread.ID, items[0].ID, &empty); err == nil || !view.Paused {
+		t.Fatalf("retried with an empty message; thread = %+v", view)
+	}
+	if _, after := eventually(t, m, thread.ID, "no change", turns(3)); len(after) != len(items) {
+		t.Fatalf("a refused retry removed items: %+v", after)
+	}
+
+	text := "changed"
+	if err := m.Retry(thread.ID, items[0].ID, &text); err != nil {
+		t.Fatal(err)
+	}
+	// It goes before the message that was waiting, and keeps its file.
+	view, items = eventually(t, m, thread.ID, "the retry and the queue", turns(2))
+	sent := []Item{}
+	for _, item := range items {
+		if item.Kind == "user" {
+			sent = append(sent, item)
+		}
+	}
+	if len(sent) != 2 || sent[0].Text != "changed" || len(sent[0].Files) != 1 || sent[1].Text != "queued" || view.Paused {
+		t.Fatalf("messages = %+v", sent)
+	}
+	if _, err := os.Stat(filepath.Join(thread.Cwd, "new.txt")); err != nil {
+		t.Fatalf("the retry touched the files: %v", err)
+	}
+
+	// Without a text it is the same message again.
+	if err := m.Retry(thread.ID, sent[1].ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, items = eventually(t, m, thread.ID, "the second retry", func(thread Thread, items []Item) bool {
+		return turns(2)(thread, items) && last(items, "user").ID != sent[1].ID
+	})
+	if last(items, "user").Text != "queued" {
+		t.Fatalf("items = %+v", items)
+	}
+}
+
+func TestClaudeCache(t *testing.T) {
+	now := time.Now()
+	usage := func(read, fiveMinutes, oneHour int64) (u claudeUsage) {
+		u.CacheRead, u.CacheWrite = read, fiveMinutes+oneHour
+		u.Written.FiveMinutes, u.Written.OneHour = fiveMinutes, oneHour
+		return u
+	}
+	hour := claudeCache{}.after("claude-opus-5-6", usage(0, 0, 9), now)
+	untold := usage(5, 0, 0)
+	untold.CacheWrite = 9
+	for name, test := range map[string]struct {
+		got  claudeCache
+		want time.Duration
+	}{
+		"an hour":            {hour, time.Hour},
+		"only read since":    {hour.after("claude-opus-5-6", usage(9, 0, 0), now), time.Hour},
+		"five minutes":       {hour.after("claude-opus-5-6", usage(9, 1, 0), now), 5 * time.Minute},
+		"not told":           {claudeCache{}.after("claude-opus-5-6", untold, now), 5 * time.Minute},
+		"no cache":           {hour.after("claude-opus-5-6", usage(0, 0, 0), now), 0},
+		"routed to OpenAI":   {claudeCache{}.after("gpt-5.6", usage(0, 0, 0), now), openAICache},
+		"another provider's": {claudeCache{}.after("grok-5", usage(0, 0, 0), now), 0},
+	} {
+		if test.got.lifetime != test.want || !test.got.used.Equal(now) {
+			t.Errorf("%s: %+v, want %s", name, test.got, test.want)
+		}
+	}
+
+	// 5,000 tokens' worth at $10 per million, so 100,000 written for an hour
+	// at twice that cost $2.
+	models := map[string]claudeModelUsage{
+		"claude-haiku-5-5":    {Input: 1, CostUSD: 9},
+		"claude-opus-5-6[1m]": {Input: 1000, CacheRead: 10_000, CacheWrite: 1000, Output: 200, CostUSD: 0.05},
+	}
+	if cost := hour.rewarmCost(100_000, models); cost < 1.999 || cost > 2.001 {
+		t.Errorf("cost = %f", cost)
+	}
+	for _, unknown := range []claudeCache{{}, {model: "gpt-5.6", lifetime: openAICache}, {model: "claude-sonnet-5-6", lifetime: time.Hour}} {
+		if cost := unknown.rewarmCost(100_000, models); cost != 0 {
+			t.Errorf("%+v costs %f", unknown, cost)
+		}
 	}
 }
 

@@ -38,6 +38,8 @@ type Management struct {
 	Usage      func(context.Context, storage.UsageFilter) (storage.UsageReport, error)
 	// Control runs harnesses for remote clients. Nil turns that off.
 	Control *control.Manager
+	// Sync keeps the settings that the service managing this router sends.
+	Sync func(io.Reader) (config.SettingsStatus, error)
 
 	mu     sync.Mutex
 	logins map[string]*loginSession

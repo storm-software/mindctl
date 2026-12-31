@@ -253,7 +253,7 @@ func TestRoutedThreadIsReadOnlyAndForks(t *testing.T) {
 	for name, err := range map[string]error{
 		"send": sent, "steer": steered, "queue": m.Queue(id, "resume", "", ""), "interrupt": m.Interrupt(id),
 		"stop": m.Stop(id), "answer": m.Answer(id, Answer{}), "terminal": m.Terminal(id, "ls\n"), "feedback": m.Feedback(id, "checks"),
-		"rewind": rewind, "git": commit, "settings": m.UpdateThread(id, Changes{Settings: &claude}),
+		"rewind": rewind, "retry": m.Retry(id, "x", nil), "git": commit, "settings": m.UpdateThread(id, Changes{Settings: &claude}),
 	} {
 		if !errors.Is(err, errRouted) {
 			t.Errorf("%s: %v", name, err)

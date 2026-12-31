@@ -4,12 +4,12 @@ packages:
   - packages/*
   - docs/*
 catalog:
-  "@cyclone-ui/cli": ^0.6.172
-  "@cyclone-ui/helpers": ^0.3.182
-  "@cyclone-ui/shiki": ^0.0.169
-  "@cyclone-ui/state": ^0.0.184
-  "@cyclone-ui/tokens": ^0.3.168
-  "@cyclone-ui/vite": ^0.0.150
+  "@cyclone-ui/cli": ^0.6.180
+  "@cyclone-ui/helpers": ^0.3.190
+  "@cyclone-ui/shiki": ^0.0.177
+  "@cyclone-ui/state": ^0.0.192
+  "@cyclone-ui/tokens": ^0.3.176
+  "@cyclone-ui/vite": ^0.0.158
   "@file-viewer/pptx": 3.3.6
   "@file-viewer/react": 3.3.6
   "@file-viewer/renderer-pptx": 3.3.6
@@ -45,11 +45,11 @@ catalog:
   "@storm-software/tsconfig": ^0.48.229
   "@storm-software/untyped": ^0.24.305
   "@storm-software/workspace-tools": ^1.297.35
-  "@stryke/date": ^0.0.30
-  "@stryke/hooks": ^0.4.135
-  "@stryke/string-format": ^0.17.60
-  "@stryke/type-checks": ^0.6.51
-  "@stryke/types": ^0.12.46
+  "@stryke/date": ^0.0.32
+  "@stryke/hooks": ^0.4.137
+  "@stryke/string-format": ^0.17.62
+  "@stryke/type-checks": ^0.6.53
+  "@stryke/types": ^0.12.48
   "@swc-node/register": ^1.11.1
   "@swc/core": ^1.15.41
   "@swc/helpers": ^0.5.23
@@ -118,9 +118,9 @@ catalog:
   react-native-web: 0.19.12
   react-pdf: ^9.2.1
   recharts: 3.8.0
-  rimraf: ^6.1.6
+  rimraf: ^6.1.7
   sherif: ^1.0.0
-  shiki: ^4.8.2
+  shiki: ^4.8.3
   tsdown: ^0.22.14
   typescript: ^6.0.3
   varlock: ^1.26.0
@@ -165,11 +165,40 @@ allowBuilds:
   nx: true
   unrs-resolver: true
 minimumReleaseAgeExclude:
-  - '@cyclone-ui/cli@0.6.172'
-  - '@cyclone-ui/helpers@0.3.182'
-  - '@cyclone-ui/registry-api@0.3.179'
-  - '@cyclone-ui/shiki@0.0.169'
-  - '@cyclone-ui/state@0.0.184'
-  - '@cyclone-ui/theme-builder@0.0.169'
-  - '@cyclone-ui/tokens@0.3.168'
-  - '@cyclone-ui/vite@0.0.150'
+  - '@cyclone-ui/cli@0.6.172 || 0.6.180'
+  - '@cyclone-ui/helpers@0.3.182 || 0.3.190'
+  - '@cyclone-ui/registry-api@0.3.179 || 0.3.187'
+  - '@cyclone-ui/shiki@0.0.169 || 0.0.177'
+  - '@cyclone-ui/state@0.0.184 || 0.0.192'
+  - '@cyclone-ui/theme-builder@0.0.169 || 0.0.177'
+  - '@cyclone-ui/tokens@0.3.168 || 0.3.176'
+  - '@cyclone-ui/vite@0.0.150 || 0.0.158'
+  - '@razorwind/core@0.0.117'
+  - '@razorwind/shell-shock@0.0.38'
+  - '@razorwind/tamagui@0.0.123'
+  - '@shell-shock/core@0.17.41'
+  - '@shell-shock/plugin-banner@0.1.68'
+  - '@shell-shock/plugin-changelog@0.1.44'
+  - '@shell-shock/plugin-completions@0.4.49'
+  - '@shell-shock/plugin-console@0.2.45'
+  - '@shell-shock/plugin-help@0.2.59'
+  - '@shell-shock/plugin-prompts@0.3.82'
+  - '@shell-shock/plugin-skills@0.0.32'
+  - '@shell-shock/plugin-theme@0.4.54'
+  - '@shell-shock/plugin-update@0.1.86'
+  - '@shell-shock/preset-cli@0.9.53'
+  - '@shell-shock/preset-script@0.6.96'
+  - '@shell-shock/schema@0.0.20'
+  - '@shell-shock/unified@0.2.39'
+  - '@stryke/async@0.1.48'
+  - '@stryke/convert@0.7.51'
+  - '@stryke/date@0.0.32'
+  - '@stryke/env@0.20.139'
+  - '@stryke/fs@0.33.122'
+  - '@stryke/helpers@0.10.60'
+  - '@stryke/hooks@0.4.137'
+  - '@stryke/json@0.15.44'
+  - '@stryke/path@0.29.47'
+  - '@stryke/string-format@0.17.62'
+  - '@stryke/type-checks@0.6.53'
+  - '@stryke/types@0.12.48'

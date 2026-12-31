@@ -33,6 +33,13 @@ if (!process.argv.includes("--print")) {
 
 const say = frame => process.stdout.write(`${JSON.stringify(frame)}\n`);
 let count = 0;
+const MODEL = "claude-fake-1";
+const usage = {
+  input_tokens: 1000,
+  cache_creation_input_tokens: 20000,
+  cache_creation: { ephemeral_1h_input_tokens: 20000 },
+  output_tokens: 300
+};
 
 // Like the real one, an agent that is bound to an account calls the address it
 // was given. The router only notes that it does.
@@ -60,8 +67,9 @@ function answer(text) {
     uuid: `head-${process.pid}-${count}`,
     message: {
       id,
+      model: MODEL,
       content: [{ type: "text", text }],
-      usage: { input_tokens: 21000, output_tokens: 300 }
+      usage
     }
   });
 }
@@ -69,9 +77,17 @@ const end = () =>
   say({
     type: "result",
     subtype: "success",
-    total_cost_usd: 0.05,
-    usage: { input_tokens: 21000, output_tokens: 300 },
-    modelUsage: { x: { contextWindow: 200000 } }
+    total_cost_usd: 0.425,
+    usage,
+    modelUsage: {
+      [MODEL]: {
+        inputTokens: 1000,
+        cacheCreationInputTokens: 20000,
+        outputTokens: 300,
+        costUSD: 0.425,
+        contextWindow: 200000
+      }
+    }
   });
 const ask = (request_id, tool_name, input, permission_suggestions = []) =>
   say({
@@ -138,7 +154,15 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (frame.type === "user") {
     say({ type: "system", subtype: "init", session_id: "native" });
     const text = frame.message.content.at(-1).text;
-    if (text.startsWith("run ")) {
+    if (text === "/compact") {
+      say({
+        type: "system",
+        subtype: "compact_boundary",
+        uuid: `compact-${++count}`,
+        compact_metadata: { trigger: "manual", post_tokens: 2000 }
+      });
+      end();
+    } else if (text.startsWith("run ")) {
       const done = spawnSync("sh", ["-c", text.slice(4)], { encoding: "utf8" });
       answer(`${done.stdout}${done.stderr}exit ${done.status}`);
       end();

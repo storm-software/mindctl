@@ -1,10 +1,10 @@
 "use client";
 
-import { useEvent, View } from "@tamagui/core";
-import { useEffect, useState } from "react";
 import { BodyText } from "../body-text";
 import { Button } from "../button";
 import { ModelSelector } from "../model-selector";
+import { useEvent, View } from "@tamagui/core";
+import { useEffect, useState } from "react";
 import { Composer } from "./Composer";
 import { THREAD_WIDTH, useAgentThreads } from "./parts";
 import type { AgentThreadSettings } from "./types";

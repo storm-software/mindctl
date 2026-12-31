@@ -13,7 +13,7 @@ export const EyebrowText = styled(SizableText, {
   color: "subtle",
   fontFamily: "eyebrow",
   size: "xs",
-  fontWeight: "medium",
+  fontWeight: "normal",
   textTransform: "uppercase"
 });
 

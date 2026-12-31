@@ -122,6 +122,10 @@ export interface Thread extends Settings {
     cachedTokens: number;
     outputTokens: number;
     costUsd: number;
+    /** When the model's prompt cache goes cold, if the agent tells. */
+    cacheExpiresAt?: string;
+    /** What it costs to fill that again, if known. */
+    rewarmUsd?: number;
   };
   /** The repositories it works in, of a project that has several. */
   repos?: Repo[];
@@ -160,6 +164,9 @@ export interface Item {
   files?: Attachment[];
   changed?: ChangedFile[];
   steered?: boolean;
+  /** What answers a message that started a turn; older ones lack it. */
+  harness?: string;
+  model?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -415,6 +422,12 @@ export const SHIP =
 /** The same for a thread that works in several repositories. */
 export const SHIP_EACH =
   "In each repository of this folder that you changed: commit your work with a clear message, push the branch, and open a pull request for it with `gh pr create`, or update the one that is open. Mention the other pull requests in each description. Then give me their URLs.";
+/** Uses the model's prompt cache again before it goes cold. */
+export const KEEP_WARM =
+  'This message only keeps the prompt cache warm. Do nothing, and reply with just "ok".';
+/** Asks for what a new thread needs to go on; its reply can start one. */
+export const HANDOFF =
+  "Write a handoff, so that a new session can continue this work without this conversation. Cover the goal, the decisions made, the current state (files, commands and IDs exactly), what is left, and what not to do again. Change nothing, and reply with the handoff only, written as the first message of the new session.";
 /** Scheduled tasks to start from. Each is a prompt that an agent can finish alone. */
 export const SCHEDULE_TEMPLATES: Pick<
   Schedule,
@@ -869,13 +882,17 @@ export function createControlClient(api: ManagementClient, device = LOCAL) {
       post(`${thread(id)}/answer`, { requestId, decision, ...extra }),
     rewind: async (id: string, itemId: string, files: boolean) =>
       post<Message>(`${thread(id)}/rewind`, { itemId, files }),
+    /** Has a message answered again, with another text if one is given. */
+    retry: async (id: string, itemId: string, text?: string) =>
+      post(`${thread(id)}/retry`, { itemId, text }),
     fork: async (id: string, itemId = "") =>
       post<Thread>(`${thread(id)}/fork`, { itemId }),
     /** Types into the thread's terminal; "\x03" interrupts. */
     terminal: async (id: string, input: string) =>
       post(`${thread(id)}/terminal`, { input }),
     /** Continues the thread in the agent's own interface. */
-    openTTY: async (id: string) => post(`${thread(id)}/tty`, { action: "open" }),
+    openTTY: async (id: string) =>
+      post(`${thread(id)}/tty`, { action: "open" }),
     closeTTY: async (id: string) =>
       post(`${thread(id)}/tty`, { action: "close" }),
     typeTTY: async (id: string, input: string) =>

@@ -1,6 +1,7 @@
 import type { PromptInputFile } from "../prompt-input";
 import type {
   AgentThread,
+  AgentThreadFileChange,
   AgentThreadsAgent,
   AgentThreadSchedule,
   AgentThreadsCompletionRequest,
@@ -114,9 +115,108 @@ export const formatDuration = (milliseconds: number) => {
     : `${minutes / 60}h`;
 };
 
+/** The time, "3:42 PM", with the date in front when it isn't today. */
+export const formatTime = (value: AgentThreadsDate, now = new Date()) => {
+  const date = new Date(value);
+
+  return date.toLocaleString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    ...(date.toDateString() !== now.toDateString() && {
+      month: "short",
+      day: "numeric"
+    }),
+    ...(date.getFullYear() !== now.getFullYear() && { year: "numeric" })
+  });
+};
+
+// By the assistant people know the models from, not the model's own name. The
+// first match wins: DeepSeek's distilled models have Llama or Qwen in theirs.
+const ASSISTANTS: [name: string, models: RegExp][] = [
+  ["Claude", /claude|anthropic|opus|sonnet|haiku|fable/i],
+  ["DeepSeek", /deepseek/i],
+  ["ChatGPT", /gpt|openai|codex|\bo\d/i],
+  ["Gemini", /gemini|gemma|google/i],
+  ["Grok", /grok|\bx-?ai\b/i],
+  ["Kimi", /kimi|moonshot/i],
+  ["Qwen", /qwen|qwq/i],
+  ["GLM", /\bglm|z-?ai\b|zhipu/i],
+  ["MiniMax", /minimax/i],
+  ["Mistral", /mi[sx]tral|codestral|devstral|magistral|ministral/i],
+  // Not "ollama", which runs any model.
+  ["Llama", /\b(?:code)?llama/i],
+  ["Cursor", /cursor|composer/i]
+];
+
+/**
+ * Who answers with a model: "Claude" for all of Anthropic's, "ChatGPT" for all
+ * of OpenAI's, and so on. A model that doesn't tell, such as `auto`, goes by
+ * its agent, and `undefined` means that doesn't tell either.
+ */
+export const getAssistantName = (
+  { agent, model }: Pick<AgentThreadSettings, "agent" | "model">,
+  modelName = ""
+) => {
+  // The model before its provider: `openai-compatible/qwen3` is Qwen.
+  for (const text of [model.split("/").at(-1)!, modelName, model, agent]) {
+    const match = ASSISTANTS.find(([, models]) => models.test(text));
+    if (match) return match[0];
+  }
+
+  return undefined;
+};
+
 /** Whether a turn changed files, also when they aren't loaded yet. */
 export const hasChanges = (turn: AgentThreadTurn) =>
   turn.changes ? turn.changes.length > 0 : Boolean(turn.hasChanges);
+
+/** A file changed in a thread, and the turn whose diff shows it. */
+export interface AgentThreadChangedFile {
+  change: AgentThreadFileChange;
+  /** Missing when the branch's changes show it. */
+  turnId?: string;
+}
+
+/**
+ * The files a thread's turns changed. They come from the branch's changes,
+ * without the files no turn touched, or else from the turns: each file as its
+ * latest turn left it, with the lines of all turns counted.
+ */
+export const getChangedFiles = (
+  thread: AgentThread
+): AgentThreadChangedFile[] => {
+  const files = new Map<string, AgentThreadChangedFile>();
+  for (const turn of thread.turns) {
+    for (const change of turn.changes ?? []) {
+      const before =
+        files.get(change.path) ??
+        (change.previousPath ? files.get(change.previousPath) : undefined);
+      if (change.previousPath) files.delete(change.previousPath);
+      files.set(change.path, {
+        turnId: turn.id,
+        change: {
+          ...change,
+          additions: change.additions + (before?.change.additions ?? 0),
+          deletions: change.deletions + (before?.change.deletions ?? 0)
+        }
+      });
+    }
+  }
+  const branch = thread.git?.changes;
+  if (!branch) return [...files.values()];
+  if (!thread.turns.some(hasChanges)) return [];
+  // Turns that aren't loaded yet can have changed any of the branch's files.
+  const partial = thread.turns.some(turn => !turn.changes && turn.hasChanges);
+
+  return branch
+    .filter(
+      ({ path, previousPath }) =>
+        partial ||
+        files.has(path) ||
+        (previousPath !== undefined && files.has(previousPath))
+    )
+    .map(change => ({ change }));
+};
 
 /** The times the menu offers to snooze a thread until. */
 export const getSnoozeOptions = (now = new Date()) => {

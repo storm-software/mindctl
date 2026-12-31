@@ -69,6 +69,17 @@ func NewPool(settings Settings, dir string, static []StaticAccount) (*Pool, erro
 	return pool, nil
 }
 
+// Configure replaces the account policy, from the next request on.
+func (p *Pool) Configure(settings Settings) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.settings = settings.Normalize()
+	p.conductor.Configure(p.settings)
+}
+
 // Select implements Selector.
 func (p *Pool) Select(ctx context.Context, req SelectRequest) (Selection, error) {
 	if p == nil {
@@ -236,8 +247,8 @@ func (p *Pool) reload() error {
 			secrets[account.ID] = secret
 		}
 	}
-	conductor := NewConductor(p.settings, accounts, nil)
 	p.mu.Lock()
+	conductor := NewConductor(p.settings, accounts, nil)
 	// Keep cooldown and bindings across a file reload by copying them forward
 	// only when a conductor already exists. The first load has neither.
 	if p.conductor != nil {

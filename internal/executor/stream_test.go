@@ -31,7 +31,7 @@ func TestStreamRetriesBeforeFirstVisibleEvent(t *testing.T) {
 
 func TestStreamDoesNotForwardUncompressedRequestWhenCompressionFails(t *testing.T) {
 	deps := newStreamDependencies(successfulStream("unexpected"))
-	deps.executor.compressor = fakeCompressor{err: compression.ErrUnavailable}
+	deps.executor.SetCompressor(fakeCompressor{err: compression.ErrUnavailable})
 	err := deps.executor.Stream(context.Background(), deps.input(), deps.writer)
 	if !errors.Is(err, compression.ErrUnavailable) {
 		t.Fatalf("error = %v, want compression unavailable", err)

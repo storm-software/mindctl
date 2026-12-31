@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"github.com/storm-software/mindctl/internal/config"
 	"github.com/storm-software/mindctl/internal/storage"
 )
 
@@ -22,6 +23,7 @@ type report struct {
 	Usage       map[string]reportUsage      `json:"usage"`
 	Recent      []storage.UsageAttempt      `json:"recent"`
 	Models      []reportModel               `json:"models"`
+	Settings    config.SettingsStatus       `json:"settings"`
 }
 
 type reportUsage struct {
@@ -38,10 +40,15 @@ func newReportCommand(settings *viper.Viper) *cobra.Command {
 		Long: "Print this router's usage, subscription limits, recent attempts and models as JSON, for\n" +
 			"another service to show. It holds no prompts, answers, endpoint URLs or credentials.\n" +
 			"Limits are the latest that Claude and ChatGPT sent with a response, and the latest that\n" +
-			"the router read of a Cursor plan.",
+			"the router read of a Cursor plan. It also says which synced settings are in force, see\n" +
+			"mindctl config sync.",
 		Args: noArgs("unexpected arguments for report"),
 		RunE: func(command *cobra.Command, _ []string) error {
-			cfg, err := readHistoryConfig(command, settings)
+			path, err := selectedConfigPath(command, settings)
+			if err != nil {
+				return err
+			}
+			cfg, synced, err := config.ReadSynced(path)
 			if err != nil {
 				return err
 			}
@@ -52,7 +59,8 @@ func newReportCommand(settings *viper.Viper) *cobra.Command {
 			defer db.Close()
 
 			now := time.Now().UTC()
-			built := report{Version: 1, Mindctl: version, ComputerID: cfg.ComputerID, GeneratedAt: now, Usage: map[string]reportUsage{}, Models: []reportModel{}}
+			built := report{Version: 1, Mindctl: version, ComputerID: cfg.ComputerID, GeneratedAt: now, Usage: map[string]reportUsage{}, Models: []reportModel{},
+				Settings: synced.Status(cfg)}
 			for name, filter := range map[string]storage.UsageFilter{
 				"24h": {Since: now.Add(-24 * time.Hour), Bucket: time.Hour, Recent: 50},
 				"30d": {Since: now.Add(-30 * 24 * time.Hour), Bucket: 24 * time.Hour},

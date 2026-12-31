@@ -57,7 +57,7 @@ func (s *Store) Reduce(ctx context.Context, request inference.Request) (inferenc
 	switch {
 	case !bound:
 		gate = "unbound"
-	case !s.cfg.EnabledFor(binding.Scope.ClientID):
+	case !s.policy.Load().EnabledFor(binding.Scope.ClientID):
 		gate = "disabled"
 	case !canRetrieve(request, binding):
 		gate = "no_retrieval"
@@ -133,7 +133,7 @@ func (s *Store) shorten(ctx, storeCtx context.Context, binding Binding, gate, ca
 	}
 	tokens := inference.EstimateTokens(text)
 	metrics.TokensBefore += tokens
-	if tokens < s.limits.ThresholdTokens {
+	if tokens < s.policy.Load().limits.ThresholdTokens {
 		metrics.Skipped["small"]++
 		return "", false, nil
 	}
@@ -445,7 +445,7 @@ func (s *Store) replacement(handle string, binding Binding, text string, tokens 
 			"Exact lines: %s{\"source\":\"%s\",\"start_line\":1,\"end_line\":40}%s]\n", omitted, tokens, lines, before, handle, after, before, handle, after)
 	}
 	const gap = "\n[...]\n"
-	room := int(s.limits.ReplacementTokens)*runesPerToken - utf8.RuneCountInString(header(tokens)) - len(gap)
+	room := int(s.policy.Load().limits.ReplacementTokens)*runesPerToken - utf8.RuneCountInString(header(tokens)) - len(gap)
 	if room < 0 {
 		return "", false
 	}

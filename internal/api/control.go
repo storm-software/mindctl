@@ -144,6 +144,12 @@ func (m *Management) changeControl(w http.ResponseWriter, r *http.Request, parts
 			return nil, err
 		}
 		return m.Control.AddProject(request.Path, request.Name)
+	case len(parts) == 1 && parts[0] == "settings" && m.Sync != nil:
+		status, err := m.Sync(bytes.NewReader(body))
+		if err != nil {
+			return nil, &control.Error{Message: err.Error()}
+		}
+		return status, nil
 	case len(parts) == 1 && parts[0] == "threads":
 		var request control.NewThread
 		if err := decode(&request); err != nil {
@@ -252,6 +258,15 @@ func (m *Management) changeControl(w http.ResponseWriter, r *http.Request, parts
 			return nil, err
 		}
 		return m.Control.Rewind(id, request.ItemID, request.Files)
+	case "threads/retry":
+		var request struct {
+			ItemID string
+			Text   *string
+		}
+		if err := decode(&request); err != nil {
+			return nil, err
+		}
+		return nil, m.Control.Retry(id, request.ItemID, request.Text)
 	case "threads/fork":
 		var request struct{ ItemID string }
 		if err := decode(&request); err != nil {

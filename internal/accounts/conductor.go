@@ -46,6 +46,16 @@ func NewConductor(settings Settings, accounts []Account, now func() time.Time) *
 	}
 }
 
+// Configure replaces the policy without clearing session bindings or cooldown.
+func (c *Conductor) Configure(settings Settings) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.settings = settings.Normalize()
+}
+
 // ReplaceAccounts swaps the pool without clearing session bindings or cooldown.
 func (c *Conductor) ReplaceAccounts(accounts []Account) {
 	if c == nil {
@@ -108,11 +118,14 @@ func (c *Conductor) Select(req SelectRequest) (Account, error) {
 
 // ReportSuccess extends a session binding after a successful attempt.
 func (c *Conductor) ReportSuccess(sessionKey, accountID string) {
-	if c == nil || sessionKey == "" || !c.settings.SessionAffinity {
+	if c == nil || sessionKey == "" {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if !c.settings.SessionAffinity {
+		return
+	}
 	current, ok := c.bindings[sessionKey]
 	if !ok || current.AccountID != accountID {
 		return

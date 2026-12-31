@@ -296,7 +296,7 @@ func TestLoadGatewayConfigCachesProvidersFileAvailability(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	loaded, err := loadGatewayConfig(path)
+	loaded, _, err := loadGatewayConfig(path)
 	if err != nil {
 		t.Fatalf("loadGatewayConfig: %v", err)
 	}
@@ -329,7 +329,7 @@ func TestLoadGatewayConfigAddsOAuthReviewer(t *testing.T) {
 	}
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 
-	loaded, err := loadGatewayConfig(path)
+	loaded, _, err := loadGatewayConfig(path)
 	if err != nil {
 		t.Fatal(err)
 	}

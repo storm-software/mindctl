@@ -27,3 +27,19 @@ func TestStoreDocumentKeepsFilesInsideTheAuthDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigureKeepsCooldownAndChangesTheStrategy(t *testing.T) {
+	static := []StaticAccount{{Account: Account{ID: "a", Provider: "openai"}}, {Account: Account{ID: "b", Provider: "openai"}}, {Account: Account{ID: "c", Provider: "openai"}}}
+	pool, err := NewPool(Settings{}, t.TempDir(), static)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.ReportFailure(t.Context(), "", "a", FailureQuota)
+	pool.Configure(Settings{Strategy: StrategyFillFirst})
+	for range 3 {
+		selected, err := pool.Select(t.Context(), SelectRequest{ModelID: "gpt", Provider: "openai"})
+		if err != nil || selected.Account.ID != "b" {
+			t.Fatalf("selected %q, %v; want b each time", selected.Account.ID, err)
+		}
+	}
+}

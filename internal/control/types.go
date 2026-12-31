@@ -172,6 +172,10 @@ type Item struct {
 	// Head and NativeTurn locate a user message in the harness's own history.
 	Head       string `json:"head,omitempty"`
 	NativeTurn string `json:"nativeTurn,omitempty"`
+	// Harness and Model answer a user message that started a turn. The
+	// thread's own may have changed since.
+	Harness string `json:"harness,omitempty"`
+	Model   string `json:"model,omitempty"`
 
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
@@ -247,6 +251,10 @@ type Usage struct {
 	CachedTokens  int64   `json:"cachedTokens"`
 	OutputTokens  int64   `json:"outputTokens"`
 	CostUSD       float64 `json:"costUsd"`
+	// CacheExpiresAt is when the provider's prompt cache goes cold, if the
+	// harness tells, and RewarmUSD what it costs to fill it again, if known.
+	CacheExpiresAt *time.Time `json:"cacheExpiresAt,omitempty"`
+	RewarmUSD      float64    `json:"rewarmUsd,omitempty"`
 }
 
 // ChangedFile is one file of a diff.

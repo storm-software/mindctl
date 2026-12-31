@@ -817,7 +817,7 @@ const PromptInputMicrophone = forwardRef<
           start().catch(() => setState("idle"));
         }
       }}>
-      <Button.Icon>
+      <Button.Icon size="lg">
         {state === "recording" ? (
           <AudioLines variant="loop" />
         ) : state === "transcribing" ? (

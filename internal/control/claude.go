@@ -31,6 +31,14 @@ type claudeSession struct {
 	open    map[string]claudeBlock // the block streaming under each parent
 	todos   []Todo
 	context int64
+	cache   claudeCache
+}
+
+// claudeCache is the prompt cache as the latest response left it.
+type claudeCache struct {
+	model    string
+	used     time.Time
+	lifetime time.Duration // zero without a cache
 }
 
 type claudeBlock struct{ message, key, kind string }
@@ -237,20 +245,22 @@ type claudeFrame struct {
 	} `json:"event"`
 	Message struct {
 		ID      string          `json:"id"`
+		Model   string          `json:"model"`
 		Content json.RawMessage `json:"content"`
 		Usage   claudeUsage     `json:"usage"`
 	} `json:"message"`
 
-	IsError    bool        `json:"is_error"`
-	Result     string      `json:"result"`
-	Errors     []string    `json:"errors"`
-	Terminal   string      `json:"terminal_reason"`
-	Queued     int         `json:"queued_turn_count"`
-	CostUSD    float64     `json:"total_cost_usd"`
-	Usage      claudeUsage `json:"usage"`
-	ModelUsage map[string]struct {
-		ContextWindow int64 `json:"contextWindow"`
-	} `json:"modelUsage"`
+	IsError    bool                        `json:"is_error"`
+	Result     string                      `json:"result"`
+	Errors     []string                    `json:"errors"`
+	Terminal   string                      `json:"terminal_reason"`
+	Queued     int                         `json:"queued_turn_count"`
+	CostUSD    float64                     `json:"total_cost_usd"`
+	Usage      claudeUsage                 `json:"usage"`
+	ModelUsage map[string]claudeModelUsage `json:"modelUsage"`
+	Compacted  struct {
+		Tokens int64 `json:"post_tokens"`
+	} `json:"compact_metadata"`
 	RateLimit struct {
 		Status   string `json:"status"`
 		ResetsAt int64  `json:"resetsAt"`
@@ -262,6 +272,62 @@ type claudeUsage struct {
 	CacheRead  int64 `json:"cache_read_input_tokens"`
 	CacheWrite int64 `json:"cache_creation_input_tokens"`
 	Output     int64 `json:"output_tokens"`
+	Written    struct {
+		FiveMinutes int64 `json:"ephemeral_5m_input_tokens"`
+		OneHour     int64 `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
+}
+
+// claudeModelUsage is what a session has used of one model so far.
+type claudeModelUsage struct {
+	ContextWindow int64   `json:"contextWindow"`
+	Input         int64   `json:"inputTokens"`
+	Output        int64   `json:"outputTokens"`
+	CacheRead     int64   `json:"cacheReadInputTokens"`
+	CacheWrite    int64   `json:"cacheCreationInputTokens"`
+	CostUSD       float64 `json:"costUSD"`
+}
+
+var openAIModel = regexp.MustCompile(`^(?:gpt-|codex-|o\d)`)
+
+// after returns the cache once a response has used it.
+func (c claudeCache) after(model string, usage claudeUsage, now time.Time) claudeCache {
+	next := claudeCache{model: model, used: now, lifetime: c.lifetime}
+	switch {
+	case openAIModel.MatchString(model): // The router chose it.
+		next.lifetime = openAICache
+	case usage.CacheRead+usage.CacheWrite == 0:
+		next.lifetime = 0
+	case usage.Written.FiveMinutes > 0:
+		next.lifetime = 5 * time.Minute
+	case usage.Written.OneHour > 0:
+		next.lifetime = time.Hour
+	case c.lifetime == 0: // Not told, so the shortest one.
+		next.lifetime = 5 * time.Minute
+	}
+	return next
+}
+
+// rewarmCost is the price of writing the context to the cache again. The base
+// price follows from what the session has paid: a cache read costs a tenth of
+// it, output five times as much, and a write 1.25 times, or twice for an hour.
+// It is zero if unknown, as for other providers' models, which Claude Code
+// cannot price.
+func (c claudeCache) rewarmCost(context int64, models map[string]claudeModelUsage) float64 {
+	if c.lifetime == 0 || !strings.HasPrefix(c.model, "claude-") {
+		return 0
+	}
+	write := 1.25
+	if c.lifetime == time.Hour {
+		write = 2
+	}
+	for name, used := range models {
+		units := float64(used.Input) + 0.1*float64(used.CacheRead) + write*float64(used.CacheWrite) + 5*float64(used.Output)
+		if strings.TrimSuffix(name, "[1m]") == c.model && units > 0 {
+			return float64(context) * write * used.CostUSD / units
+		}
+	}
+	return 0
 }
 
 type claudeContent struct {
@@ -287,6 +353,8 @@ func (s *claudeSession) line(line []byte) {
 		case "init":
 			s.emit(event{Native: frame.SessionID})
 		case "compact_boundary":
+			// The summary is new to the cache.
+			s.context, s.cache = frame.Compacted.Tokens, claudeCache{}
 			s.emit(event{Item: &Item{ID: frame.UUID, Kind: "notice", Status: itemDone, Text: "The conversation was compacted."}})
 		}
 	case "stream_event":
@@ -379,6 +447,7 @@ func (s *claudeSession) assistant(frame claudeFrame) {
 	if frame.Parent == "" {
 		usage := frame.Message.Usage
 		s.context = usage.Input + usage.CacheRead + usage.CacheWrite + usage.Output
+		s.cache = s.cache.after(frame.Message.Model, usage, time.Now())
 		s.emit(event{Head: frame.UUID})
 	}
 }
@@ -466,6 +535,10 @@ func (s *claudeSession) result(frame claudeFrame) {
 		CachedTokens: frame.Usage.CacheRead, OutputTokens: frame.Usage.Output, CostUSD: frame.CostUSD}
 	for _, model := range frame.ModelUsage {
 		usage.ContextWindow = max(usage.ContextWindow, model.ContextWindow)
+	}
+	if s.cache.lifetime > 0 {
+		usage.CacheExpiresAt = expiry(s.cache.used, s.cache.lifetime)
+		usage.RewarmUSD = s.cache.rewarmCost(s.context, frame.ModelUsage)
 	}
 	s.emit(event{Usage: &usage})
 	if frame.Queued > 0 {

@@ -535,6 +535,7 @@ import { FilterRemove } from "./icons/FilterRemove";
 import { FilterVariant } from "./icons/FilterVariant";
 import { Fingerprint } from "./icons/Fingerprint";
 import { FingerprintPattern } from "./icons/FingerprintPattern";
+import { Fire } from "./icons/Fire";
 import { Flag } from "./icons/Flag";
 import { Flask } from "./icons/Flask";
 import { Flat } from "./icons/Flat";
@@ -1049,6 +1050,7 @@ import { Stethoscope } from "./icons/Stethoscope";
 import { Stock } from "./icons/Stock";
 import { Storefront } from "./icons/Storefront";
 import { Stormie } from "./icons/Stormie";
+import { StormSoftware } from "./icons/StormSoftware";
 import { Storybook } from "./icons/Storybook";
 import { Strikethrough } from "./icons/Strikethrough";
 import { Stylelint } from "./icons/Stylelint";
@@ -1734,6 +1736,7 @@ export const allIcons: { [component: string]: IconComponent } = {
   FilterVariant,
   Fingerprint,
   FingerprintPattern,
+  Fire,
   Flag,
   Flask,
   Flat,
@@ -2248,6 +2251,7 @@ export const allIcons: { [component: string]: IconComponent } = {
   Stock,
   Storefront,
   Stormie,
+  StormSoftware,
   Storybook,
   Strikethrough,
   Stylelint,

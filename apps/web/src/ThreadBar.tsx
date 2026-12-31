@@ -1,50 +1,135 @@
-// What a thread has that the AgentThreads component has no place for.
+// What a thread has that the AgentThreads component has no place for, and what
+// this app adds to its menu.
 import { XStack } from "@tamagui/stacks";
-import { useState } from "react";
 import { safeLink } from "./agents";
+import type { AgentThreadsMenuOption } from "./components/ui/agent-threads";
 import { Button } from "./components/ui/button";
-import { Context } from "./components/ui/context";
-import { ContextMenu } from "./components/ui/context-menu";
 import { Close } from "./components/ui/icons/icons/Close";
-import { DotsHorizontal } from "./components/ui/icons/icons/DotsHorizontal";
+import { Git } from "./components/ui/icons/icons/Git";
+import { Link } from "./components/ui/icons/icons/Link";
+import { Message } from "./components/ui/icons/icons/Message";
+import { Network } from "./components/ui/icons/icons/Network";
+import { Pencil } from "./components/ui/icons/icons/Pencil";
+import { Power } from "./components/ui/icons/icons/Power";
+import { Robot } from "./components/ui/icons/icons/Robot";
+import { Upload } from "./components/ui/icons/icons/Upload";
+import { Wrench } from "./components/ui/icons/icons/Wrench";
 import type { ControlClient, GitStatus, Thread } from "./control";
 import { pullSummary, SHIP, SHIP_EACH, SPLIT } from "./control";
 import { Review } from "./Review";
 import { attempt, Choice, Dialog, TextForm, useLoad } from "./ui";
 
-type Open = "rename" | "issue" | "branch" | "review" | "race" | null;
+/** The dialogs a thread's menu and header open. */
+export type ThreadDialog = "rename" | "issue" | "branch" | "review" | "race";
 
-export function ThreadBar({
+/** The pull requests: one for each repository of a thread across several. */
+const pullsOf = ({ pull, repos }: Thread) => [
+  ...(pull ? [{ name: "", pull }] : []),
+  ...(repos ?? []).flatMap(({ name, pull }) => (pull ? [{ name, pull }] : []))
+];
+
+/** This app's part of a thread's menu. */
+export function threadOptions({
   client,
   thread,
   agents,
   git,
-  onGitChange
+  onOpen
 }: {
   client: ControlClient;
   thread: Thread;
   /** The agents another thread could run the same task with. */
   agents: { id: string; name: string }[];
+  /** Only known for the open thread. */
   git?: GitStatus;
-  onGitChange: () => void;
+  onOpen: (dialog: ThreadDialog) => void;
+}): AgentThreadsMenuOption[] {
+  const { id } = thread;
+  const pulls = pullsOf(thread);
+  const options: (AgentThreadsMenuOption | false | undefined)[] = [
+    {
+      id: "rename",
+      label: "Rename",
+      icon: <Pencil />,
+      onSelect: () => onOpen("rename")
+    },
+    {
+      id: "issue",
+      label: "Link an issue",
+      icon: <Link />,
+      onSelect: () => onOpen("issue")
+    }
+  ];
+  // The rest acts on the agent or its files, which another program may own.
+  if (!thread.source)
+    options.push(
+      // A worker cannot start workers.
+      !thread.parent && {
+        id: "split",
+        label: "Split into workers",
+        icon: <Network />,
+        onSelect: () => client.send(id, SPLIT, [], false)
+      },
+      agents.length > 0 && {
+        id: "race",
+        label: "Try with another agent",
+        icon: <Robot />,
+        onSelect: () => onOpen("race")
+      },
+      git?.repository &&
+        (git.changed > 0 || git.ahead > 0) && {
+          id: "ship",
+          label: "Ship with the agent",
+          icon: <Upload />,
+          onSelect: () =>
+            client.send(id, thread.repos?.length ? SHIP_EACH : SHIP, [], false)
+        },
+      pulls.some(({ pull }) => pull.failed > 0) && {
+        id: "checks",
+        label: "Fix failing checks",
+        icon: <Wrench />,
+        onSelect: () => client.feedback(id, "checks")
+      },
+      pulls.some(({ pull }) => pull.state === "OPEN") && {
+        id: "reviews",
+        label: "Address review feedback",
+        icon: <Message />,
+        onSelect: () => client.feedback(id, "reviews")
+      },
+      git &&
+        !thread.worktree && {
+          id: "branch",
+          label: "Switch branch",
+          icon: <Git />,
+          onSelect: () => onOpen("branch")
+        },
+      {
+        id: "stop",
+        label: "End agent session",
+        icon: <Power />,
+        onSelect: () => client.stop(id)
+      }
+    );
+  return options.filter(option => !!option);
+}
+
+/** The open thread's issues, pull requests and paused queue, if it has any. */
+export function ThreadBar({
+  client,
+  thread,
+  git
+}: {
+  client: ControlClient;
+  thread: Thread;
+  git?: GitStatus;
 }) {
-  const { id, issues, usage } = thread;
-  const [menu, setMenu] = useState(false);
-  const [open, setOpen] = useState<Open>(null);
-  const setIssues = (urls: string[]) =>
-    client.updateThread(id, { issues: urls });
-  const runGit = async (action: "switch" | "branch", branch: string) => {
-    await client.runGit(id, action, { branch });
-    onGitChange();
-    setOpen(null);
-  };
+  const { id, issues } = thread;
   // Asked again when a turn ends, since the agent may have pushed or opened
   // a pull request itself.
-  const repos = thread.repos ?? [];
   const canPublish =
     git?.canOpenPullRequest ||
     Boolean(thread.pullRequest) ||
-    repos.some(({ pullRequest }) => pullRequest);
+    thread.repos?.some(({ pullRequest }) => pullRequest);
   // The router keeps the answer on the thread, and asks again itself while
   // the pull request is open.
   useLoad(
@@ -52,50 +137,12 @@ export function ThreadBar({
     "Could not read the pull request",
     [client, id, canPublish, thread.status, thread.pullRequest, git?.branch]
   );
-  // One for each repository of a thread that works across several.
-  const pulls = [
-    ...(thread.pull ? [{ name: "", pull: thread.pull }] : []),
-    ...repos.flatMap(({ name, pull }) => (pull ? [{ name, pull }] : []))
-  ];
-  const watching = pulls.some(({ pull }) => pull.state === "OPEN");
-  // What acts on the agent or its files.
-  const actions: Record<string, () => void> = {
-    ...(git?.repository && { "Review changes": () => setOpen("review") }),
-    // A worker cannot start workers.
-    ...(!thread.parent && {
-      "Split into workers": () =>
-        void attempt(() => client.send(id, SPLIT, [], false))
-    }),
-    ...(agents.length > 0 && {
-      "Try with another agent": () => setOpen("race")
-    }),
-    ...(git?.repository &&
-      (git.changed > 0 || git.ahead > 0) && {
-        "Ship with the agent": () =>
-          void attempt(() =>
-            client.send(id, repos.length > 0 ? SHIP_EACH : SHIP, [], false)
-          )
-      }),
-    ...(pulls.some(({ pull }) => pull.failed > 0) && {
-      "Fix failing checks": () =>
-        void attempt(() => client.feedback(id, "checks"))
-    }),
-    ...(watching && {
-      "Address review feedback": () =>
-        void attempt(() => client.feedback(id, "reviews"))
-    }),
-    ...(git &&
-      !thread.worktree && { "Switch branch": () => setOpen("branch") }),
-    "End agent session": () => void attempt(() => client.stop(id))
-  };
-  const items: Record<string, () => void> = {
-    Rename: () => setOpen("rename"),
-    "Link an issue": () => setOpen("issue"),
-    ...(!thread.source && actions)
-  };
+  const pulls = pullsOf(thread).filter(({ pull }) => pull.state);
+  const held = thread.paused && thread.queue.length > 0;
+  if (issues.length === 0 && pulls.length === 0 && !held) return null;
 
   return (
-    <>
+    <XStack gap="$2xl" alignItems="center" flexWrap="wrap">
       {issues.map(issue => (
         <XStack
           key={issue.url}
@@ -120,9 +167,11 @@ export function ThreadBar({
             flexGrow={0}
             onPress={() =>
               void attempt(() =>
-                setIssues(
-                  issues.map(({ url }) => url).filter(url => url !== issue.url)
-                )
+                client.updateThread(id, {
+                  issues: issues
+                    .map(({ url }) => url)
+                    .filter(url => url !== issue.url)
+                })
               )
             }>
             <Button.Icon>
@@ -131,25 +180,23 @@ export function ThreadBar({
           </Button>
         </XStack>
       ))}
-      {pulls.map(({ name, pull }) =>
-        pull.state ? (
-          <Button
-            key={name}
-            variant="outlined"
-            size="sm"
-            flexGrow={0}
-            render="a"
-            role="link"
-            href={safeLink(pull.url)}
-            target="_blank"
-            rel="noreferrer">
-            <Button.Text>
-              Pull request{name && ` in ${name}`}: {pullSummary(pull)}
-            </Button.Text>
-          </Button>
-        ) : null
-      )}
-      {thread.paused && thread.queue.length > 0 && (
+      {pulls.map(({ name, pull }) => (
+        <Button
+          key={name}
+          variant="outlined"
+          size="sm"
+          flexGrow={0}
+          render="a"
+          role="link"
+          href={safeLink(pull.url)}
+          target="_blank"
+          rel="noreferrer">
+          <Button.Text>
+            Pull request{name && ` in ${name}`}: {pullSummary(pull)}
+          </Button.Text>
+        </Button>
+      ))}
+      {held && (
         <Button
           size="sm"
           variant="primary"
@@ -158,52 +205,42 @@ export function ThreadBar({
           <Button.Text>Resume queue</Button.Text>
         </Button>
       )}
-      {usage.contextWindow > 0 && (
-        <Context
-          usedTokens={usage.contextTokens}
-          maxTokens={usage.contextWindow}
-          usage={{
-            inputTokens: usage.inputTokens,
-            outputTokens: usage.outputTokens,
-            cachedInputTokens: usage.cachedTokens
-          }}
-          cost={usage.costUsd || undefined}
-        />
-      )}
-      <ContextMenu
-        open={menu}
-        onOpenChange={setMenu}
-        onValueChange={(value: string) => {
-          setMenu(false);
-          items[value]?.();
-        }}>
-        <ContextMenu.Trigger asChild={true}>
-          <Button
-            aria-label="More for this thread"
-            variant="ghost"
-            size="sm"
-            circular
-            flexGrow={0}>
-            <Button.Icon>
-              <DotsHorizontal />
-            </Button.Icon>
-          </Button>
-        </ContextMenu.Trigger>
-        <ContextMenu.Content width={300}>
-          <ContextMenu.Content.ScrollView>
-            {Object.keys(items).map(label => (
-              <ContextMenu.Item key={label} aria-label={label} value={label}>
-                <ContextMenu.Item.Text>{label}</ContextMenu.Item.Text>
-              </ContextMenu.Item>
-            ))}
-          </ContextMenu.Content.ScrollView>
-        </ContextMenu.Content>
-      </ContextMenu>
+    </XStack>
+  );
+}
+
+/** One of the dialogs of a thread. */
+export function ThreadDialogs({
+  client,
+  thread,
+  agents,
+  git,
+  open,
+  onGitChange,
+  onClose
+}: {
+  client: ControlClient;
+  thread: Thread;
+  agents: { id: string; name: string }[];
+  git?: GitStatus;
+  open: ThreadDialog;
+  onGitChange: () => void;
+  onClose: () => void;
+}) {
+  const { id, issues } = thread;
+  const runGit = async (action: "switch" | "branch", branch: string) => {
+    await client.runGit(id, action, { branch });
+    onGitChange();
+    onClose();
+  };
+
+  return (
+    <>
       {open === "race" && (
         <Dialog
           title="Try with another agent"
           description="Gives this thread's first message to another agent, in a new thread on a branch of its own, so you can compare the results."
-          onClose={() => setOpen(null)}>
+          onClose={onClose}>
           <XStack gap="$2xl" flexWrap="wrap">
             {agents.map(agent => (
               <Button
@@ -214,7 +251,7 @@ export function ThreadBar({
                 onPress={() =>
                   void attempt(async () => {
                     await client.race(id, agent.id);
-                    setOpen(null);
+                    onClose();
                   })
                 }>
                 <Button.Text>{agent.name}</Button.Text>
@@ -224,17 +261,17 @@ export function ThreadBar({
         </Dialog>
       )}
       {open === "review" && (
-        <Review client={client} thread={id} onClose={() => setOpen(null)} />
+        <Review client={client} thread={id} onClose={onClose} />
       )}
       {open === "rename" && (
-        <Dialog title="Rename thread" onClose={() => setOpen(null)}>
+        <Dialog title="Rename thread" onClose={onClose}>
           <TextForm
             label="Title"
             initial={thread.title}
             action="Rename"
             onSubmit={async title => {
               await client.updateThread(id, { title });
-              setOpen(null);
+              onClose();
             }}
           />
         </Dialog>
@@ -243,20 +280,22 @@ export function ThreadBar({
         <Dialog
           title="Link an issue"
           description="Issues you mention by URL are linked by themselves. A pull request refers to all of them."
-          onClose={() => setOpen(null)}>
+          onClose={onClose}>
           <TextForm
             label="Issue URL"
             placeholder="https://github.com/acme/app/issues/12"
             action="Link"
             onSubmit={async url => {
-              await setIssues([...issues.map(issue => issue.url), url]);
-              setOpen(null);
+              await client.updateThread(id, {
+                issues: [...issues.map(issue => issue.url), url]
+              });
+              onClose();
             }}
           />
         </Dialog>
       )}
       {open === "branch" && git && (
-        <Dialog title="Switch branch" onClose={() => setOpen(null)}>
+        <Dialog title="Switch branch" onClose={onClose}>
           <XStack>
             <Choice
               label="Branch"

@@ -1,7 +1,7 @@
 "use client";
 
 import { BodyText } from "../body-text";
-import { Button } from "../button";
+import { ActionButtons, Button } from "../button";
 import {
   CodeBlock,
   CodeElement,
@@ -11,12 +11,14 @@ import {
   useCodeTokens
 } from "../code-block";
 import { ArrowUp, Close, Git } from "../icons";
-import { InputValue } from "../input/InputValue";
 import { ModelSelector } from "../model-selector";
 import { ScrollView } from "../scroll-view";
+import { TextArea } from "../text-area";
 import { Trace } from "../trace";
-import { useEvent, View } from "@tamagui/core";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import type { TamaguiElement } from "@tamagui/core";
+import { isWeb, useEvent, View } from "@tamagui/core";
+import type { RefObject } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActionButton,
   ChangeCount,
@@ -96,14 +98,50 @@ const STATUS_LABELS = {
   renamed: "Renamed"
 } as const;
 
+/** A file to show in the panel. */
+export interface ChangesTarget {
+  path: string;
+}
+
+// The room above a file that is scrolled to.
+const TARGET_GAP = 16;
+
 // Longer diffs start folded, which keeps the panel quick.
 const MAX_OPEN_LINES = 400;
 
-const FileChange = ({ change }: { change: AgentThreadFileChange }) => {
+const FileChange = ({
+  change,
+  target,
+  scrollRef
+}: {
+  change: AgentThreadFileChange;
+  /** Unfolds the file and scrolls to it, each time this is another object. */
+  target?: ChangesTarget;
+  scrollRef: RefObject<TamaguiElement | null>;
+}) => {
   const { path, previousPath, status = "modified", patch } = change;
   const [open, setOpen] = useState(
-    change.additions + change.deletions <= MAX_OPEN_LINES
+    Boolean(target) || change.additions + change.deletions <= MAX_OPEN_LINES
   );
+  const [lastTarget, setLastTarget] = useState(target);
+  if (target !== lastTarget) {
+    setLastTarget(target);
+    if (target) setOpen(true);
+  }
+  const ref = useRef<TamaguiElement>(null);
+  useEffect(() => {
+    // ponytail: native only opens the panel; measure the file to scroll there.
+    if (!isWeb || !target) return;
+    const scroller = scrollRef.current as HTMLElement | null;
+    const file = ref.current as HTMLElement | null;
+    // Not `scrollIntoView`, which would scroll the page too.
+    if (scroller && file) {
+      scroller.scrollTop +=
+        file.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top -
+        TARGET_GAP;
+    }
+  }, [scrollRef, target]);
   const line = (
     <Trace.Line>
       <Trace.Title color="primary">{path}</Trace.Title>
@@ -116,15 +154,19 @@ const FileChange = ({ change }: { change: AgentThreadFileChange }) => {
     </Trace.Line>
   );
 
-  return patch ? (
-    <Trace.Collapsible open={open} onOpenChange={setOpen}>
-      <Trace.Collapsible.Trigger>{line}</Trace.Collapsible.Trigger>
-      <Trace.Collapsible.Content>
-        {open ? <Patch path={path} patch={patch} /> : null}
-      </Trace.Collapsible.Content>
-    </Trace.Collapsible>
-  ) : (
-    line
+  return (
+    <View ref={ref} minWidth={0}>
+      {patch ? (
+        <Trace.Collapsible open={open} onOpenChange={setOpen}>
+          <Trace.Collapsible.Trigger>{line}</Trace.Collapsible.Trigger>
+          <Trace.Collapsible.Content>
+            {open ? <Patch path={path} patch={patch} /> : null}
+          </Trace.Collapsible.Content>
+        </Trace.Collapsible>
+      ) : (
+        line
+      )}
+    </View>
   );
 };
 
@@ -142,62 +184,66 @@ const GitActions = ({ thread }: { thread: AgentThread }) => {
 
   return (
     <View
-      gap="lg"
+      gap="xl"
       padding="3xl"
       flexShrink={0}
+      backgroundColor="elevated"
       borderTopWidth={1}
       borderTopColor="hairline">
       {onCommit && git.uncommitted ? (
-        <View
-          borderWidth={1}
-          borderColor="hairline focus-within:primary"
-          borderRadius="md"
-          backgroundColor="canvas">
-          <InputValue
-            aria-label="Commit message"
-            placeholder="Commit message"
-            placeholderTextColor="primary-disabled"
-            paddingVertical="lg"
-            value={message}
-            onChange={(event: CustomEvent<string>) => setMessage(event.detail)}
-          />
-        </View>
+        <TextArea
+          size="sm"
+          aria-label="Commit message"
+          placeholder="Commit message"
+          value={message}
+          onChange={(event: CustomEvent<string>) => setMessage(event.detail)}
+        />
       ) : null}
-      <View flexDirection="row" flexWrap="wrap" gap="lg">
-        {onCommit ? (
-          <ActionButton
-            variant={git.uncommitted ? "primary" : "quaternary"}
-            icon={<Git />}
-            disabled={working || !git.uncommitted || !message.trim()}
-            onAction={async () => {
-              await onCommit(thread, message.trim());
-              setMessage("");
-            }}>
-            {git.uncommitted ? "Commit" : "Committed"}
-          </ActionButton>
-        ) : null}
-        {onPush ? (
-          <ActionButton
-            icon={<ArrowUp />}
-            disabled={!git.unpushed}
-            onAction={() => onPush(thread)}>
-            {git.unpushed ? `Push ${git.unpushed}` : "Pushed"}
-          </ActionButton>
-        ) : null}
-        {pullRequest ? (
-          <Trace.Link href={pullRequest.url} external={true}>
-            <Trace.Line>
-              <Trace.Title>{`Pull request #${pullRequest.number}`}</Trace.Title>
-            </Trace.Line>
-          </Trace.Link>
-        ) : onCreatePullRequest ? (
-          <ActionButton
-            disabled={git.branch === git.base}
-            onAction={() => onCreatePullRequest(thread)}>
-            Create PR
-          </ActionButton>
-        ) : null}
-      </View>
+      <ActionButtons gap="xl">
+        <ActionButtons.Secondary>
+          {onPush ? (
+            <ActionButton
+              icon={<ArrowUp />}
+              disabled={!git.unpushed}
+              onAction={() => onPush(thread)}>
+              {git.unpushed ? `Push ${git.unpushed}` : "Pushed"}
+            </ActionButton>
+          ) : null}
+          {pullRequest ? (
+            <Button
+              variant="quaternary"
+              size="sm"
+              render="a"
+              role="link"
+              href={pullRequest.url}
+              aria-label={`Pull request #${pullRequest.number} (opens in a new tab)`}
+              target="_blank"
+              rel="noreferrer">
+              <Button.Text>{`Pull request #${pullRequest.number}`}</Button.Text>
+            </Button>
+          ) : onCreatePullRequest ? (
+            <ActionButton
+              disabled={git.branch === git.base}
+              onAction={() => onCreatePullRequest(thread)}>
+              Create PR
+            </ActionButton>
+          ) : null}
+        </ActionButtons.Secondary>
+        <ActionButtons.Primary>
+          {onCommit ? (
+            <ActionButton
+              variant={git.uncommitted ? "primary" : "quaternary"}
+              icon={<Git />}
+              disabled={working || !git.uncommitted || !message.trim()}
+              onAction={async () => {
+                await onCommit(thread, message.trim());
+                setMessage("");
+              }}>
+              {git.uncommitted ? "Commit" : "Committed"}
+            </ActionButton>
+          ) : null}
+        </ActionButtons.Primary>
+      </ActionButtons>
     </View>
   );
 };
@@ -241,15 +287,19 @@ const ALL_CHANGES = "\0all";
 export const Changes = ({
   thread,
   turnId,
+  target,
   onTurnChange,
   onClose
 }: {
   thread: AgentThread;
   /** The turn to show. The whole branch when missing. */
   turnId?: string;
+  /** The file to scroll to. */
+  target?: ChangesTarget;
   onTurnChange: (turn: string | undefined) => void;
   onClose: () => void;
 }) => {
+  const scrollRef = useRef<TamaguiElement>(null);
   // The open turn stays, also when its changes turn out to be none.
   const turns = thread.turns.filter(
     item => hasChanges(item) || (item.changes && item.id === turnId)
@@ -302,6 +352,8 @@ export const Changes = ({
         ) : null}
       </View>
       <ScrollView
+        ref={scrollRef as never}
+        size="lg"
         flex={1}
         minHeight={0}
         role="region"
@@ -314,6 +366,8 @@ export const Changes = ({
                 // Folds and opens anew for each turn.
                 key={`${turn?.id ?? ""}:${change.path}`}
                 change={change}
+                target={target?.path === change.path ? target : undefined}
+                scrollRef={scrollRef}
               />
             ))
           ) : turn && !turn.changes ? (

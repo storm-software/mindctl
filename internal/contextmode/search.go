@@ -87,7 +87,7 @@ func (s *Store) Search(ctx context.Context, scope Scope, query Query) (Page, err
 	} else {
 		results = rank(sources, query.Queries)
 	}
-	return paginate(results, query, sources, int(s.limits.SearchTokens)*runesPerToken)
+	return paginate(results, query, sources, int(s.policy.Load().limits.SearchTokens)*runesPerToken)
 }
 
 func (q Query) validate() error {

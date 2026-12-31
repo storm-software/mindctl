@@ -58,13 +58,13 @@ func TestMessageFromResult(t *testing.T) {
 }
 
 func TestMessageFromResultReportsCacheUsage(t *testing.T) {
-	usage := inference.Usage{InputTokens: 100, CachedInputTokens: 30, CacheWriteInputTokens: 20, OutputTokens: 7, Known: true}
+	usage := inference.Usage{InputTokens: 100, CachedInputTokens: 30, CacheWriteInputTokens: 20, CacheWrite1hInputTokens: 15, OutputTokens: 7, Known: true}
 	for _, test := range []struct {
 		provider string
 		usage    inference.Usage
 		want     string
 	}{
-		{"anthropic", usage, `{"input_tokens":100,"output_tokens":7,"cache_creation_input_tokens":20,"cache_read_input_tokens":30}`},
+		{"anthropic", usage, `{"input_tokens":100,"output_tokens":7,"cache_creation_input_tokens":20,"cache_read_input_tokens":30,"cache_creation":{"ephemeral_5m_input_tokens":5,"ephemeral_1h_input_tokens":15}}`},
 		{"openai", usage, `{"input_tokens":50,"output_tokens":7,"cache_creation_input_tokens":20,"cache_read_input_tokens":30}`},
 		{"gemini", inference.Usage{InputTokens: 100, OutputTokens: 7, Known: true}, `{"input_tokens":100,"output_tokens":7}`},
 	} {

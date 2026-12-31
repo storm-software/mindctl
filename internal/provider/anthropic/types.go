@@ -139,6 +139,9 @@ type messagesUsage struct {
 	OutputTokens             *int64 `json:"output_tokens"`
 	CacheReadInputTokens     *int64 `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens *int64 `json:"cache_creation_input_tokens"`
+	CacheCreation            struct {
+		OneHour int64 `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
 }
 
 // providerData is the continuation payload for one portable item. Blocks
@@ -436,6 +439,7 @@ func parseUsage(usage *messagesUsage) inference.Usage {
 			return inference.Usage{}
 		}
 		result.CacheWriteInputTokens = *usage.CacheCreationInputTokens
+		result.CacheWrite1hInputTokens = usage.CacheCreation.OneHour
 	}
 	return result
 }

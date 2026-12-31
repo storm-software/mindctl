@@ -415,6 +415,8 @@ func (s *stream) mergeUsage(usage *messagesUsage) {
 	}
 	if usage.CacheCreationInputTokens != nil && *usage.CacheCreationInputTokens >= 0 {
 		s.usage.CacheWriteInputTokens = *usage.CacheCreationInputTokens
+		// The last event of a stream repeats the total without its parts.
+		s.usage.CacheWrite1hInputTokens = max(s.usage.CacheWrite1hInputTokens, usage.CacheCreation.OneHour)
 	}
 	s.usage.Known = s.hasInputUsage && s.hasOutputUsage
 }

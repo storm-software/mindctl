@@ -282,6 +282,7 @@ export function SearchMessages({
     .filter(({ status }) => status === "online")
     .map(({ id }) => id)
     .join();
+
   useEffect(() => {
     const text = query.trim();
     if (text.length < 2) return setMatches(null);
@@ -306,8 +307,6 @@ export function SearchMessages({
       current = false;
       clearTimeout(timer);
     };
-    // Another thread's progress is no reason to search again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientFor, online, query]);
 
   return (
@@ -317,7 +316,6 @@ export function SearchMessages({
           <Input.TextBox.Value
             aria-label="Search messages"
             placeholder="Words from a message"
-            autoFocus
             value={query}
             onChange={(event: CustomEvent<string>) => setQuery(event.detail)}
           />

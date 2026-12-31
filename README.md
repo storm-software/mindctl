@@ -64,6 +64,7 @@
     - [Claude Code Messages endpoint (opt-in)](#claude-code-messages-endpoint-opt-in)
     - [Gateway-held subscription credentials (opt-in)](#gateway-held-subscription-credentials-opt-in)
 - [Configuration](#configuration)
+  - [Synced settings](#synced-settings)
   - [Disable routing](#disable-routing)
   - [Managed compression](#managed-compression)
   - [Context manager](#context-manager)
@@ -499,6 +500,42 @@ Container deployments should continue to mount the configuration explicitly at
 `/etc/mindctl/config.yaml`, as shown above; the image command supplies that
 path through its configuration flag.
 
+### Synced settings
+
+A service that manages several routers can change some settings on all of them.
+It sends an object with a revision of its choice and the settings:
+
+```sh
+echo '{"revision":"42","settings":{"compression":true,"contextThresholdTokens":4096}}' |
+  mindctl config sync
+```
+
+`POST /v8/management/control/settings` takes the same object from a client with
+management access, when [agent threads](#agent-threads) are on. A running gateway
+applies the change within seconds, without a restart. The settings are kept in
+`${XDG_STATE_HOME:-$HOME/.local/state}/mindctl/settings.json` and go over
+those in the configuration file, which is never changed. A setting that is left
+out has the configuration file's value again.
+
+| Setting                    | Configuration                          |
+| -------------------------- | -------------------------------------- |
+| `compression`              | `compression.enabled`                  |
+| `contextManager`           | `context_manager.enabled`              |
+| `contextManagerCodex`      | `context_manager.codex`                |
+| `contextThresholdTokens`   | `context_manager.threshold_tokens`     |
+| `contextReplacementTokens` | `context_manager.replacement_tokens`   |
+| `contextSearchTokens`      | `context_manager.search_tokens`        |
+| `contextRetentionHours`    | `context_manager.retention`            |
+| `accountStrategy`          | `routing.accounts.strategy`            |
+| `sessionAffinity`          | `routing.accounts.session_affinity`    |
+| `requestRetry`             | `routing.accounts.request_retry`       |
+
+Compression that is turned on this way stays optional: requests are sent
+uncompressed when it fails. Settings that this router cannot use, or that its
+version does not know, are refused together, and the previous ones stay in force.
+`mindctl report` names the revision, the reason if it was refused, and every
+value in use. To stop syncing, delete `settings.json` and restart the gateway.
+
 ### Disable routing
 
 To use Mindctl for compression, context and cache management, and usage reports
@@ -858,6 +895,10 @@ thread in it. You can:
 - see what each turn changed, then commit, push and open a pull request
   (needs the GitHub CLI, `gh`);
 - rewind to an earlier message, with or without the files, or fork from it;
+- edit a message or retry it, which drops what followed it in the chat and
+  leaves the files as they are;
+- see how full the context is and when the prompt cache goes cold, and keep it
+  warm;
 - give a thread its own Git worktree; and search, pin, settle, snooze, archive
   and delete threads;
 - run commands in the thread's folder from a terminal;
@@ -870,6 +911,21 @@ and unexported variables do not carry over. Output shows as plain text, so
 full-screen programs such as `vim` do not work. Commands and their output stay
 in memory only: they are gone when mindctl restarts. On Windows, commands run in
 `cmd` and neither the folder nor variables carry over.
+
+**Prompt cache.** Beside the message box, a thread of Claude Code or Codex counts
+down the minutes until the provider forgets the conversation, after which the
+next message pays to send all of it again. Press the countdown to:
+
+- **Keep warm**: sends a short message, which uses the cache again. Mindctl never
+  does this by itself;
+- **Compact**: has the agent summarize the conversation;
+- **Handoff**: has the agent write a summary for someone who starts afresh.
+  **Continue in a new thread** under it then starts a thread in the same folder
+  with only that summary.
+
+For Claude Code, the lifetime is the one that Anthropic reports, or 5 minutes if
+it is not known, and the price of a cold cache follows from what the session has
+cost so far. For OpenAI's models, mindctl assumes 30 minutes and shows no price.
 
 **The agent's own terminal.** A thread of Claude Code or Codex can also run in
 that program's own interface. Choose **Terminal** above the thread, or use it
@@ -983,8 +1039,8 @@ with one it shows none. It also finds a pull request that the agent opened
 for the thread's branch itself. From the thread's menu you can send the agent
 the failing checks with the end of their logs, or the reviewers' comments, and
 ask it to commit, push and open the pull request (**Ship with the agent**).
-**Review changes** shows the branch's changes; select lines to add notes, and
-the agent gets all of them in one message.
+**Add review notes** above the thread shows the branch's changes; select lines to
+add notes, and the agent gets all of them in one message.
 
 **Workers.** An agent can hand parts of its task to workers with
 `mindctl thread create "<prompt>"`, and follow them with `mindctl thread wait`,

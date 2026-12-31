@@ -52,8 +52,8 @@ func TestMessagesSSEWriterReportsCacheUsage(t *testing.T) {
 	}{
 		// Anthropic input_tokens already excludes cache reads and writes.
 		{"anthropic",
-			`"usage":{"input_tokens":10,"output_tokens":0,"cache_creation_input_tokens":20,"cache_read_input_tokens":30}`,
-			`"usage":{"input_tokens":10,"output_tokens":6,"cache_creation_input_tokens":20,"cache_read_input_tokens":30}`},
+			`"usage":{"input_tokens":10,"output_tokens":0,"cache_creation_input_tokens":20,"cache_read_input_tokens":30,"cache_creation":{"ephemeral_5m_input_tokens":20,"ephemeral_1h_input_tokens":0}}`,
+			`"usage":{"input_tokens":10,"output_tokens":6,"cache_creation_input_tokens":20,"cache_read_input_tokens":30,"cache_creation":{"ephemeral_5m_input_tokens":20,"ephemeral_1h_input_tokens":0}}`},
 		// Other providers count cached tokens as input, so they are removed.
 		{"openai",
 			`"usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":20,"cache_read_input_tokens":30}`,

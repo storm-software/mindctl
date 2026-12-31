@@ -1,6 +1,5 @@
 // The agent threads of this router's machine and of those that joined it.
 import { XStack, YStack } from "@tamagui/stacks";
-import type { ReactNode } from "react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   fromAgentSettings,
@@ -10,6 +9,7 @@ import {
   safeLink,
   toAgents,
   toAgentSettings,
+  toAnsweredBy,
   toCompletions,
   toFileChanges,
   toFileList,
@@ -25,12 +25,12 @@ import { AgentThreads } from "./components/ui/agent-threads";
 import { BodyText } from "./components/ui/body-text";
 import { Button } from "./components/ui/button";
 import { Bell } from "./components/ui/icons/icons/Bell";
+import { ClipboardCheck } from "./components/ui/icons/icons/ClipboardCheck";
 import { Clock } from "./components/ui/icons/icons/Clock";
 import { Folder } from "./components/ui/icons/icons/Folder";
 import { Refresh } from "./components/ui/icons/icons/Refresh";
 import { Search } from "./components/ui/icons/icons/Search";
 import { MarkdownPreview } from "./components/ui/markdown-editor";
-import { PromptMessage } from "./components/ui/prompt-message";
 import { Queue } from "./components/ui/queue";
 import { Spinner } from "./components/ui/spinner";
 import { toast } from "./components/ui/toast";
@@ -45,7 +45,9 @@ import type {
 import {
   createControlClient,
   emptyState,
+  HANDOFF,
   isUsageTask,
+  KEEP_WARM,
   LOCAL,
   SCHEDULE_TEMPLATES,
   threadNews
@@ -54,7 +56,8 @@ import type { ManagementClient } from "./management";
 import { RequestError, Unauthorized } from "./management";
 import { Projects, SearchMessages } from "./Projects";
 import { isSecret, toApproval } from "./Requests";
-import { ThreadBar } from "./ThreadBar";
+import type { ThreadDialog } from "./ThreadBar";
+import { ThreadBar, ThreadDialogs, threadOptions } from "./ThreadBar";
 import { Entries } from "./Transcript";
 import { attempt, Confirm, Dialog, ErrorAlert, TextForm, useLoad } from "./ui";
 import { UsageTasks } from "./UsageTasks";
@@ -103,6 +106,10 @@ export default function Threads({
   const [dialog, setDialog] = useState<
     "projects" | "add" | "search" | "usage" | null
   >(null);
+  const [asking, setAsking] = useState<{
+    thread: string;
+    dialog: ThreadDialog;
+  } | null>(null);
   // A new key closes the component's own panes, which would hide the thread.
   const [opened, setOpened] = useState(0);
   const [requesting, setRequesting] = useState<Thread | null>(null);
@@ -240,8 +247,11 @@ export default function Threads({
     go(id);
   };
 
+  const installed = harnesses.filter(harness => harness.installed);
+
   const toThread = (thread: Thread): AgentThread => {
     const client = at(thread);
+    const { usage } = thread;
     const isOpen = thread === open;
     const plan = thread.requests.find(({ kind }) => kind === "plan");
     const agent =
@@ -300,6 +310,9 @@ export default function Threads({
                     ]
                   : undefined,
                 sentAt: message.createdAt,
+                settings: message.harness
+                  ? toAnsweredBy(message.harness, message.model)
+                  : undefined,
                 duration: busy ? undefined : duration,
                 activity:
                   activity.length > 0 || (busy && thread.todos.length > 0) ? (
@@ -310,11 +323,31 @@ export default function Threads({
                       )}
                     </>
                   ) : undefined,
+                responseText: text || undefined,
                 response:
                   reply.length > 0 ? (
                     <YStack gap="$2xl">
                       <Entries items={reply} all={items} />
-                      {!busy && text && <PromptMessage.Copy value={text} />}
+                      {!busy && text && message.text === HANDOFF && (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          flexGrow={0}
+                          alignSelf="flex-start"
+                          onPress={() =>
+                            // Forked before its first message, a thread has
+                            // the same folder and settings, and no history.
+                            void attempt(() =>
+                              continueCopy(
+                                thread,
+                                { text, files: [] },
+                                turns[0]!.message.id
+                              )
+                            )
+                          }>
+                          <Button.Text>Continue in a new thread</Button.Text>
+                        </Button>
+                      )}
                       {last && !busy && reply.at(-1)?.kind === "plan" && (
                         <Button
                           variant="primary"
@@ -371,6 +404,23 @@ export default function Threads({
           filename: name
         }))
       })),
+      // Neither is known until the agent reports it.
+      context:
+        usage.contextWindow > 0 && usage.contextTokens > 0
+          ? {
+              usedTokens: usage.contextTokens,
+              maxTokens: usage.contextWindow,
+              usage: {
+                inputTokens: usage.inputTokens,
+                outputTokens: usage.outputTokens,
+                cachedInputTokens: usage.cachedTokens
+              },
+              cost: usage.costUsd || undefined
+            }
+          : undefined,
+      cache: usage.cacheExpiresAt
+        ? { expiresAt: usage.cacheExpiresAt, rewarmCost: usage.rewarmUsd }
+        : undefined,
       terminal:
         isOpen && !thread.source
           ? machine?.terminal.map(
@@ -392,13 +442,17 @@ export default function Threads({
     });
     await at(thread).send(thread.id, "Implement the plan.", [], false);
   };
-  /** Continues a conversation of another program in a copy, and opens that. */
+  /**
+   * Sends a message to a copy of a thread, and opens that. The copy ends
+   * before a message, if one is given.
+   */
   const continueCopy = async (
-    thread: AgentThread,
-    message: AgentThreadMessage
+    thread: { id: string },
+    message: AgentThreadMessage,
+    before?: string
   ) => {
     const client = at(thread);
-    const { id } = await client.fork(thread.id);
+    const { id } = await client.fork(thread.id, before);
     made.current.set(id, homeOf(thread.id));
     try {
       await client.send(id, message.text, toAttachments(message), false);
@@ -439,6 +493,7 @@ export default function Threads({
     await reload();
   };
 
+  const asked = asking && stored({ id: asking.thread });
   const failedSchedules = machines
     .flatMap(([, { schedules }]) => schedules)
     .filter(schedule => schedule.error);
@@ -455,48 +510,32 @@ export default function Threads({
           Connection lost. Reconnecting…
         </BodyText>
       )}
-      <XStack gap="$2xl" alignItems="center" flexWrap="wrap">
-        <BarButton icon={<Folder />} onPress={() => setDialog("projects")}>
-          Projects
-        </BarButton>
-        <BarButton icon={<Search />} onPress={() => setDialog("search")}>
-          Search messages
-        </BarButton>
-        <BarButton icon={<Clock />} onPress={() => setDialog("usage")}>
-          Usage tasks
-        </BarButton>
-        {mayNotify === "default" && (
-          <BarButton
-            icon={<Bell />}
-            onPress={() =>
-              void Notification.requestPermission().then(setMayNotify)
-            }>
-            Notify me
-          </BarButton>
-        )}
-        {harnesses.length === 0 && (
-          <>
-            <BodyText size="sm" role="status">
-              Install and sign in to Claude Code, Codex, Cursor or OpenCode on
-              the machine that runs mindctl.
-            </BodyText>
-            <BarButton icon={<Refresh />} onPress={() => void refreshAgents()}>
-              Check again
-            </BarButton>
-          </>
-        )}
-        <XStack flex={1} />
-        {open && (
-          <ThreadBar
-            key={open.id}
-            client={clientFor(on)}
-            thread={open}
-            agents={harnesses.filter(({ installed }) => installed)}
-            git={work.git}
-            onGitChange={work.reload}
-          />
-        )}
-      </XStack>
+      {harnesses.length === 0 && (
+        <XStack gap="$2xl" alignItems="center" flexWrap="wrap">
+          <BodyText size="sm" role="status">
+            Install and sign in to Claude Code, Codex, Cursor or OpenCode on the
+            machine that runs mindctl.
+          </BodyText>
+          <Button
+            variant="quaternary"
+            size="sm"
+            flexGrow={0}
+            onPress={() => void refreshAgents()}>
+            <Button.Icon>
+              <Refresh />
+            </Button.Icon>
+            <Button.Text>Check again</Button.Text>
+          </Button>
+        </XStack>
+      )}
+      {open && (
+        <ThreadBar
+          key={open.id}
+          client={clientFor(on)}
+          thread={open}
+          git={work.git}
+        />
+      )}
       {failedSchedules.map(({ id, name, error: reason }) => (
         <ErrorAlert key={id}>{`"${name}" did not start: ${reason}`}</ErrorAlert>
       ))}
@@ -582,6 +621,13 @@ export default function Threads({
           });
         }}
         onStop={thread => at(thread).interrupt(thread.id)}
+        onKeepWarm={thread => at(thread).send(thread.id, KEEP_WARM, [], false)}
+        onCompact={thread => at(thread).send(thread.id, "/compact", [], false)}
+        onHandoff={thread => at(thread).send(thread.id, HANDOFF, [], false)}
+        onRetry={(thread, turn) => at(thread).retry(thread.id, turn.id)}
+        onEdit={(thread, turn, prompt) =>
+          at(thread).retry(thread.id, turn.id, prompt)
+        }
         onQueuedSteer={(thread, { id }) =>
           at(thread).queue(thread.id, "send", id)
         }
@@ -691,6 +737,62 @@ export default function Threads({
             </Suspense>
           ) : null;
         }}
+        headerToggles={() =>
+          open && !open.source && work.git
+            ? [
+                {
+                  id: "review",
+                  label: "Add review notes",
+                  icon: <ClipboardCheck />,
+                  onPress: () =>
+                    setAsking({ thread: open.id, dialog: "review" })
+                }
+              ]
+            : []
+        }
+        menuOptions={({ id }) => {
+          const thread = stored({ id });
+          return thread
+            ? threadOptions({
+                client: at(thread),
+                thread,
+                agents: installed,
+                git: thread === open ? work.git : undefined,
+                onOpen: dialog => setAsking({ thread: id, dialog })
+              })
+            : [];
+        }}
+        sidebarButtons={[
+          {
+            id: "projects",
+            label: "Projects",
+            icon: <Folder />,
+            onPress: () => setDialog("projects")
+          },
+          {
+            id: "search",
+            label: "Search messages",
+            icon: <Search />,
+            onPress: () => setDialog("search")
+          },
+          {
+            id: "usage",
+            label: "Usage tasks",
+            icon: <Clock />,
+            onPress: () => setDialog("usage")
+          },
+          ...(mayNotify === "default"
+            ? [
+                {
+                  id: "notify",
+                  label: "Notify me",
+                  icon: <Bell />,
+                  onPress: async () =>
+                    setMayNotify(await Notification.requestPermission())
+                }
+              ]
+            : [])
+        ]}
         scheduleTemplates={SCHEDULE_TEMPLATES}
         schedules={machines.flatMap(([, { schedules }]) =>
           // The component would drop the conditions of the others.
@@ -761,6 +863,17 @@ export default function Threads({
           onClose={() => setDialog(null)}
         />
       )}
+      {asked && asking && (
+        <ThreadDialogs
+          client={at(asked)}
+          thread={asked}
+          agents={installed}
+          git={asked === open ? work.git : undefined}
+          open={asking.dialog}
+          onGitChange={work.reload}
+          onClose={() => setAsking(null)}
+        />
+      )}
       {discarding && (
         <Confirm
           title={`Delete the worktree of "${discarding.thread.title}" too?`}
@@ -794,23 +907,6 @@ export default function Threads({
   );
 }
 
-function BarButton({
-  icon,
-  onPress,
-  children
-}: {
-  icon: ReactNode;
-  onPress: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Button variant="quaternary" size="sm" flexGrow={0} onPress={onPress}>
-      <Button.Icon>{icon}</Button.Icon>
-      <Button.Text>{children}</Button.Text>
-    </Button>
-  );
-}
-
 const MAX_PATCHES = 20;
 
 /** What the program that owns a conversation does itself, so it is not here. */
@@ -821,6 +917,8 @@ const READ_ONLY = {
   onPush: undefined,
   onCreatePullRequest: undefined,
   onRewind: undefined,
+  onRetry: undefined,
+  onEdit: undefined,
   onTerminalInput: undefined
 };
 

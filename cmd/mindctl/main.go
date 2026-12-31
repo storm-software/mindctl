@@ -169,7 +169,7 @@ func newRootCommand(ctx context.Context, stdout, stderr io.Writer) *cobra.Comman
 		},
 	})
 
-	root.AddCommand(newConfigCommand(), newContextCommand(ctx))
+	root.AddCommand(newConfigCommand(settings), newContextCommand(ctx))
 	root.AddCommand(
 		newStatusCommand(settings),
 		newModelCommand(settings),
@@ -478,7 +478,8 @@ func readHistoryConfig(command *cobra.Command, settings *viper.Viper) (config.Co
 		return config.Config{}, err
 	}
 
-	return config.Read(path)
+	cfg, _, err := config.ReadSynced(path)
+	return cfg, err
 }
 
 func openHistoryStorage(
@@ -985,7 +986,7 @@ func writeProviderList(output io.Writer, cfg config.Config, all bool) error {
 	return nil
 }
 
-func newConfigCommand() *cobra.Command {
+func newConfigCommand(settings *viper.Viper) *cobra.Command {
 	configCommand := &cobra.Command{
 		Use:   "config",
 		Short: "Read and update the user configuration",
@@ -1010,6 +1011,29 @@ func newConfigCommand() *cobra.Command {
 	}
 	configCommand.AddCommand(
 		listCommand,
+		&cobra.Command{
+			Use:   "sync",
+			Short: "Keep the settings that a managing service sends, read as JSON from standard input",
+			Long: "Keep the settings that a managing service sends, read as JSON from standard input: an object\n" +
+				"with revision and settings. They go over those in the configuration file, which stays as it is.\n" +
+				"A running gateway applies them within seconds, without a restart. mindctl report says which\n" +
+				"revision is in force, or why it was refused.",
+			Args: noArgs("unexpected arguments for config sync"),
+			RunE: func(command *cobra.Command, _ []string) error {
+				path, err := selectedConfigPath(command, settings)
+				if err != nil {
+					return err
+				}
+				synced, err := config.SyncSettings(path, command.InOrStdin())
+				if err != nil {
+					return err
+				}
+				if synced.Error != "" {
+					return fmt.Errorf("settings %s were refused: %s", synced.Revision, synced.Error)
+				}
+				return nil
+			},
+		},
 		&cobra.Command{
 			Use:   "get <group>.<name>",
 			Short: "Display one user configuration value",
@@ -1268,7 +1292,7 @@ func noArgs(message string) cobra.PositionalArgs {
 }
 
 func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged, debugFlag bool, homeJWT string, homeDisableCluster bool) (err error) {
-	cfg, err := loadGatewayConfig(path)
+	cfg, synced, err := loadGatewayConfig(path)
 	if err != nil {
 		return err
 	}
@@ -1343,11 +1367,21 @@ func runGateway(ctx context.Context, path string, stderr io.Writer, debugChanged
 		logger.Print("context manager=off")
 	}
 
-	if home, err := userHome(); err == nil && servesHarnesses(listener.Addr().String()) {
-		for _, line := range reconcileContextManager(home, cfg.ContextManager) {
-			logger.Print(line)
+	reconcile := func(cfg config.Config) {
+		if home, err := userHome(); err == nil && servesHarnesses(listener.Addr().String()) {
+			for _, line := range reconcileContextManager(home, cfg.ContextManager) {
+				logger.Print(line)
+			}
 		}
 	}
+	reconcile(cfg)
+	if synced.Revision != "" || synced.Error != "" {
+		logger.Print(describeSynced(synced))
+	}
+	application.WatchSettings(path, synced, func(cfg config.Config, synced config.SyncedSettings) {
+		logger.Print(describeSynced(synced))
+		reconcile(cfg)
+	})
 
 	logger.Printf("listening on %s", listener.Addr())
 	server := &http.Server{
@@ -1401,22 +1435,36 @@ func resolveDebugBodies(configured bool, getenv func(string) (string, bool)) (bo
 	return enabled, nil
 }
 
-func loadGatewayConfig(path string) (config.Config, error) {
-	cfg, err := config.Load(path, os.LookupEnv)
+func loadGatewayConfig(path string) (config.Config, config.SyncedSettings, error) {
+	fail := func(err error) (config.Config, config.SyncedSettings, error) {
+		return config.Config{}, config.SyncedSettings{}, err
+	}
+	cfg, synced, err := config.ReadSynced(path)
 	if err != nil {
-		return config.Config{}, err
+		return fail(err)
+	}
+	if err := cfg.Validate(os.LookupEnv); err != nil {
+		return fail(err)
 	}
 
 	statePath, err := config.ProvidersPath()
 	if err != nil {
-		return config.Config{}, err
+		return fail(err)
 	}
 
 	if err := config.ApplyProvidersFile(statePath, &cfg); err != nil {
-		return config.Config{}, err
+		return fail(err)
 	}
 
-	return cfg, nil
+	return cfg, synced, nil
+}
+
+// describeSynced says what a running router made of the settings it was sent.
+func describeSynced(synced config.SyncedSettings) string {
+	if synced.Error != "" {
+		return fmt.Sprintf("warning: synced settings %s were refused: %s", synced.Revision, synced.Error)
+	}
+	return fmt.Sprintf("synced settings %s are in force", synced.Revision)
 }
 
 // serve waits for both shutdown and Serve to finish before the app is closed.
